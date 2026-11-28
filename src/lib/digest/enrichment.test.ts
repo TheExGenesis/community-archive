@@ -146,6 +146,59 @@ describe('digest context enrichment', () => {
     )
   })
 
+  describe('when the ranking has no author profile', () => {
+    const unnamed: PortalTweet = {
+      ...banger,
+      username: 'unknown',
+      name: 'unknown',
+    }
+    const enrichWith = async (
+      tweet: PortalTweet,
+      selected: Partial<TweetData>,
+    ) => {
+      const { enrichedCandidates } = await enrichDigestCandidates(
+        [{ tweet, sourceRank: 1, selected: true }],
+        window,
+        {
+          ...sources,
+          fetchThread: async (tweetId) =>
+            tweetId === '100'
+              ? {
+                  ...threads['100'],
+                  tweet: { ...threads['100'].tweet, ...selected },
+                }
+              : (threads[tweetId] ?? null),
+        },
+      )
+      return enrichedCandidates[0].candidate.tweet
+    }
+
+    test('fills the author in from the thread read', async () => {
+      expect(
+        await enrichWith(unnamed, { avatar_media_url: 'https://img/100.jpg' }),
+      ).toMatchObject({
+        id: '100',
+        username: 'user_100',
+        name: 'User 100',
+        avatar: 'https://img/100.jpg',
+        quoteCount: 3,
+      })
+    })
+
+    test('keeps the placeholder when the thread read has no profile either', async () => {
+      expect(
+        await enrichWith(unnamed, {
+          username: 'unknown_user',
+          account_display_name: 'unknown_user',
+        }),
+      ).toEqual(unnamed)
+    })
+
+    test('leaves a known author alone', async () => {
+      expect(await enrichWith(banger, { username: 'renamed' })).toEqual(banger)
+    })
+  })
+
   test('keeps whatever context loaded when a fetch fails', async () => {
     const consoleError = jest
       .spyOn(console, 'error')

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AvatarImage } from '@/components/ui/avatar'
 import { rememberLoadedAvatar } from '@/lib/loadedAvatars'
+import { isPlaceholderUsername } from '@/lib/placeholderUsername'
 
 const avatarRequests = new Map<string, Promise<string | null>>()
 
@@ -12,7 +13,10 @@ async function fetchSyndicatedAvatar(
 ): Promise<string | null> {
   if (!/^\d{5,}$/.test(tweetId)) return null
 
-  const cacheKey = username.toLowerCase() || tweetId
+  // Unidentified authors share a placeholder handle, so key those by tweet.
+  const cacheKey = isPlaceholderUsername(username)
+    ? tweetId
+    : username.toLowerCase()
   const pendingRequest = avatarRequests.get(cacheKey)
   if (pendingRequest) return pendingRequest
 

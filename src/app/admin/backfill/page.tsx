@@ -10,7 +10,7 @@ import {
   loadBackfillProgress,
   requireBackfillAdmin,
 } from '@/lib/backfillProgressData'
-import { BackfillTable } from './BackfillTable'
+import { BackfillExplorer } from './BackfillExplorer'
 import { formatCount, formatPercent, formatUtc } from './format'
 
 // Admin only: rendered per request after the admin check, never cached.
@@ -262,7 +262,12 @@ export default async function BackfillProgressPage() {
             </p>
           )}
           <SummaryStrip summary={view.summary} />
-          <BackfillTable rows={view.rows} />
+          <BackfillExplorer
+            rows={view.rows}
+            map={view.map}
+            snapshotAt={view.summary.generatedAt}
+            countsAt={view.summary.countsGeneratedAt}
+          />
         </>
       ) : (
         <p role="alert" className="rounded-lg border p-5">

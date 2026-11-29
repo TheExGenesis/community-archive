@@ -46,6 +46,11 @@ export const ADMIN_TOOLS = [
     description: 'Trending terms, author weighting and ranking controls.',
   },
   {
+    href: '/admin/backfill',
+    label: 'Backfill progress',
+    description: 'Per-member completeness and where each crawl stands.',
+  },
+  {
     href: '/spread-explorer',
     label: 'Spread explorer',
     description: 'How a word spreads across the TPOT hex map by month.',

@@ -169,7 +169,7 @@ export default async function AdminPage({
         </header>
 
         <nav aria-label="Admin tools">
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {ADMIN_TOOLS.map((tool) => (
               <li key={tool.href}>
                 <Link

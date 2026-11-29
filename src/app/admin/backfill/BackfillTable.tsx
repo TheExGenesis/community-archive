@@ -1,16 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { captureProductAction } from '@/lib/productAnalytics'
 import {
-  STATUS_FILTERS,
-  filterRows,
   sortRows,
   type BackfillRow,
   type SearchProgress,
   type SortKey,
-  type StatusFilter,
 } from '@/lib/backfillProgress'
 import { formatCount, formatUtc } from './format'
 
@@ -70,7 +67,7 @@ const COLUMNS: Array<{
   },
 ]
 
-const TYPE_LABEL: Record<BackfillRow['type'], string> = {
+export const TYPE_LABEL: Record<BackfillRow['type'], string> = {
   archive: 'archive',
   opted_in: 'opted in',
   tracked: 'tracked',
@@ -121,7 +118,7 @@ function completenessTone(ratio: number) {
   return 'bg-rose-500'
 }
 
-function CompletenessBar({ row }: { row: BackfillRow }) {
+export function CompletenessBar({ row }: { row: BackfillRow }) {
   if (row.completeness === null) {
     return (
       <span className="text-xs text-muted-foreground">
@@ -282,26 +279,16 @@ function SortHeader({
 }
 
 export function BackfillTable({ rows }: { rows: BackfillRow[] }) {
-  const [query, setQuery] = useState('')
-  const [type, setType] = useState<BackfillRow['type'] | 'all'>('all')
-  const [statuses, setStatuses] = useState<Set<StatusFilter>>(new Set())
   const [sort, setSort] = useState<{ key: SortKey; direction: 'asc' | 'desc' }>(
-    {
-      key: 'rank',
-      direction: 'asc',
-    },
+    { key: 'rank', direction: 'asc' },
   )
   const [limit, setLimit] = useState(PAGE)
-  const searched = useRef(false)
+  // New filters start again from the top of the list.
+  useEffect(() => setLimit(PAGE), [rows])
 
   const visible = useMemo(
-    () =>
-      sortRows(
-        filterRows(rows, query, statuses, type),
-        sort.key,
-        sort.direction,
-      ),
-    [rows, query, statuses, type, sort],
+    () => sortRows(rows, sort.key, sort.direction),
+    [rows, sort],
   )
 
   const onSort = (key: SortKey) => {
@@ -315,73 +302,8 @@ export function BackfillTable({ rows }: { rows: BackfillRow[] }) {
     captureProductAction('admin_backfill', 'sort_changed')
   }
 
-  const toggleStatus = (id: StatusFilter) => {
-    setStatuses((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-    setLimit(PAGE)
-    captureProductAction('admin_backfill', 'filter_changed')
-  }
-
   return (
-    <section aria-label="Members" className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value)
-            setLimit(PAGE)
-            if (!searched.current && event.target.value) {
-              searched.current = true
-              captureProductAction('admin_backfill', 'searched')
-            }
-          }}
-          placeholder="Filter by username or account ID"
-          aria-label="Filter by username or account ID"
-          className="h-9 w-64 rounded-md border bg-background px-3 text-sm"
-        />
-        <select
-          value={type}
-          aria-label="Member type"
-          onChange={(event) => {
-            setType(event.target.value as BackfillRow['type'] | 'all')
-            setLimit(PAGE)
-            captureProductAction('admin_backfill', 'filter_changed')
-          }}
-          className="h-9 rounded-md border bg-background px-2 text-sm"
-        >
-          <option value="all">All member types</option>
-          <option value="archive">Archive uploaders</option>
-          <option value="opted_in">Opted in</option>
-          <option value="tracked">Tracked by hand</option>
-        </select>
-        {STATUS_FILTERS.map((filter) => (
-          <button
-            key={filter.id}
-            type="button"
-            aria-pressed={statuses.has(filter.id)}
-            onClick={() => toggleStatus(filter.id)}
-            className={`h-8 rounded-full border px-3 text-xs ${
-              statuses.has(filter.id)
-                ? 'border-foreground bg-foreground text-background'
-                : 'bg-background text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {filter.label}
-          </button>
-        ))}
-        <span
-          className="ml-auto text-xs tabular-nums text-muted-foreground"
-          aria-live="polite"
-        >
-          {formatCount(visible.length)} of {formatCount(rows.length)} members
-        </span>
-      </div>
-
+    <div className="space-y-3">
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full border-collapse text-sm">
           <thead className="sticky top-0 bg-background">
@@ -487,6 +409,6 @@ export function BackfillTable({ rows }: { rows: BackfillRow[] }) {
           Show {Math.min(PAGE, visible.length - limit)} more
         </button>
       ) : null}
-    </section>
+    </div>
   )
 }

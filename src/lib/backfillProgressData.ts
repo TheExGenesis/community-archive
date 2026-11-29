@@ -4,6 +4,8 @@ import { requireAdmin } from '@/app/admin/data'
 import { fetchAnalyticsGatewayJson } from '@/lib/clickhouseGateway'
 import { getLocalAdminPreview } from '@/lib/localAdminPreview'
 import { createServerServiceRoleClient } from '@/utils/supabase'
+import { placeRows } from '@/lib/backfillMap'
+import { backfillMapGrid, loadPlacements } from '@/lib/backfillPlacements'
 import {
   BACKFILL_SNAPSHOT_BUCKET,
   BACKFILL_SNAPSHOT_PATH,
@@ -70,9 +72,18 @@ async function loadCounts(
 
 export async function loadBackfillProgress() {
   const localPreview = (await getLocalAdminPreview()) === 'admin'
-  const [snapshot, counts] = await Promise.all([
+  const [snapshot, counts, placements] = await Promise.all([
     loadSnapshot(localPreview),
     loadCounts(localPreview),
+    loadPlacements(localPreview),
   ])
-  return buildBackfillView(snapshot, counts)
+  const view = buildBackfillView(snapshot, counts)
+  return {
+    ...view,
+    // Joined here so an account outside the snapshot never reaches the browser.
+    map: placements && {
+      grid: backfillMapGrid(),
+      placements: placeRows(view.rows, placements),
+    },
+  }
 }

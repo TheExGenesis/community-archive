@@ -1,6 +1,7 @@
-// The admin dashboard shows one section at a time, picked by `?tab=`, so a
-// visit loads only the data for the section being looked at.
+// The admin dashboard opens on an overview of what needs a look, with the
+// detailed sections one `?tab=` away, so a visit loads only what is shown.
 export const ADMIN_TABS = [
+  { id: 'overview', label: 'Overview' },
   { id: 'accounts', label: 'Accounts' },
   { id: 'submissions', label: 'App submissions' },
   { id: 'activity', label: 'Archive activity' },
@@ -11,7 +12,7 @@ export const ADMIN_TABS = [
 export type AdminTabId = (typeof ADMIN_TABS)[number]['id']
 
 export const parseAdminTab = (value: string | undefined | null): AdminTabId =>
-  ADMIN_TABS.find((tab) => tab.id === value)?.id ?? 'accounts'
+  ADMIN_TABS.find((tab) => tab.id === value)?.id ?? 'overview'
 
 /** Link to a tab, keeping the account search so it survives a round trip. */
 export const adminTabHref = (
@@ -22,37 +23,15 @@ export const adminTabHref = (
   }: { search?: string; subscriberPage?: number } = {},
 ) => {
   const params = new URLSearchParams()
-  if (tab !== 'accounts') params.set('tab', tab)
+  if (tab !== 'overview') params.set('tab', tab)
   if (subscriberPage) params.set('subscriberPage', String(subscriberPage))
   if (search) params.set('q', search)
   const query = params.toString()
   return query ? `/admin?${query}` : '/admin'
 }
 
+/** Tools with no status tile on the overview; the rest are reached from it. */
 export const ADMIN_TOOLS = [
-  {
-    href: '/admin/digest',
-    label: 'Digest',
-    description: 'Generate, edit, review and publish daily editions.',
-  },
-  {
-    href: '/admin/bulletin',
-    label: 'Bulletin runs',
-    description: 'Daily scans, candidates, notices, costs and failures.',
-  },
-  {
-    href: '/admin/keywords',
-    label: 'Keyword lab',
-    description: 'Trending terms, author weighting and ranking controls.',
-  },
-  {
-    href: '/admin/backfill',
-    label: 'Backfill progress',
-    description: 'Per-member completeness and where each crawl stands.',
-  },
-  {
-    href: '/spread-explorer',
-    label: 'Spread explorer',
-    description: 'How a word spreads across the TPOT hex map by month.',
-  },
+  { href: '/admin/keywords', label: 'Keyword lab' },
+  { href: '/spread-explorer', label: 'Spread explorer' },
 ] as const

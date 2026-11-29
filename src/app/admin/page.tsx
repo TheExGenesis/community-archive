@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Suspense, cache } from 'react'
+import { AdminOverview } from './AdminOverview'
 import { AdminTable } from './AdminTable'
 import { AdminActivityFeed } from './AdminActivityFeed'
 import { AskUsageSection } from './AskUsageSection'
@@ -165,26 +166,19 @@ export default async function AdminPage({
               staging-only dev access when enabled.
             </p>
           </div>
-          <Badge variant="secondary">@{twitterUsername}</Badge>
-        </header>
-
-        <nav aria-label="Admin tools">
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             {ADMIN_TOOLS.map((tool) => (
-              <li key={tool.href}>
-                <Link
-                  href={tool.href}
-                  className="block h-full rounded-lg border bg-background p-4 transition-colors hover:border-brand"
-                >
-                  <span className="font-semibold">{tool.label} →</span>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {tool.description}
-                  </p>
-                </Link>
-              </li>
+              <Link
+                key={tool.href}
+                href={tool.href}
+                className="text-brand hover:underline"
+              >
+                {tool.label} →
+              </Link>
             ))}
-          </ul>
-        </nav>
+            <Badge variant="secondary">@{twitterUsername}</Badge>
+          </div>
+        </header>
 
         <nav
           aria-label="Admin sections"
@@ -216,6 +210,8 @@ export default async function AdminPage({
             })}
           </ul>
         </nav>
+
+        {activeTab === 'overview' ? <AdminOverview /> : null}
 
         {activeTab === 'accounts' ? (
           <Suspense fallback={<SectionSkeleton label="Loading accounts" />}>

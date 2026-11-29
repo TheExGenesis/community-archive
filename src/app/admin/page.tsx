@@ -1,6 +1,12 @@
 import Link from 'next/link'
 import { CommunitySubmissionQueue } from './CommunitySubmissionQueue'
 import { loadPendingCommunityProjects } from '@/lib/communityProjectDatabase'
+import {
+  ADMIN_TABS,
+  ADMIN_TOOLS,
+  adminTabHref,
+  parseAdminTab,
+} from './adminTabs'
 import { Badge } from '@/components/ui/badge'
 import {
   Card,
@@ -10,7 +16,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Suspense } from 'react'
+import { Suspense, cache } from 'react'
 import { AdminTable } from './AdminTable'
 import { AdminActivityFeed } from './AdminActivityFeed'
 import { AskUsageSection } from './AskUsageSection'
@@ -29,6 +35,23 @@ export const dynamic = 'force-dynamic'
 // Kept for compatibility with older inline admin cleanup paths. Current
 // export + tombstone work runs asynchronously on the Hetzner worker.
 export const maxDuration = 300
+
+// Shared by the tab badge and the queue, so the submissions tab reads once.
+const loadPendingProjects = cache(loadPendingCommunityProjects)
+
+async function PendingSubmissionsBadge() {
+  try {
+    const pending = (await loadPendingProjects()).length
+    if (!pending) return null
+    return (
+      <Badge className="ml-2" aria-label={`${pending} awaiting review`}>
+        {pending >= 50 ? '50+' : pending}
+      </Badge>
+    )
+  } catch {
+    return null
+  }
+}
 
 async function ActivitySection() {
   try {
@@ -51,7 +74,7 @@ async function ActivitySection() {
 
 async function SubmissionsSection() {
   try {
-    const projects = await loadPendingCommunityProjects()
+    const projects = await loadPendingProjects()
     return <CommunitySubmissionQueue initialProjects={projects} />
   } catch {
     return (
@@ -122,117 +145,116 @@ async function AccountsSection({ search }: { search: string }) {
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ q?: string; subscriberPage?: string }>
+  searchParams?: Promise<{ q?: string; subscriberPage?: string; tab?: string }>
 }) {
   const resolvedSearchParams = await searchParams
   const { user } = await requireAdmin()
   const search = normalizeUsername(resolvedSearchParams?.q)
   const twitterUsername = getDisplayUsername(user)
+  const activeTab = parseAdminTab(resolvedSearchParams?.tab)
 
   return (
     <main className="min-h-screen bg-card dark:bg-background">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-10 sm:px-6 lg:px-8">
-        <section className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-                Private admin
-              </p>
-              <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-                Community Archive admin dashboard
-              </h1>
-              <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-                Visible only to{' '}
-                {ADMIN_USERNAMES.map((name) => `@${name}`).join(' and ')}, with
-                staging-only dev access when enabled. Reads and mutations use
-                the server-side Supabase service role after the identity gate
-                passes.
-              </p>
-            </div>
-            <Badge variant="secondary">@{twitterUsername}</Badge>
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Visible only to{' '}
+              {ADMIN_USERNAMES.map((name) => `@${name}`).join(' and ')}, with
+              staging-only dev access when enabled.
+            </p>
           </div>
-        </section>
+          <Badge variant="secondary">@{twitterUsername}</Badge>
+        </header>
 
-        <Link
-          href="/admin/keywords"
-          className="rounded-lg border bg-background p-5 hover:border-brand"
+        <nav aria-label="Admin tools">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {ADMIN_TOOLS.map((tool) => (
+              <li key={tool.href}>
+                <Link
+                  href={tool.href}
+                  className="block h-full rounded-lg border bg-background p-4 transition-colors hover:border-brand"
+                >
+                  <span className="font-semibold">{tool.label} →</span>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {tool.description}
+                  </p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <nav
+          aria-label="Admin sections"
+          className="-mx-4 overflow-x-auto border-b px-4 sm:mx-0 sm:px-0"
         >
-          <span className="font-semibold text-brand">Keyword lab →</span>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Live trending terms, author weighting, phrase groups, and ranking
-            controls.
-          </p>
-        </Link>
+          <ul className="flex gap-1">
+            {ADMIN_TABS.map((tab) => {
+              const active = tab.id === activeTab
+              return (
+                <li key={tab.id}>
+                  <Link
+                    href={adminTabHref(tab.id, { search })}
+                    aria-current={active ? 'page' : undefined}
+                    className={`-mb-px flex items-center whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+                      active
+                        ? 'border-brand text-foreground'
+                        : 'border-transparent text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {tab.label}
+                    {tab.id === 'submissions' ? (
+                      <Suspense fallback={null}>
+                        <PendingSubmissionsBadge />
+                      </Suspense>
+                    ) : null}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </nav>
 
-        <Link
-          href="/spread-explorer"
-          className="rounded-lg border bg-card p-5 transition-colors hover:bg-accent"
-        >
-          <h2 className="font-semibold">Spread explorer →</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            How any word spreads across the TPOT hex map, month by month.
-          </p>
-        </Link>
+        {activeTab === 'accounts' ? (
+          <Suspense fallback={<SectionSkeleton label="Loading accounts" />}>
+            <AccountsSection search={search} />
+          </Suspense>
+        ) : null}
 
-        <Link
-          href="/admin/digest"
-          className="rounded-lg border bg-card p-5 transition-colors hover:bg-accent"
-        >
-          <h2 className="font-semibold">Digest admin →</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Generate, edit, review, and publish daily digest editions.
-          </p>
-        </Link>
+        {activeTab === 'submissions' ? (
+          <Suspense
+            fallback={<SectionSkeleton label="Loading app submissions" />}
+          >
+            <SubmissionsSection />
+          </Suspense>
+        ) : null}
 
-        <Link
-          href="/admin/bulletin"
-          className="rounded-lg border bg-card p-5 transition-colors hover:bg-accent"
-        >
-          <h2 className="font-semibold">Bulletin runs →</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Daily scans, candidates, notices produced, costs and failures.
-          </p>
-        </Link>
+        {activeTab === 'activity' ? (
+          <Suspense
+            fallback={<SectionSkeleton label="Loading archive activity" />}
+          >
+            <ActivitySection />
+          </Suspense>
+        ) : null}
 
-        <Link
-          href="/admin/backfill"
-          className="rounded-lg border bg-card p-5 transition-colors hover:bg-accent"
-        >
-          <h2 className="font-semibold">Backfill progress →</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Per-member completeness and where each tweet crawl stands, by
-            priority.
-          </p>
-        </Link>
+        {activeTab === 'ask' ? (
+          <Suspense fallback={<SectionSkeleton label="Loading Ask usage" />}>
+            <AskUsageSection />
+          </Suspense>
+        ) : null}
 
-        <Suspense fallback={<SectionSkeleton label="Loading Ask usage" />}>
-          <AskUsageSection />
-        </Suspense>
-
-        <Suspense
-          fallback={<SectionSkeleton label="Loading digest subscribers" />}
-        >
-          <DigestSubscribersSection
-            page={Number(resolvedSearchParams?.subscriberPage ?? 1)}
-            search={search}
-          />
-        </Suspense>
-
-        <Suspense
-          fallback={<SectionSkeleton label="Loading archive activity" />}
-        >
-          <ActivitySection />
-        </Suspense>
-
-        <Suspense
-          fallback={<SectionSkeleton label="Loading app submissions" />}
-        >
-          <SubmissionsSection />
-        </Suspense>
-
-        <Suspense fallback={<SectionSkeleton label="Loading accounts" />}>
-          <AccountsSection search={search} />
-        </Suspense>
+        {activeTab === 'subscribers' ? (
+          <Suspense
+            fallback={<SectionSkeleton label="Loading digest subscribers" />}
+          >
+            <DigestSubscribersSection
+              page={Number(resolvedSearchParams?.subscriberPage ?? 1)}
+              search={search}
+            />
+          </Suspense>
+        ) : null}
       </div>
     </main>
   )

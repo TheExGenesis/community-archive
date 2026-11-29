@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import NavIcon from '@/components/NavIcon'
+import { AdminTools } from '@/components/more-tools/AdminTools'
+import { ToolList } from '@/components/more-tools/ToolList'
 import { getMoreTools } from '@/lib/navigation'
 
 export const metadata = {
@@ -8,7 +9,8 @@ export const metadata = {
     'More ways to explore Community Archive: Bangers, Strands, the Conversation Map and the Social Graph.',
 }
 
-// Static: the list comes from the navigation definition.
+// Static: the list comes from the navigation definition. Admin tools render
+// client-side, only for admins.
 export default function MoreToolsPage() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pb-20 pt-8 sm:px-6">
@@ -21,26 +23,8 @@ export default function MoreToolsPage() {
         </Link>
         .
       </p>
-      <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {getMoreTools().map((tool) => (
-          <li key={tool.href}>
-            <Link
-              href={tool.href}
-              className="group/item flex h-full items-start gap-3.5 rounded-xl border border-border bg-card p-4 transition-colors hover:border-brand/40 hover:bg-brand/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
-            >
-              <NavIcon name={tool.icon} />
-              <span className="min-w-0 pt-0.5">
-                <span className="block text-[15px] font-semibold leading-tight">
-                  {tool.label}
-                </span>
-                <span className="mt-1 block text-[13px] leading-snug text-muted-foreground">
-                  {tool.description}
-                </span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <ToolList tools={getMoreTools()} />
+      <AdminTools />
     </main>
   )
 }

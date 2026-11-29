@@ -11,8 +11,10 @@ import {
   Network,
   Radio,
   Star,
+  Target,
   TrendingUp,
   Tv,
+  UserPlus,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -33,6 +35,8 @@ const NAV_ICONS: Record<NavIconName, LucideIcon> = {
   week: CalendarDays,
   daily: Newspaper,
   spread: Hexagon,
+  introductions: UserPlus,
+  forecasts: Target,
   more: LayoutGrid,
 }
 

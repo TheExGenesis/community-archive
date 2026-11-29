@@ -26,7 +26,7 @@ const EMPTY_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <p>No run has been uploaded yet. Run the control-panel pipeline in
 <code>scripts/reference/track_record/</code>, then upload its
 <code>report.html</code> with <code>scripts/upload-forecast-track-record.mts</code>.</p>
-<p><a href="/tools">Back to tools</a></p></body></html>`
+<p><a href="/more-tools">Back to More tools</a></p></body></html>`
 
 /**
  * Admin-only: the forecast track record grades named members, which nobody

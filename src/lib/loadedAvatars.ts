@@ -1,3 +1,5 @@
+import { isPlaceholderUsername } from './placeholderUsername'
+
 // Avatar URLs that already loaded on this page, keyed by account id and by
 // lower-case handle, so a second picture of the same person (a hover card,
 // say) shows the photo the page found instead of retrying a stale one.
@@ -7,9 +9,12 @@ const keysOf = (person: {
   accountId?: string | null
   username?: string | null
 }) =>
-  [person.accountId, person.username?.toLowerCase()].filter(
-    (key): key is string => !!key,
-  )
+  [
+    person.accountId,
+    isPlaceholderUsername(person.username)
+      ? null
+      : person.username?.toLowerCase(),
+  ].filter((key): key is string => !!key)
 
 export function rememberLoadedAvatar(
   person: { accountId?: string | null; username?: string | null },

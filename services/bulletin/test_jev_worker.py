@@ -4,6 +4,7 @@
 # ///
 """Focused Jev worker and board switch checks on disposable PostgreSQL."""
 import datetime as dt
+from decimal import Decimal
 import hashlib
 from http.client import RemoteDisconnected
 import os
@@ -133,8 +134,16 @@ class JevWorkerTests(unittest.TestCase):
         secret='A meme of a dog at a desk; the request is a joke.'
         with patch.dict(os.environ,GROQ_API_KEY='test'), \
                 patch.object(jev_worker.jev_images,'photo_urls',return_value=['https://pbs.twimg.com/a.jpg','https://pbs.twimg.com/b.jpg']), \
-                patch.object(jev_worker.jev_images,'describe_one',side_effect=[secret,OSError('gone')]):
-            result=jev_worker.run(self.db,window=self.window,backfill_budget=.05)
+                patch.object(jev_worker.jev_images,'_price',dict(jev_worker.jev_images.FALLBACK_PRICE)), \
+                patch.object(jev_worker.jev_images,'describe_one',side_effect=[
+                    (secret,{'prompt_tokens':1600,'completion_tokens':100}),OSError('gone')]):
+            result=jev_worker.run(self.db,window=self.window,backfill_budget=Decimal('.05'))
+        # Both requests are in the run's ledger: one priced, one keeping its reservation.
+        ledger=self.db.execute("""SELECT status,actual_usd,reserved_usd FROM bulletin.calls
+          WHERE run_id=(SELECT max(id) FROM bulletin.runs) AND (status='image' OR actual_usd IS NULL)
+          ORDER BY id""").fetchall()
+        self.assertEqual([(r['status'],r['actual_usd']) for r in ledger],[('image',Decimal('0.00126')),('reserved',None)])
+        self.assertEqual(ledger[1]['reserved_usd'],Decimal('0.0048'))
         self.assertEqual((result['status'],result['images_described'],result['images_failed']),('ok',1,1))
         self.assertEqual(self.calls[-1]['state']['tweet']['images'],[secret])
         item=self.db.execute('SELECT status,value_answer,to_jsonb(j)::text AS dump FROM bulletin.jev_items j').fetchone()
@@ -155,7 +164,9 @@ class JevWorkerTests(unittest.TestCase):
             return response
         with patch.dict(os.environ,GROQ_API_KEY='test'), patch.object(model,'call',side_effect=convinced), \
                 patch.object(jev_worker.jev_images,'photo_urls',return_value=['https://pbs.twimg.com/a.jpg']), \
-                patch.object(jev_worker.jev_images,'describe_one',return_value='A route map with numbered stops.'):
+                patch.object(jev_worker.jev_images,'_price',dict(jev_worker.jev_images.FALLBACK_PRICE)), \
+                patch.object(jev_worker.jev_images,'describe_one',return_value=(
+                    'A route map with numbered stops.',{'prompt_tokens':1600,'completion_tokens':100})):
             result=jev_worker.run(self.db,window=self.window,backfill_budget=.05)
             self.assertEqual((result['calls'],result['positive'],result['rescore_pending']),(1,1,0))
             self.assertEqual(self.db.execute('SELECT status FROM bulletin.jev_items').fetchone()['status'],'ready')

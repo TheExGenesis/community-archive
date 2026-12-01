@@ -18,6 +18,10 @@ if __name__=='__main__':
     titles_credential=Path(env['CREDENTIALS_DIRECTORY'])/'bulletin_titles_secret'
     if titles_credential.exists():
         env['BULLETIN_TITLES_SECRET']=titles_credential.read_text().strip()
+    # Optional: without it the value pass reads tweet text only.
+    groq_credential=Path(env['CREDENTIALS_DIRECTORY'])/'groq_api_key'
+    if groq_credential.exists():
+        env['GROQ_API_KEY']=groq_credential.read_text().strip()
     raise SystemExit(subprocess.run(['uv','run','--env-file','/root/CA_autorefresh/.env.prod',
         str(Path(__file__).with_name('jev_worker.py' if processor=='jev' else 'worker.py')),
         *sys.argv[1:]],env=env).returncode)

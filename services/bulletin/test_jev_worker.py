@@ -129,6 +129,39 @@ class JevWorkerTests(unittest.TestCase):
         self.assertEqual((item['status'],item['summary'],item['value_answer']['board']['noul']),('rejected',None,.1))
         self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['calls'],0)
 
+    def test_photo_descriptions_reach_the_value_pass_and_are_not_stored(self):
+        secret='A meme of a dog at a desk; the request is a joke.'
+        with patch.dict(os.environ,GROQ_API_KEY='test'), \
+                patch.object(jev_worker.jev_images,'photo_urls',return_value=['https://pbs.twimg.com/a.jpg','https://pbs.twimg.com/b.jpg']), \
+                patch.object(jev_worker.jev_images,'describe_one',side_effect=[secret,OSError('gone')]):
+            result=jev_worker.run(self.db,window=self.window,backfill_budget=.05)
+        self.assertEqual((result['status'],result['images_described'],result['images_failed']),('ok',1,1))
+        self.assertEqual(self.calls[-1]['state']['tweet']['images'],[secret])
+        item=self.db.execute('SELECT status,value_answer,to_jsonb(j)::text AS dump FROM bulletin.jev_items j').fetchone()
+        self.assertEqual((item['status'],item['value_answer']['images']),('ready',{'described':1,'failed':1}))
+        self.assertNotIn('meme',item['dump'])
+
+    def test_ask_turned_away_on_text_alone_is_scored_again_with_its_photo(self):
+        self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['status'],'ok')
+        self.db.execute('''UPDATE bulletin.jev_items SET side='ask',status='rejected',summary=NULL,
+          last_attempt_at=now()-interval '2 hours',
+          disposition=jsonb_set(disposition,'{disposition,probabilities}','{"ask":0.95,"offer":0.02,"neither":0.03}')''')
+        # No key: a verdict that already answered the board question stands.
+        self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['calls'],0)
+        def convinced(payload,key):
+            response=self.answer(payload,key)
+            if payload['state']['tweet'].get('images'):
+                response['answers']['board']['noul']=.9
+            return response
+        with patch.dict(os.environ,GROQ_API_KEY='test'), patch.object(model,'call',side_effect=convinced), \
+                patch.object(jev_worker.jev_images,'photo_urls',return_value=['https://pbs.twimg.com/a.jpg']), \
+                patch.object(jev_worker.jev_images,'describe_one',return_value='A route map with numbered stops.'):
+            result=jev_worker.run(self.db,window=self.window,backfill_budget=.05)
+            self.assertEqual((result['calls'],result['positive'],result['rescore_pending']),(1,1,0))
+            self.assertEqual(self.db.execute('SELECT status FROM bulletin.jev_items').fetchone()['status'],'ready')
+            # A post with no photo is marked as looked at, not asked again.
+            self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['calls'],0)
+
     def test_replay_reuses_decision_and_negative_stays_hidden(self):
         def negative(payload,key):
             return {'answers':{

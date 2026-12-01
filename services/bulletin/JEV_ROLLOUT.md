@@ -20,6 +20,21 @@ for jokes and flirtation, idle or rhetorical questions, opinion polls,
 complaints, private intentions, small talk, questions aimed at one named
 person or a support account, and requests too vague to act on. Offers are not
 gated by it. In a December 2026 trial on 155 published asks it kept about half.
+When the unit has a `groq_api_key` credential, the value pass first asks Groq
+(`jev_images.py`, `qwen/qwen3.6-27b`) to describe up to two photos attached to
+the post and gives the descriptions to the value, joke and board questions. A
+photo often carries the joke or the thing being asked about: in a December
+2026 trial on 45 published notices with photos, a screenshot punchline moved
+one ask from 0.49 to 0.13 and a route map moved another from 0.57 to 0.89.
+Descriptions go to the scoring model only; the database keeps the count of
+photos described and failed, never the text. A photo that cannot be read is
+counted and the post is scored on what remains. A run makes at most 300 Groq
+requests, about 1,700 tokens each; Groq bills these separately from the
+OpenRouter ledger in `bulletin.calls`. Install the key with `systemd-creds
+encrypt --name=groq_api_key - /etc/credstore.encrypted/ca-bulletin-groq`
+before installing a unit file that names it. Once the key is present, asks in
+the working window that were scored on text alone, published or turned away
+by the board question, are scored again.
 Asks published before the question existed keep their place until the daily
 run asks it of them, after the day's new posts; `rescore_pending` in the run
 counts is what remains. Asks older than the 14-day working window are not

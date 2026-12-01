@@ -56,32 +56,43 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key'
 })
 
+const missingFunction = {
+  data: null,
+  error: { code: 'PGRST202', message: 'function not found' },
+}
+
 test('does not infer membership from all_account presence', async () => {
   const results: Record<string, QueryResult> = {
     all_account: { data: account, error: null },
     all_profile: { data: profile, error: null },
-    user_directory: { data: null, error: null },
   }
   fromMock.mockImplementation((table: string) => queryFor(results[table]))
+  rpcMock.mockResolvedValue({ data: [], error: null })
 
   await expect(getCachedProfileHeader('42')).resolves.toMatchObject({
     account_id: '42',
     has_archive: false,
     is_opted_in: false,
   })
-  expect(fromMock).toHaveBeenCalledWith('user_directory')
+  expect(rpcMock).toHaveBeenCalledWith(
+    'directory_member_by_account_id',
+    { p_account_id: '42' },
+    { get: true },
+  )
+  // The membership flags never evaluate the whole directory view.
+  expect(fromMock).not.toHaveBeenCalledWith('user_directory')
 })
 
 test('preserves authoritative uploader and opt-in flags', async () => {
   const results: Record<string, QueryResult> = {
     all_account: { data: account, error: null },
     all_profile: { data: profile, error: null },
-    user_directory: {
-      data: { has_archive: true, is_opted_in: true },
-      error: null,
-    },
   }
   fromMock.mockImplementation((table: string) => queryFor(results[table]))
+  rpcMock.mockResolvedValue({
+    data: [{ account_id: '42', has_archive: true, is_opted_in: true }],
+    error: null,
+  })
 
   await expect(getCachedProfileHeader('42')).resolves.toMatchObject({
     has_archive: true,
@@ -89,16 +100,36 @@ test('preserves authoritative uploader and opt-in flags', async () => {
   })
 })
 
-test('does not turn a membership read failure into cached non-membership', async () => {
-  const membershipError = { message: 'membership unavailable' }
+test('reads membership flags from the view while the lookup is not deployed', async () => {
   const results: Record<string, QueryResult> = {
     all_account: { data: account, error: null },
     all_profile: { data: profile, error: null },
-    user_directory: { data: null, error: membershipError },
+    user_directory: {
+      data: { has_archive: true, is_opted_in: false },
+      error: null,
+    },
   }
   fromMock.mockImplementation((table: string) => queryFor(results[table]))
+  rpcMock.mockResolvedValue(missingFunction)
+
+  await expect(getCachedProfileHeader('42')).resolves.toMatchObject({
+    has_archive: true,
+    is_opted_in: false,
+  })
+  expect(fromMock).toHaveBeenCalledWith('user_directory')
+})
+
+test('does not turn a membership read failure into cached non-membership', async () => {
+  const membershipError = { code: '57014', message: 'membership unavailable' }
+  const results: Record<string, QueryResult> = {
+    all_account: { data: account, error: null },
+    all_profile: { data: profile, error: null },
+  }
+  fromMock.mockImplementation((table: string) => queryFor(results[table]))
+  rpcMock.mockResolvedValue({ data: null, error: membershipError })
 
   await expect(getCachedProfileHeader('42')).rejects.toBe(membershipError)
+  expect(fromMock).not.toHaveBeenCalledWith('user_directory')
 })
 
 describe('resolvePublicProfileIdentity', () => {
@@ -152,17 +183,73 @@ describe('resolvePublicProfileIdentity', () => {
     expect(fromMock).not.toHaveBeenCalled()
   })
 
-  test('returns null when the RPC finds no directory member', async () => {
+  test('resolves an account ID through the bounded per-account lookup', async () => {
+    rpcMock.mockResolvedValue({
+      data: [{ account_id: '42', username: 'alice' }],
+      error: null,
+    })
+
+    await expect(resolvePublicProfileIdentity('42')).resolves.toEqual({
+      accountId: '42',
+      username: 'alice',
+    })
+    expect(rpcMock).toHaveBeenCalledTimes(1)
+    expect(rpcMock).toHaveBeenCalledWith(
+      'directory_member_by_account_id',
+      { p_account_id: '42' },
+      { get: true },
+    )
+    expect(fromMock).not.toHaveBeenCalled()
+  })
+
+  test('returns null when the lookup finds no directory member, without retrying the view', async () => {
     rpcMock.mockResolvedValue({ data: [], error: null })
 
     await expect(resolvePublicProfileIdentity('42')).resolves.toBeNull()
-    expect(rpcMock).toHaveBeenCalledWith(
+    expect(rpcMock).toHaveBeenCalledTimes(1)
+    expect(fromMock).not.toHaveBeenCalled()
+  })
+
+  test('uses the previous identity RPC while the account lookup is not deployed', async () => {
+    rpcMock.mockResolvedValueOnce(missingFunction).mockResolvedValueOnce({
+      data: [{ account_id: '42', username: 'alice' }],
+      error: null,
+    })
+
+    await expect(resolvePublicProfileIdentity('42')).resolves.toEqual({
+      accountId: '42',
+      username: 'alice',
+    })
+    expect(rpcMock).toHaveBeenLastCalledWith(
       'resolve_directory_identity',
-      {
-        identifier: '42',
-      },
+      { identifier: '42' },
       { get: true },
     )
+    expect(fromMock).not.toHaveBeenCalled()
+  })
+
+  test('falls back to the view when neither account RPC is deployed', async () => {
+    rpcMock.mockResolvedValue(missingFunction)
+    const query = queryFor({
+      data: { account_id: '42', username: 'alice' },
+      error: null,
+    })
+    fromMock.mockReturnValue(query)
+
+    await expect(resolvePublicProfileIdentity('42')).resolves.toEqual({
+      accountId: '42',
+      username: 'alice',
+    })
+    expect(rpcMock).toHaveBeenCalledTimes(2)
+    expect(query.eq).toHaveBeenCalledWith('account_id', '42')
+  })
+
+  test('propagates an account lookup error without falling back', async () => {
+    const rpcError = { code: '57014', message: 'statement timeout' }
+    rpcMock.mockResolvedValue({ data: null, error: rpcError })
+
+    await expect(resolvePublicProfileIdentity('42')).rejects.toBe(rpcError)
+    expect(rpcMock).toHaveBeenCalledTimes(1)
     expect(fromMock).not.toHaveBeenCalled()
   })
 

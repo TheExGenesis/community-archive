@@ -2,6 +2,7 @@
 // publication, view increments, consent, uploads and other mutations stay local.
 const READ_RPCS = new Set([
   'resolve_directory_identity',
+  'directory_member_by_account_id',
   'policy_account_is_blocked',
   'policy_json_contains_blocked_author',
   'get_bulletin_board_state',

@@ -10,6 +10,7 @@ import {
   createServerServiceRoleClient,
 } from '@/utils/supabase'
 import { getSessionTwitterUsername } from '@/lib/sessionTwitterUsername'
+import { readDirectoryMemberByAccountId } from '@/lib/directoryMemberByAccountId'
 import { getAppDataManifest, getAppPolicy, getBirdseyeAnalysis } from './data'
 
 export const SHARE_COOKIE = 'birdseye-share'
@@ -128,11 +129,19 @@ export async function loadAccessibleBirdseye(requestedUsername?: string) {
   if (!policy.members.has(username)) return null
   if (!isAdmin) {
     // A matching handle alone is insufficient if an account has been renamed.
-    const { data: member, error } = await createServerServiceRoleClient()
-      .from('user_directory')
-      .select('username')
-      .eq('account_id', identity!.accountId)
-      .maybeSingle()
+    const client = createServerServiceRoleClient()
+    const lookup = await readDirectoryMemberByAccountId(
+      client,
+      identity!.accountId,
+    )
+    // Function not deployed yet: keep the view read.
+    const { data: member, error } = lookup.missing
+      ? await client
+          .from('user_directory')
+          .select('username')
+          .eq('account_id', identity!.accountId)
+          .maybeSingle()
+      : { data: lookup.member, error: lookup.error }
     if (error) throw new Error('Birdseye ownership check unavailable')
     if (member?.username?.toLowerCase() !== username) return null
   }

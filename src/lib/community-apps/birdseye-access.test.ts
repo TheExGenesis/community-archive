@@ -49,6 +49,7 @@ let cookie: string | undefined
 const updateUserById = jest.fn()
 const getUserById = jest.fn()
 const member = jest.fn()
+const viewMember = jest.fn()
 beforeEach(() => {
   jest.clearAllMocks()
   jest
@@ -78,9 +79,17 @@ beforeEach(() => {
     return { error: null }
   })
   member.mockResolvedValue({ data: { username: 'alice' }, error: null })
+  viewMember.mockReset()
   jest.mocked(createServerServiceRoleClient).mockReturnValue({
     auth: { admin: { getUserById, updateUserById } },
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: member }) }) }),
+    // `member` answers the bounded per-account lookup; the view is the fallback.
+    rpc: async (name: string, args: unknown) => {
+      const { data, error } = await member(name, args)
+      return { data: data ? [data] : [], error }
+    },
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: viewMember }) }),
+    }),
   } as never)
   jest.mocked(getAppPolicy).mockResolvedValue({
     members: new Set(['alice']),
@@ -134,7 +143,26 @@ test('owner identity and matching account are required, with consent rechecked o
     isOwner: true,
     sharingEnabled: false,
   })
+  expect(member).toHaveBeenCalledWith('directory_member_by_account_id', {
+    p_account_id: owner.app_metadata.provider_id,
+  })
+  expect(viewMember).not.toHaveBeenCalled()
   member.mockResolvedValue({ data: { username: 'bob' }, error: null })
+  expect(await loadAccessibleBirdseye()).toBeNull()
+  // Not a member (or opted out): no row, so no access.
+  member.mockResolvedValue({ data: null, error: null })
+  expect(await loadAccessibleBirdseye()).toBeNull()
+  // A failed lookup is an error, never a pass or a silent view read.
+  member.mockResolvedValue({ data: null, error: { code: '57014' } })
+  await expect(loadAccessibleBirdseye()).rejects.toThrow(
+    'Birdseye ownership check unavailable',
+  )
+  expect(viewMember).not.toHaveBeenCalled()
+  // Lookup not deployed yet: the directory view still answers.
+  member.mockResolvedValue({ data: null, error: { code: 'PGRST202' } })
+  viewMember.mockResolvedValue({ data: { username: 'alice' }, error: null })
+  expect(await loadAccessibleBirdseye()).toMatchObject({ isOwner: true })
+  viewMember.mockResolvedValue({ data: { username: 'bob' }, error: null })
   expect(await loadAccessibleBirdseye()).toBeNull()
   member.mockResolvedValue({ data: { username: 'alice' }, error: null })
   jest.mocked(getAppPolicy).mockResolvedValue({

@@ -8,6 +8,10 @@ import {
   publicDataConfig,
 } from '@/lib/publicDataSource'
 import { isTwitterUsername } from '@/lib/apiInputValidation'
+import {
+  isMissingFunctionError,
+  readDirectoryMemberByAccountId,
+} from '@/lib/directoryMemberByAccountId'
 import { createServerServiceRoleClient } from '@/utils/supabase'
 import type {
   ArchiveMediaItem,
@@ -27,6 +31,17 @@ async function fetchProfileHeader(
   accountId: string,
 ): Promise<ProfileHeaderData | null> {
   const supabase = getMetaClient()
+  // Membership flags come from the bounded per-account lookup; the view is
+  // only the fallback while that function is not deployed.
+  const readMembership = async () => {
+    const lookup = await readDirectoryMemberByAccountId(supabase, accountId)
+    if (!lookup.missing) return { data: lookup.member, error: lookup.error }
+    return supabase
+      .from('user_directory')
+      .select('has_archive, is_opted_in')
+      .eq('account_id', accountId)
+      .maybeSingle()
+  }
   const [
     { data: account, error: accountError },
     { data: profile, error: profileError },
@@ -46,11 +61,7 @@ async function fetchProfileHeader(
       .order('archive_upload_id', { ascending: false })
       .limit(1)
       .maybeSingle(),
-    supabase
-      .from('user_directory')
-      .select('has_archive, is_opted_in')
-      .eq('account_id', accountId)
-      .maybeSingle(),
+    readMembership(),
   ])
   if (accountError) throw accountError
   if (profileError) throw profileError
@@ -81,9 +92,6 @@ export interface PublicProfileIdentity {
   accountId: string | null
   username: string
 }
-
-const isMissingFunctionError = (error: { code?: string }) =>
-  error.code === 'PGRST202' || error.code === '42883'
 
 /**
  * Resolve only identities that are currently eligible for public serving.
@@ -122,22 +130,30 @@ export const resolvePublicProfileIdentity = async (
         : baseQuery.ilike('username', decoded).limit(1).maybeSingle()
   }
 
-  // Username URLs use the bounded, index-driven membership lookup. The older
-  // identity RPC still evaluates the directory view for members (and is absent
-  // on some deployments, adding an error round trip before the view fallback).
-  // Both RPCs keep the directory's live membership and opt-out semantics.
+  // Account-ID and username URLs use bounded, index-driven membership lookups
+  // that keep the directory's live membership and opt-out semantics. While a
+  // function is not deployed, the previous path keeps serving: the older
+  // identity RPC for account IDs, then the view.
+  const legacyAccountLookup = async () => {
+    const rpc = await supabase.rpc(
+      'resolve_directory_identity',
+      { identifier: decoded },
+      { get: true },
+    )
+    if (rpc.error && isMissingFunctionError(rpc.error)) return viewLookup()
+    return { data: rpc.data?.[0] ?? null, error: rpc.error }
+  }
   const rpcLookup = async () => {
-    const rpc = isAccountIdentifier
-      ? await supabase.rpc(
-          'resolve_directory_identity',
-          { identifier: decoded },
-          { get: true },
-        )
-      : await supabase.rpc(
-          'directory_members_by_username',
-          { p_usernames: [decoded.toLowerCase()] },
-          { get: true },
-        )
+    if (isAccountIdentifier) {
+      const lookup = await readDirectoryMemberByAccountId(supabase, decoded)
+      if (lookup.missing) return legacyAccountLookup()
+      return { data: lookup.member, error: lookup.error }
+    }
+    const rpc = await supabase.rpc(
+      'directory_members_by_username',
+      { p_usernames: [decoded.toLowerCase()] },
+      { get: true },
+    )
     // Migration not applied yet: keep serving through the view.
     if (rpc.error && isMissingFunctionError(rpc.error)) return viewLookup()
     return { data: rpc.data?.[0] ?? null, error: rpc.error }

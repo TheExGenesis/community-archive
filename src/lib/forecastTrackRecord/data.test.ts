@@ -1,7 +1,6 @@
 import {
   assembleReportData,
   extractReportData,
-  renderReport,
   splitReportData,
   type ReportData,
 } from './data'
@@ -53,16 +52,6 @@ describe('forecast track record data', () => {
     expect(data.claims.map((c) => c.id).sort()).toEqual(['c1', 'c2'])
     expect(Object.keys(data.profiles ?? {}).sort()).toEqual(['amy', 'zed'])
     expect(data.funnel).toEqual(report.funnel)
-  })
-
-  it('round-trips through the rendered page without breaking out of the script', () => {
-    const html = renderReport(report)
-    expect(html.match(/<\/script>/g)?.length).toBe(
-      (html.match(/<script/g) ?? []).length,
-    )
-    expect(extractReportData(html).claims[0].claim).toBe(
-      'X by 2025 </script><!-- ok',
-    )
   })
 
   it('reads the prototype escaping of report.html', () => {

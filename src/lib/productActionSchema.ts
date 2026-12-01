@@ -11,6 +11,7 @@ export const productFeatures = [
   'trend_stories',
   'cite',
   'warm_paths',
+  'forecast_track_record',
   'profile_timeline',
   'search_alerts',
   'admin_backfill',

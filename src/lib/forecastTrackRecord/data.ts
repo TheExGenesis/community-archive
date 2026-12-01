@@ -3,8 +3,6 @@
  * database (one row per author, so an opt-out can delete exactly one member)
  * and the admin page.
  */
-import { REPORT_TEMPLATE } from './reportTemplate'
-
 type Json = unknown
 type Row = Record<string, Json>
 
@@ -113,11 +111,4 @@ export function assembleReportData(run: StoredRun): ReportData {
   }
   scores.sort((a, b) => order(a) - order(b))
   return { ...run.summary, as_of: run.as_of, profiles, authors: scores, claims }
-}
-
-export function renderReport(data: ReportData): string {
-  // "<" as < keeps the payload from closing the script element or
-  // opening a comment, and stays valid JSON.
-  const blob = JSON.stringify(data).replace(/</g, '\\u003c')
-  return REPORT_TEMPLATE.replace('__DATA__', () => blob)
 }

@@ -818,6 +818,7 @@ export async function middleware(request: NextRequest) {
     // Admin research tools: per-viewer, never cached or indexed.
     pathname === '/tools/warm-paths' ||
     pathname === '/tools/forecast-track-record' ||
+    pathname.startsWith('/tools/forecast-track-record/') ||
     pathname.startsWith('/api/birdseye/')
   ) {
     response.headers.set('Cache-Control', 'private, no-store')

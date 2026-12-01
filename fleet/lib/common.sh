@@ -1010,7 +1010,9 @@ fleet_write_run_export() {
       }
       let last = 0;
       lines.forEach((line, i) => {
-        let ts = stamps[i];
+        // Whole ms, as toISOString() writes them: a short run spreads lines by
+        // fractions of one, which would otherwise come out equal.
+        let ts = Math.floor(stamps[i]);
         if (ts <= last) ts = last + 1;
         last = ts;
         emit(file, line, ts);

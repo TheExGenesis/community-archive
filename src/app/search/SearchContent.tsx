@@ -15,6 +15,7 @@ import { capturePostHogEvent } from '@/lib/posthog'
 import UserMatchResults from '@/components/UserMatchResults'
 import RelatedContentResults from '@/components/search/RelatedContentResults'
 import BrowsingSignInPrompt from '@/components/BrowsingSignInPrompt'
+import { CreateSearchAlert } from '@/components/searchAlerts/CreateSearchAlert'
 
 const TweetList = dynamic(() => import('@/components/TweetList'), {
   loading: () => <p role="status">Loading results…</p>,
@@ -52,9 +53,15 @@ export function SearchPageContent({ canSearch }: { canSearch: boolean }) {
     formattedQuery = words.join(' & ')
   }
 
+  // `match=all` (a link from Ask the archive): every word, in any order.
+  const matchAllWords =
+    normalizedSearchParams.get('match') === 'all' &&
+    Boolean(cleanRawText && /\s/.test(cleanRawText))
+
   const filterCriteria: FilterCriteria = {
     searchQuery: formattedQuery,
     rawSearchQuery: cleanRawText,
+    matchAllWords: matchAllWords || undefined,
     fromUsername: normalizedSearchParams.get('fromUser') || undefined,
     replyToUsername: normalizedSearchParams.get('replyToUser') || undefined,
     startDate: normalizedSearchParams.get('sinceDate') || undefined,
@@ -85,7 +92,9 @@ export function SearchPageContent({ canSearch }: { canSearch: boolean }) {
   const hasSearch = tweetListKey.length > 0
   const canSortSearchResults = Boolean(cleanRawText)
   const searchDescription = cleanRawText
-    ? `Matching “${cleanRawText}” and the filters above`
+    ? matchAllWords
+      ? `Matching every word of “${cleanRawText}” in any order, and the filters above`
+      : `Matching “${cleanRawText}” and the filters above`
     : 'Matching the filters above'
 
   return (
@@ -129,6 +138,13 @@ export function SearchPageContent({ canSearch }: { canSearch: boolean }) {
             />
           ) : hasSearch ? (
             <>
+              {cleanRawText && (
+                <CreateSearchAlert
+                  className="mb-4"
+                  query={cleanRawText}
+                  fromUser={filterCriteria.fromUsername}
+                />
+              )}
               <UserMatchResults query={cleanRawText} />
               <RelatedContentResults query={cleanRawText} />
               <TweetList

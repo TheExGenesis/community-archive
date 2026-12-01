@@ -24,10 +24,10 @@ test('shows addresses, subscription dates, and navigation while preserving accou
   expect(screen.getByText('15 Sept 2026')).toBeInTheDocument()
   expect(
     screen.getByRole('link', { name: 'Previous subscribers' }),
-  ).toHaveAttribute('href', '/admin?subscriberPage=1&q=xiq#digest-subscribers')
+  ).toHaveAttribute('href', '/admin?tab=subscribers&subscriberPage=1&q=xiq')
   expect(
     screen.getByRole('link', { name: 'Next subscribers' }),
-  ).toHaveAttribute('href', '/admin?subscriberPage=3&q=xiq#digest-subscribers')
+  ).toHaveAttribute('href', '/admin?tab=subscribers&subscriberPage=3&q=xiq')
 })
 
 test('shows an empty state without pagination links', async () => {

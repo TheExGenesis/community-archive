@@ -10,6 +10,10 @@ export const productFeatures = [
   'ask_archive',
   'trend_stories',
   'cite',
+  'warm_paths',
+  'profile_timeline',
+  'search_alerts',
+  'admin_backfill',
 ] as const
 export const productActions = [
   'node_selected',
@@ -39,6 +43,14 @@ export const productActions = [
   'unshared',
   'citation_copied',
   'citation_opened',
+  'alert_created',
+  'alert_deleted',
+  'notifications_opened',
+  'notification_opened',
+  'depth_changed',
+  'searched_deeper',
+  'web_search_toggled',
+  'sort_changed',
 ] as const
 export type ProductFeature = (typeof productFeatures)[number]
 export type ProductAction = (typeof productActions)[number]

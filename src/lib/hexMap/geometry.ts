@@ -1,4 +1,9 @@
-import type { HexSnapshot } from './types'
+import type { HexCell, HexSnapshot } from './types'
+
+/** The part of a map snapshot that drawing and hit-testing need. */
+export type HexGrid = Pick<HexSnapshot, 'radius'> & {
+  cells: Pick<HexCell, 'x' | 'y'>[]
+}
 
 export type Point = { x: number; y: number }
 export type Bounds = Point & { width: number; height: number }
@@ -7,7 +12,7 @@ export const initialCamera: Camera = { x: 0, y: 0, zoom: 1 }
 export const safeTerm = (term: string) =>
   !/\b(fuck\w*|shit\w*|cunt\w*|nigg\w*|bitch\w*|fagg\w*)\b/i.test(term)
 
-export function geometry(snapshot: HexSnapshot) {
+export function geometry(snapshot: HexGrid) {
   const { cells, radius } = snapshot
   const x = Math.min(...cells.map((c) => c.x)) - radius * 3
   const y = Math.min(...cells.map((c) => -c.y)) - radius * 3
@@ -73,7 +78,7 @@ export function transform(
   return { scale, x: width / 2 - cx * scale, y: height / 2 - cy * scale }
 }
 
-export function hitCell(snapshot: HexSnapshot, point: Point) {
+export function hitCell(snapshot: HexGrid, point: Point) {
   let best = -1,
     distance = Infinity
   snapshot.cells.forEach((c, i) => {

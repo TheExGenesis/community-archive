@@ -6,6 +6,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { adminTabHref } from './adminTabs'
 import {
   DIGEST_SUBSCRIBERS_PAGE_SIZE,
   loadDigestSubscribers,
@@ -37,11 +38,8 @@ export async function DigestSubscribersSection({
   }
   const { rows, total, page: currentPage } = result
   const offset = (currentPage - 1) * DIGEST_SUBSCRIBERS_PAGE_SIZE
-  const pageUrl = (target: number) => {
-    const params = new URLSearchParams({ subscriberPage: String(target) })
-    if (search) params.set('q', search)
-    return `/admin?${params}#digest-subscribers`
-  }
+  const pageUrl = (target: number) =>
+    adminTabHref('subscribers', { search, subscriberPage: target })
   return (
     <Card id="digest-subscribers">
       <CardHeader>

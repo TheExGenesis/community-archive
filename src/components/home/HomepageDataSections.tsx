@@ -44,8 +44,7 @@ export async function HomepageStats({
  * New tweets and members in the last 24 hours, pinned to the hero's top-left
  * corner. Reads the same cached summary as the hero line. Renders nothing when
  * the gateway omits both deltas, so a failed read never shows an invented zero.
- * Below sm it sits centered in the flow above the title instead, since the
- * corner would collide with the title on a phone.
+ * A zero member delta is dropped. Centred above the title below sm.
  */
 export async function HomepageGrowthCounter({
   data,
@@ -55,7 +54,7 @@ export async function HomepageGrowthCounter({
   const result = await data
   if (result.failed) return null
   const tweets = result.data.addedLast24Hours
-  const members = result.data.membersAddedLast24Hours ?? null
+  const members = result.data.membersAddedLast24Hours || null
   if (tweets == null && members == null) return null
   const parts = [
     tweets != null
@@ -68,7 +67,7 @@ export async function HomepageGrowthCounter({
   return (
     <span
       title="Added to the archive in the last 24 hours"
-      className="relative z-10 mx-auto -mt-6 mb-5 flex w-fit items-center gap-[7px] whitespace-nowrap rounded-full border border-border bg-background/70 px-2.5 py-1 text-[12px] text-muted-foreground backdrop-blur sm:absolute sm:left-6 sm:top-3 sm:m-0 sm:inline-flex"
+      className="absolute left-1/2 top-3 inline-flex -translate-x-1/2 items-center gap-[7px] whitespace-nowrap rounded-full border border-border bg-background/70 px-2.5 py-1 text-[12px] text-muted-foreground backdrop-blur sm:left-6 sm:translate-x-0"
     >
       <span
         aria-hidden

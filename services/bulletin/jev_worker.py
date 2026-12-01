@@ -226,7 +226,10 @@ def process(db, run_id, window, prompt, counts, started, limit, backfill_budget,
                     author = jev_author.context(db,job['account_id'],source['username'],
                         dt.datetime.now(dt.timezone.utc))
                     author_cache[job['account_id']] = author
-                images,described = jev_images.describe(source,counts)
+                images,described = jev_images.describe(source,counts,
+                    lambda amount: reserve(db,[],amount,run_id,backfill_budget),
+                    lambda call_id,usd: db.execute(
+                        "UPDATE bulletin.calls SET actual_usd=%s,status='image' WHERE id=%s",(usd,call_id)))
                 payload = model.value_payload(source,job['side'],author,images)
             else:
                 payload = model.batch_payload(sources,phase,prompt)

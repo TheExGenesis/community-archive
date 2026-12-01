@@ -29,8 +29,11 @@ one ask from 0.49 to 0.13 and a route map moved another from 0.57 to 0.89.
 Descriptions go to the scoring model only; the database keeps the count of
 photos described and failed, never the text. A photo that cannot be read is
 counted and the post is scored on what remains. A run makes at most 300 Groq
-requests, about 1,700 tokens each; Groq bills these separately from the
-OpenRouter ledger in `bulletin.calls`. Install the key with `systemd-creds
+requests, about 1,700 tokens each (roughly $0.001). Every request is reserved
+in `bulletin.calls` before it is sent and priced from its token usage at the
+rates Groq lists for the model (read once per run), with status `image`. It
+counts toward the same daily and monthly limits as the scoring calls and
+appears in the run's cost; when the budget has no room the photo is skipped. Install the key with `systemd-creds
 encrypt --name=groq_api_key - /etc/credstore.encrypted/ca-bulletin-groq`
 before installing a unit file that names it. Once the key is present, asks in
 the working window that were scored on text alone, published or turned away

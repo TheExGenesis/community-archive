@@ -203,6 +203,48 @@ test('pages the all-categories stream under one cursor with side and category co
     ask: 0,
   })
 })
+test('a first page carries the other sides, so switching side needs no request', async () => {
+  const board = Array.from({ length: 40 }, (_, i) => notice(i + 1))
+  for (const o of board.slice(0, 25)) o.side = 'ask'
+  for (const o of board.slice(0, 5)) o.kind = 'feedback'
+  setBoard(board)
+  const page = await loadBulletinPage({
+    ...DEFAULT_BULLETIN_FILTERS,
+    recommended: false,
+  })
+  expect(Object.keys(page.sides!).sort()).toEqual(['ask', 'offer'])
+  const { ask, offer } = page.sides!
+  expect(ask.notices.map((o) => o.tweet_id)).toEqual(ids(25, 8))
+  expect(ask.cursors).toEqual({ all: '8' })
+  expect(ask.counts).toMatchObject({
+    help: 20,
+    feedback: 5,
+    ask: 25,
+    offer: 15,
+  })
+  expect(offer.notices.map((o) => o.tweet_id)).toEqual(ids(40, 26))
+  expect(offer.cursors).toEqual({ all: null })
+  expect(offer.counts).toMatchObject({ help: 15, feedback: 0 })
+  // Each side matches what asking for it directly returns.
+  const direct = await loadBulletinPage({
+    ...DEFAULT_BULLETIN_FILTERS,
+    recommended: false,
+    side: 'ask',
+  })
+  expect(ask).toEqual({
+    notices: direct.notices,
+    counts: direct.counts,
+    cursors: direct.cursors,
+  })
+  expect(Object.keys(direct.sides!).sort()).toEqual(['all', 'offer'])
+  // Later pages stay small.
+  const next = await loadBulletinPage(
+    { ...DEFAULT_BULLETIN_FILTERS, recommended: false, side: 'ask' },
+    '8',
+  )
+  expect(next.notices.map((o) => o.tweet_id)).toEqual(ids(7, 1))
+  expect(next.sides).toBeUndefined()
+})
 test('recommended pages and counts exclude own notices; newest keeps them', async () => {
   setBoard(
     Array.from({ length: 22 }, (_, i) => ({

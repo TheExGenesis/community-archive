@@ -23,6 +23,22 @@ from labels import SYSTEM
 from test_worker import FIXTURE, ROOT
 
 
+class BoardBarTests(unittest.TestCase):
+    def passes(self,ask,board):
+        disposition={'disposition':{'probabilities':{'ask':ask,'offer':.96-ask,'neither':.04}}}
+        value={'joke':{'noul':.1},'value':{'score':1}}
+        if board is not None:
+            value['board']={'noul':board}
+        return model.passes(disposition,{'direct_action':{'noul':.9}},value)
+
+    def test_only_asks_must_clear_the_board_bar(self):
+        self.assertFalse(self.passes(.9,.22))
+        self.assertTrue(self.passes(.9,model.ASK_BOARD_MIN))
+        self.assertTrue(self.passes(.1,.22))
+        # Answers saved before the question existed are not judged by it.
+        self.assertTrue(self.passes(.9,None))
+
+
 @unittest.skipUnless(os.environ.get('BULLETIN_TEST_DSN'),'requires disposable local database')
 class JevWorkerTests(unittest.TestCase):
     @classmethod
@@ -97,6 +113,21 @@ class JevWorkerTests(unittest.TestCase):
         self.db.execute("INSERT INTO public.optin VALUES ('10','alice',true)")
         self.assertEqual(self.db.execute('SELECT public.get_bulletin_board_state() data').fetchone()['data'],[])
         self.db.execute("UPDATE bulletin.pipeline_state SET active='legacy'")
+
+    def test_published_ask_without_board_answer_is_rescored_and_held_to_the_bar(self):
+        self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['status'],'ok')
+        self.assertIn('board',self.calls[-1]['questions'])
+        # An offer is not gated, and a saved board answer is never asked again.
+        self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['calls'],0)
+        # The same notice as an ask published before the question existed.
+        self.db.execute('''UPDATE bulletin.jev_items SET side='ask',value_answer=value_answer-'board',
+          last_attempt_at=now()-interval '2 hours',
+          disposition=jsonb_set(disposition,'{disposition,probabilities}','{"ask":0.95,"offer":0.02,"neither":0.03}')''')
+        result=jev_worker.run(self.db,window=self.window,backfill_budget=.05)
+        self.assertEqual((result['calls'],result['negative'],result['rescore_pending']),(1,1,0))
+        item=self.db.execute('SELECT status,summary,value_answer FROM bulletin.jev_items').fetchone()
+        self.assertEqual((item['status'],item['summary'],item['value_answer']['board']['noul']),('rejected',None,.1))
+        self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['calls'],0)
 
     def test_replay_reuses_decision_and_negative_stays_hidden(self):
         def negative(payload,key):

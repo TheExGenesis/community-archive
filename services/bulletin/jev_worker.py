@@ -33,6 +33,8 @@ ACTIVE_DAYS = {'ask': dt.timedelta(days=14), 'offer': dt.timedelta(days=60)}
 UNIT_SECONDS = 1200 - 60
 # Enriched source reads cap reply/quote evidence per call; keep chunks small.
 RENEWAL_BATCH = 100
+# Published asks whose saved value answer predates the board question.
+RESCORE = "(status='ready' AND side='ask' AND NOT value_answer ? 'board')"
 
 
 def summary(text):
@@ -191,10 +193,13 @@ def process(db, run_id, window, prompt, counts, started, limit, backfill_budget,
     for phase in BATCH:
         while counts['calls'] < limit and time.monotonic()-started < MAX_SECONDS:
             retry_wait = dt.timedelta(minutes=1 if backfill_budget is not None else 60)
+            # New work first; then asks published before the board question
+            # existed, which stay listed until their own call is reserved.
             jobs = db.execute('''SELECT * FROM bulletin.jev_items WHERE version=%s AND phase=%s
-              AND status IN ('pending','failed') AND attempts<3 AND posted_at >= %s AND posted_at < %s
+              AND (status IN ('pending','failed') OR '''+(RESCORE if phase=='value' else 'false')+''')
+              AND attempts<3 AND posted_at >= %s AND posted_at < %s
               AND (last_attempt_at IS NULL OR last_attempt_at<now()-%s)
-              ORDER BY updated_at,tweet_id LIMIT %s''',
+              ORDER BY status='ready',updated_at,tweet_id LIMIT %s''',
               (model.VERSION,phase,start,end,retry_wait,BATCH[phase])).fetchall()
             if not jobs:
                 break
@@ -505,6 +510,9 @@ def run(db, *, window=None, rescan=False, enqueue_only=False,
               (model.VERSION,*work_window)).fetchone()
             counts['pending'] = pending['n']
             counts['retryable'] = pending['retryable']
+            counts['rescore_pending'] = db.execute('''SELECT count(*) n FROM bulletin.jev_items
+              WHERE version=%s AND phase='value' AND posted_at >= %s AND posted_at < %s AND '''+RESCORE,
+              (model.VERSION,*work_window)).fetchone()['n']
             if pending['n'] and status=='ok':
                 status = 'pending_review' if pending['retryable'] else 'classification_failed'
             if active=='jev':

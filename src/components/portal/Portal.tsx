@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
   FaBroadcastTower,
+  FaCode,
   FaDatabase,
   FaExternalLinkAlt,
   FaUsers,
@@ -41,6 +42,7 @@ type DashboardDestination =
   | 'all_time_bangers'
   | 'community_builds'
   | 'data_export'
+  | 'docs'
   | 'daily_digest'
   | 'live_stream'
   | 'recent_bangers'
@@ -755,6 +757,16 @@ export function HomepageHighlightsLayout({
             note="Tweets and profiles in Parquet"
             action="Download"
             icon={<FaDatabase className="h-[17px] w-[17px]" />}
+          />
+          {/* Server-rendered so an agent reading the homepage without
+              JavaScript finds the docs, the key page and llms.txt. */}
+          <UtilityLink
+            href="/docs"
+            destination="docs"
+            title="API and agent docs"
+            note="API v1 needs a personal key. Agents: start at /llms.txt"
+            action="Read"
+            icon={<FaCode className="h-[17px] w-[17px]" />}
           />
         </div>
       </div>

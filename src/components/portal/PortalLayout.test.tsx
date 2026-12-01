@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
-import Portal from './Portal'
+import Portal, { HomepageHighlightsLayout } from './Portal'
 import type { PortalData, PortalTweet, ResearchPost } from '@/lib/portal/types'
 
 jest.mock('./TweetRow', () => ({
@@ -146,4 +146,18 @@ test('keeps the public dashboard useful while routing Trends through sign-in', a
   jest.clearAllTimers()
   jest.useRealTimers()
   jest.restoreAllMocks()
+})
+
+test('the live homepage points agents at the docs and llms.txt', () => {
+  render(
+    <HomepageHighlightsLayout
+      digest={<div />}
+      trends={<div />}
+      research={<div />}
+    />,
+  )
+  const docs = screen.getByRole('link', { name: /API and agent docs/i })
+  expect(docs).toHaveAttribute('href', '/docs')
+  expect(docs).toHaveTextContent('personal key')
+  expect(docs).toHaveTextContent('/llms.txt')
 })

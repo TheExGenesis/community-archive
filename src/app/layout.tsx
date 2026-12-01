@@ -56,6 +56,13 @@ export const metadata = {
   description:
     'An open, searchable archive of tweets that members of the community have chosen to make public. Browse profiles, search conversations, and build on the data.',
   openGraph: { siteName: 'Community Archive' },
+  // Machine-readable pointer to the agent guide on every page: the docs,
+  // API v1 routes and where a person creates the key an agent needs.
+  alternates: {
+    types: {
+      'text/plain': [{ url: '/llms.txt', title: 'Agent and API guide' }],
+    },
+  },
 }
 
 export default function RootLayout({

@@ -10,6 +10,7 @@ import { isRecommendedCandidate, sortNotices, visibleStatus } from './board'
 import { matchesJevFilters } from './curation'
 import {
   BULLETIN_PAGE_SIZE,
+  BULLETIN_SIDES,
   KIND_LABELS,
   parseKinds,
   type BulletinFilters,
@@ -76,42 +77,60 @@ export async function loadBulletinPage(
       ? [card]
       : []
   })
-  const bySide = known.filter(
-    (o) => filters.side === 'all' || o.side === filters.side,
-  )
   const byKind = known.filter(inKinds)
-  const rows = sortNotices(
-    bySide.filter(inKinds),
-    filters.recommended,
-    me,
-    personal,
-    now,
-    filters.ascending,
-    false, // Live uptake ranks loaded cards in the client, never the server cursor.
-    filters.sortBy,
-  )
-  const index = after ? rows.findIndex((o) => o.tweet_id === after) : -1
-  if (after && index < 0)
-    throw new BulletinCursorExpired('The board changed. Refresh to continue.')
-  const position = Math.min(index + 1 + BULLETIN_PAGE_SIZE, rows.length)
-  const selected = rows.slice(index + 1, position)
-
-  // Chip and toggle counts under the other dimension's current filter, so a
-  // reader can see where notices are before clicking.
-  const counts: Record<string, number> = {}
-  for (const kind of Object.keys(KIND_LABELS)) counts[kind] = 0
-  counts.offer = 0
-  counts.ask = 0
-  for (const o of bySide) counts[o.kind]++
-  for (const o of byKind) counts[o.side]++
+  // One side of the board: its ranked first page (or the page after the
+  // cursor) and the category counts a reader sees while it is selected.
+  const lane = (side: string, cursor?: string) => {
+    const bySide = known.filter((o) => side === 'all' || o.side === side)
+    const rows = sortNotices(
+      bySide.filter(inKinds),
+      filters.recommended,
+      me,
+      personal,
+      now,
+      filters.ascending,
+      false, // Live uptake ranks loaded cards in the client, never the server cursor.
+      filters.sortBy,
+    )
+    const index = cursor ? rows.findIndex((o) => o.tweet_id === cursor) : -1
+    if (cursor && index < 0)
+      throw new BulletinCursorExpired('The board changed. Refresh to continue.')
+    const position = Math.min(index + 1 + BULLETIN_PAGE_SIZE, rows.length)
+    // Chip and toggle counts under the other dimension's current filter, so a
+    // reader can see where notices are before clicking.
+    const counts: Record<string, number> = {}
+    for (const kind of Object.keys(KIND_LABELS)) counts[kind] = 0
+    counts.offer = 0
+    counts.ask = 0
+    for (const o of bySide) counts[o.kind]++
+    for (const o of byKind) counts[o.side]++
+    return {
+      notices: rows.slice(index + 1, position),
+      counts,
+      cursors: {
+        [filters.kind]:
+          position < rows.length ? rows[position - 1].tweet_id : null,
+      },
+    }
+  }
+  const { notices: selected, counts, cursors } = lane(filters.side, after)
+  // A first page also carries the other sides' first pages, so switching
+  // between All, Asks and Offers needs no further request. The work is three
+  // sorts of a board already in memory.
+  const sides = after
+    ? undefined
+    : Object.fromEntries(
+        BULLETIN_SIDES.filter((side) => side !== filters.side).map((side) => [
+          side,
+          lane(side),
+        ]),
+      )
 
   return {
     notices: selected,
     counts,
-    cursors: {
-      [filters.kind]:
-        position < rows.length ? rows[position - 1].tweet_id : null,
-    },
+    cursors,
+    sides,
     total: board.notices.length,
     dismissed: hidden.length,
     now,

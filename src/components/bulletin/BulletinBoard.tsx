@@ -761,7 +761,8 @@ export function BulletinBoard({
             <p>
               Explore published notices. These settings change only your view.
               Publication already requires P(opportunity) ≥ 75% and P(joke) &lt;
-              50%.
+              50%; an ask must also be a real request a stranger could act on (P
+              ≥ 55%).
             </p>
             <div className={styles.adminSliders}>
               <label>

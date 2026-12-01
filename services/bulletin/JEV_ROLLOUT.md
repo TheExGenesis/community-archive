@@ -13,7 +13,17 @@ author data are treated as untrusted prompt data.
 
 The initial publication thresholds are P(ask or offer) ≥ 0.75,
 P(direct reader action) ≥ 0.75, and P(joke) < 0.50, versioned in
-`jev_model.py`. The score is ordinal, not a dollar value, and does not hide
+`jev_model.py`. An ask must also clear the board question in the value pass
+(`ASK_BOARD_MIN`, 0.55): would the post belong on a notice board as a real
+request that someone who does not know the author could act on? It answers no
+for jokes and flirtation, idle or rhetorical questions, opinion polls,
+complaints, private intentions, small talk, questions aimed at one named
+person or a support account, and requests too vague to act on. Offers are not
+gated by it. In a December 2026 trial on 155 published asks it kept about half.
+Asks published before the question existed keep their place until the daily
+run asks it of them, after the day's new posts; `rescore_pending` in the run
+counts is what remains. Asks older than the 14-day working window are not
+rescored. The score is ordinal, not a dollar value, and does not hide
 low-value but genuine opportunities. Recommended sorting includes value ×
 P(opportunity) × (1 − P(joke)); chronological sorting is unchanged. Saved Jev
 answers and probabilities live in private `bulletin.jev_items`. The public

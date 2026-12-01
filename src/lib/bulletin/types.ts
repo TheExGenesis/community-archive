@@ -174,10 +174,16 @@ export type BulletinFilters = JevFilters & {
   recommended: boolean
   ascending: boolean
 }
-export type BulletinPage = {
+export const BULLETIN_SIDES = ['all', 'ask', 'offer'] as const
+/** What one side of the board (All, Asks or Offers) shows. */
+export type BulletinLane = {
   notices: Notice[]
   counts: Record<string, number>
   cursors: Record<string, string | null>
+}
+export type BulletinPage = BulletinLane & {
+  /** First pages of the sides not requested; absent on a later page. */
+  sides?: Record<string, BulletinLane>
   total: number
   /** How many notices this reader has hidden; they are never sent. */
   dismissed?: number

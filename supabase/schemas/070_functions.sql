@@ -1334,6 +1334,26 @@ BEGIN
       MESSAGE = 'At most 100 tweets can be deleted at once';
   END IF;
 
+  -- Per-account daily cap: 50 requests (5,000 tweets) in any 24 hours. IDs
+  -- that are not the member's cannot touch another account, but every
+  -- request still grows the deletion record and the purge queue. The lock
+  -- serializes one account's concurrent calls so the count holds.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('delete_own_tweets:' || v_provider_id, 0)
+  );
+  IF (
+    SELECT count(*)
+    FROM private.archive_clickhouse_graph_purge AS purge
+    WHERE purge.purge_scope = 'tweets'
+      AND purge.account_id = v_provider_id
+      AND purge.reason = 'delete_own_tweets'
+      AND purge.queued_at > now() - interval '24 hours'
+  ) >= 50 THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '54000',
+      MESSAGE = 'Daily deletion limit reached: at most 5,000 tweets in 24 hours. Please try again tomorrow.';
+  END IF;
+
   -- Tweet IDs are unsigned 64-bit integers everywhere a deletion can reach.
   IF EXISTS (
     SELECT 1
@@ -4183,14 +4203,15 @@ BEGIN
   END IF;
 
   -- queued_at restarts when a backfill replays a request, so a replay does
-  -- not look like an hour-old stall; failed attempts keep their age.
+  -- not look like an hour-old stall; failed attempts keep their age. A
+  -- 'failed' tweet purge counts as pending until an operator resolves it.
   RETURN QUERY
   SELECT
     COUNT(*)::double precision,
     COALESCE(EXTRACT(EPOCH FROM (now() - MIN(purge.queued_at))), 0)::double precision,
     COALESCE(MAX(purge.attempt_count), 0)::double precision
   FROM private.archive_clickhouse_graph_purge AS purge
-  WHERE purge.purge_state = 'pending';
+  WHERE purge.purge_state IN ('pending', 'failed');
 END;
 $$;
 

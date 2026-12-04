@@ -59,6 +59,18 @@ ALTER TABLE "private"."archive_clickhouse_graph_purge"
 ALTER TABLE "private"."archive_clickhouse_graph_purge"
   ADD CONSTRAINT "archive_clickhouse_graph_purge_tweet_ids_check" CHECK (((array_position("tweet_ids", NULL::"text") IS NULL) AND ((cardinality("tweet_ids") = 0) OR (array_to_string("tweet_ids", ','::"text") ~ '^((0|[1-9][0-9]{0,19}),)*(0|[1-9][0-9]{0,19})$'::"text"))));
 
+-- A tweet purge that exhausts its retries stops in 'failed' (the processor
+-- backs off, then gives up), so a stuck row can no longer be retried forever.
+ALTER TABLE "private"."archive_clickhouse_graph_purge"
+  DROP CONSTRAINT IF EXISTS "archive_clickhouse_graph_purge_state_check";
+ALTER TABLE "private"."archive_clickhouse_graph_purge"
+  ADD CONSTRAINT "archive_clickhouse_graph_purge_state_check" CHECK ((("purge_state" = ANY (ARRAY['pending'::"text", 'completed'::"text"])) OR (("purge_state" = 'failed'::"text") AND ("purge_scope" = 'tweets'::"text"))));
+
+-- delete_own_tweets counts an account's recent requests through this index.
+CREATE INDEX IF NOT EXISTS "archive_clickhouse_graph_purge_tweet_requests_idx"
+ON "private"."archive_clickhouse_graph_purge" ("account_id", "queued_at")
+WHERE ("purge_scope" = 'tweets'::"text");
+
 COMMENT ON TABLE "private"."archive_clickhouse_graph_purge" IS 'Content-free outbox of ClickHouse deletions: archive likes/follows (account and archive_upload scopes) and member tweet deletions (tweets scope, tweet IDs only); drained by the archive processor.';
 
 -- ---------------------------------------------------------------------------
@@ -234,6 +246,26 @@ BEGIN
     RAISE EXCEPTION USING
       ERRCODE = '22023',
       MESSAGE = 'At most 100 tweets can be deleted at once';
+  END IF;
+
+  -- Per-account daily cap: 50 requests (5,000 tweets) in any 24 hours. IDs
+  -- that are not the member's cannot touch another account, but every
+  -- request still grows the deletion record and the purge queue. The lock
+  -- serializes one account's concurrent calls so the count holds.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('delete_own_tweets:' || v_provider_id, 0)
+  );
+  IF (
+    SELECT count(*)
+    FROM private.archive_clickhouse_graph_purge AS purge
+    WHERE purge.purge_scope = 'tweets'
+      AND purge.account_id = v_provider_id
+      AND purge.reason = 'delete_own_tweets'
+      AND purge.queued_at > now() - interval '24 hours'
+  ) >= 50 THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '54000',
+      MESSAGE = 'Daily deletion limit reached: at most 5,000 tweets in 24 hours. Please try again tomorrow.';
   END IF;
 
   -- Tweet IDs are unsigned 64-bit integers everywhere a deletion can reach.
@@ -903,3 +935,39 @@ REVOKE ALL ON FUNCTION public.tombstone_policy_account(text)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.tombstone_policy_account(text)
   TO service_role;
+
+-- ---------------------------------------------------------------------------
+-- Purge monitoring also counts tweet purges that stopped in 'failed', so the
+-- existing purge-age alert keeps firing until an operator resolves them.
+
+CREATE OR REPLACE FUNCTION private.community_archive_monitoring_graph_purge()
+RETURNS TABLE (
+  pending_requests double precision,
+  oldest_pending_age_seconds double precision,
+  max_attempts double precision
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF session_user <> 'archive_metrics_exporter' THEN
+    RAISE EXCEPTION 'monitoring function is restricted'
+      USING ERRCODE = '42501';
+  END IF;
+
+  -- queued_at restarts when a backfill replays a request, so a replay does
+  -- not look like an hour-old stall; failed attempts keep their age. A
+  -- 'failed' tweet purge counts as pending until an operator resolves it.
+  RETURN QUERY
+  SELECT
+    COUNT(*)::double precision,
+    COALESCE(EXTRACT(EPOCH FROM (now() - MIN(purge.queued_at))), 0)::double precision,
+    COALESCE(MAX(purge.attempt_count), 0)::double precision
+  FROM private.archive_clickhouse_graph_purge AS purge
+  WHERE purge.purge_state IN ('pending', 'failed');
+END;
+$$;
+
+ALTER FUNCTION private.community_archive_monitoring_graph_purge() OWNER TO postgres;

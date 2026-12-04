@@ -141,9 +141,71 @@ export interface ArchiveTweetPurgeResult {
   tombstoned: number
 }
 
+/**
+ * EXTENSION POINT: scraper attribution (tweet id -> scraper id) lives in the
+ * private ClickHouse database `community_archive_private` (control-panel PR
+ * 380). Its rows must go when a member deletes tweets or an account opts out.
+ * The purge handlers call this after ClickHouse confirmed the tweet or account
+ * purge and before the request is marked completed, so a failure here keeps
+ * the request pending and retried.
+ */
+export type ScraperAttributionPurgeTarget =
+  | { kind: 'tweets'; requestId: string; accountId: string; tweetIds: string[] }
+  | { kind: 'account'; requestId: string; accountId: string }
+
+export type ScraperAttributionPurger = (
+  target: ScraperAttributionPurgeTarget,
+) => Promise<void>
+
+export const SCRAPER_ATTRIBUTION_PURGE_FLAG =
+  'ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED'
+
+/**
+ * A no-op unless ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED=true. The
+ * statement and grants are not wired yet: enabling the flag before they are
+ * makes every affected purge stay pending (fail closed) rather than complete
+ * while attribution rows remain.
+ */
+export function scraperAttributionPurgerFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): ScraperAttributionPurger {
+  if (env[SCRAPER_ATTRIBUTION_PURGE_FLAG] !== 'true') return async () => {}
+  return async () => {
+    // TODO(scraper attribution): delete from community_archive_private here.
+    throw new ArchiveClickHouseError('scraper_attribution_purge_not_wired')
+  }
+}
+
+/**
+ * Tweet purges back off exponentially (5 minutes doubling, capped at 6 hours)
+ * and stop after ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS, about a day of retries,
+ * in the 'failed' state. Failed rows stay counted by
+ * private.community_archive_monitoring_graph_purge(), so the purge-age alert
+ * keeps firing until an operator requeues or resolves them.
+ */
+export const ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS = 10
+const TWEET_PURGE_BASE_DELAY_SECONDS = 300
+const TWEET_PURGE_MAX_DELAY_SECONDS = 6 * 60 * 60
+
+export function nextTweetPurgeRetry(
+  previousAttempts: number,
+): { state: 'pending'; delaySeconds: number } | { state: 'failed' } {
+  const attempts = Math.max(0, Math.floor(previousAttempts || 0)) + 1
+  if (attempts >= ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS) return { state: 'failed' }
+  return {
+    state: 'pending',
+    delaySeconds: Math.min(
+      TWEET_PURGE_MAX_DELAY_SECONDS,
+      TWEET_PURGE_BASE_DELAY_SECONDS * 2 ** (attempts - 1),
+    ),
+  }
+}
+
 export interface ArchiveTweetPurgeAttemptOptions {
   request: ArchiveTweetPurgeRequest
   sink: Pick<ArchiveClickHouseSink, 'tombstoneTweets'>
+  /** See ScraperAttributionPurger. Omitted: nothing to remove. */
+  purgeScraperAttribution?: ScraperAttributionPurger
   markCompleted(): Promise<void>
   markPending(errorCode: string): Promise<void>
 }
@@ -196,6 +258,8 @@ export interface ArchiveGraphPurgeAttemptOptions {
   request: ArchiveGraphPurgeRequest
   readStateUnderPolicyLock(accountId: string): Promise<ArchiveGraphPurgeState>
   sink: Pick<ArchiveClickHouseSink, 'purgeGraph'>
+  /** See ScraperAttributionPurger; called for opt-outs only. */
+  purgeScraperAttribution?: ScraperAttributionPurger
   markCompleted(requestIds: string[]): Promise<void>
   markPending(errorCode: string): Promise<void>
 }
@@ -964,6 +1028,14 @@ export async function attemptArchiveGraphPurge(
     if (!state.requestPending) return { status: 'completed' }
     const plan = planArchiveGraphPurge(options.request, state)
     await options.sink.purgeGraph(plan)
+    if (plan.purgeLikedTweetAuthor && options.purgeScraperAttribution) {
+      // An opt-out: the account's attribution rows go too.
+      await options.purgeScraperAttribution({
+        kind: 'account',
+        requestId: plan.requestId,
+        accountId: plan.accountId,
+      })
+    }
     await options.markCompleted([plan.requestId, ...state.coveredRequestIds])
     return { status: 'completed' }
   } catch (error) {
@@ -1008,6 +1080,14 @@ export async function attemptArchiveTweetPurge(
   try {
     const plan = planArchiveTweetPurge(options.request)
     const result = await options.sink.tombstoneTweets(plan)
+    if (options.purgeScraperAttribution) {
+      await options.purgeScraperAttribution({
+        kind: 'tweets',
+        requestId: plan.requestId,
+        accountId: plan.accountId,
+        tweetIds: plan.tweetIds,
+      })
+    }
     await options.markCompleted()
     return { status: 'completed', tombstoned: result.tombstoned }
   } catch (error) {
@@ -1269,6 +1349,9 @@ export class ArchiveClickHouseSink {
       event_prefix: `tweet_purge:${plan.requestId}:tweet:`,
     }
     // Tweets whose latest analytics version is live and owned by the account.
+    // The account_id predicate uses the table's (account_id, tweet_id) sort
+    // key; without it every count and insert below scans the whole table.
+    // Each tweet ID has one author, so the account's own versions decide.
     const owned = `
       SELECT
         tweet_id,
@@ -1281,7 +1364,8 @@ export class ArchiveClickHouseSink {
                  tuple(observed_at, source, event_id)) AS latest,
           max(observed_at) AS max_observed
         FROM ${db}.tweet_analytics_versions
-        WHERE tweet_id IN {tweet_ids:Array(UInt64)}
+        WHERE account_id = {account_id:UInt64}
+          AND tweet_id IN {tweet_ids:Array(UInt64)}
         GROUP BY tweet_id
       )
       WHERE tupleElement(latest, 2) = {account_id:UInt64}

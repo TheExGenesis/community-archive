@@ -260,8 +260,33 @@ a later `observed_at`) to `tweet_content_versions`,
 tweet that the account still owns and has not tombstoned, then checks that no
 such tweet remains live. Tweets owned by another account are never touched.
 The processor's ClickHouse user needs SELECT and INSERT on those three tables.
-Deploy this release before the migration that adds the `tweets` scope: an
-older release would loop on `invalid_graph_purge_request` for those rows.
+
+Each run reads graph requests (opt-outs and archive deletions, at most
+`ARCHIVE_CLICKHOUSE_GRAPH_PURGE_BATCH`, default 20) and tweet requests (at most
+`ARCHIVE_CLICKHOUSE_TWEET_PURGE_BATCH`, default 10) as two separately limited
+lists, graph first, so a backlog of tweet deletions cannot delay an opt-out.
+A failing tweet request backs off (5 minutes, doubling, capped at 6 hours) and
+after 10 attempts, about a day, stops in `purge_state = 'failed'` with its
+`last_error_code`. Failed rows stay counted by
+`private.community_archive_monitoring_graph_purge()`, so the purge-age alert
+keeps firing until an operator fixes the cause and requeues them
+(`UPDATE ... SET purge_state = 'pending', attempt_count = 0, next_attempt_at = now()`).
+
+**Hard rollout gate: deploy this release before the migration
+`20261204150000_corpus_free_consent_functions`.** If the migration is applied
+first, the old processor reads every due `tweets` row in its single queue,
+fails it with `invalid_graph_purge_request` (it knows only the account and
+archive_upload scopes), and reschedules it 5 minutes later, forever. That is
+not a tight loop, but those rows keep sorting ahead of newer requests in the
+old release's shared 20-row batch, so 20 or more of them (about 2,000 deleted
+tweets) starve opt-out likes/follows purges indefinitely.
+
+Scraper attribution (tweet ID to scraper ID in `community_archive_private`)
+is not purged yet. `scraperAttributionPurgerFromEnv` in `archive_clickhouse.ts`
+is the extension point: it runs after a successful tweet purge or opt-out
+purge and before the request is marked completed. It does nothing unless
+`ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED=true`; until the statement is wired,
+enabling it keeps those requests pending (fail closed).
 
 The flag fails closed: when enabled, a missing likes/follows schema makes the
 whole ClickHouse sink unavailable for that run, so no delivery is marked done

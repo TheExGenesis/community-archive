@@ -103,6 +103,16 @@ describe('corpus-free consent and delete-my-data functions', () => {
         (${otherAccountId}, 'test', ${`o${otherAccountId.slice(-12)}`}, now(), 'Other'),
         (${secondOtherAccountId}, 'test', ${`p${secondOtherAccountId.slice(-12)}`}, now(), 'Other 2')
     `
+    // The local seed leaves the identity sequence behind its highest row.
+    await trx`
+      SELECT setval(
+        pg_get_serial_sequence('public.archive_upload', 'id'),
+        GREATEST(
+          (SELECT COALESCE(MAX(id), 1) FROM public.archive_upload),
+          pg_sequence_last_value(pg_get_serial_sequence('public.archive_upload', 'id')::regclass)
+        )
+      )
+    `
     const uploads = await trx`
       INSERT INTO public.archive_upload (account_id, archive_at, username, upload_phase)
       VALUES
@@ -517,6 +527,53 @@ describe('corpus-free consent and delete-my-data functions', () => {
         await expect(invalid).rejects.toThrow(/check constraint/)
         await trx`ROLLBACK TO SAVEPOINT invalid_row`
       }
+    })
+  })
+
+  test('delete_own_tweets caps each account at 50 requests per 24 hours', async () => {
+    await scenario(async (trx) => {
+      const accountId = nextId('79')
+      const otherAccountId = nextId('79')
+      await asMember(trx, accountId)
+      for (let i = 0; i < 50; i += 1) {
+        await trx`SELECT * FROM public.delete_own_tweets(${[nextId('80')]}::text[])`
+      }
+      await trx`SAVEPOINT over_cap`
+      await expect(
+        trx`SELECT * FROM public.delete_own_tweets(${[nextId('80')]}::text[])`,
+      ).rejects.toThrow(/Daily deletion limit reached/)
+      await trx`ROLLBACK TO SAVEPOINT over_cap`
+
+      // Another member is unaffected.
+      await asMember(trx, otherAccountId)
+      await trx`SELECT * FROM public.delete_own_tweets(${[nextId('80')]}::text[])`
+
+      // Requests older than 24 hours no longer count.
+      await asOperator(trx)
+      await trx`
+        UPDATE private.archive_clickhouse_graph_purge
+        SET queued_at = now() - interval '25 hours'
+        WHERE account_id = ${accountId}
+          AND id = (SELECT min(id) FROM private.archive_clickhouse_graph_purge WHERE account_id = ${accountId})
+      `
+      await asMember(trx, accountId)
+      await trx`SELECT * FROM public.delete_own_tweets(${[nextId('80')]}::text[])`
+    })
+  })
+
+  test("only tweet purges can stop in the 'failed' state", async () => {
+    await scenario(async (trx) => {
+      const accountId = nextId('81')
+      await trx`
+        INSERT INTO private.archive_clickhouse_graph_purge (purge_scope, account_id, reason, tweet_ids, purge_state)
+        VALUES ('tweets', ${accountId}, 'delete_own_tweets', '{1}', 'failed')
+      `
+      await trx`SAVEPOINT failed_graph`
+      await expect(trx`
+        INSERT INTO private.archive_clickhouse_graph_purge (purge_scope, account_id, reason, purge_state)
+        VALUES ('account', ${accountId}, 'policy_tombstone', 'failed')
+      `).rejects.toThrow(/check constraint/)
+      await trx`ROLLBACK TO SAVEPOINT failed_graph`
     })
   })
 })

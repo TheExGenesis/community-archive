@@ -14,6 +14,10 @@ import {
   attemptArchiveClickHouseDelivery,
   attemptArchiveGraphPurge,
   attemptArchiveTweetPurge,
+  ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS,
+  nextTweetPurgeRetry,
+  scraperAttributionPurgerFromEnv,
+  type ScraperAttributionPurgeTarget,
   buildArchiveClickHouseBatch,
   buildArchiveGraphBatch,
   buildArchiveTombstoneBatch,
@@ -699,6 +703,101 @@ test('a tweet purge plan keeps only valid, de-duplicated tweet IDs', () => {
   ]) {
     assert.throws(() => planArchiveTweetPurge(invalid), /invalid_tweet_purge_request/)
   }
+})
+
+test('tweet purges back off exponentially and stop failed after the attempt cap', () => {
+  assert.deepEqual(nextTweetPurgeRetry(0), { state: 'pending', delaySeconds: 300 })
+  assert.deepEqual(nextTweetPurgeRetry(1), { state: 'pending', delaySeconds: 600 })
+  assert.deepEqual(nextTweetPurgeRetry(3), { state: 'pending', delaySeconds: 2400 })
+  // Capped at six hours.
+  assert.deepEqual(nextTweetPurgeRetry(7), { state: 'pending', delaySeconds: 21600 })
+  assert.deepEqual(
+    nextTweetPurgeRetry(ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS - 2),
+    { state: 'pending', delaySeconds: 21600 },
+  )
+  assert.deepEqual(nextTweetPurgeRetry(ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS - 1), { state: 'failed' })
+  assert.deepEqual(nextTweetPurgeRetry(99), { state: 'failed' })
+  // Garbage attempt counts never shorten the delay below the first step.
+  assert.deepEqual(nextTweetPurgeRetry(Number.NaN), { state: 'pending', delaySeconds: 300 })
+})
+
+test('scraper attribution purge is a no-op unless its flag is on, then fails closed', async () => {
+  await scraperAttributionPurgerFromEnv({})({ kind: 'account', requestId: '1', accountId: '2' })
+  await assert.rejects(
+    scraperAttributionPurgerFromEnv({ ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED: 'true' })({
+      kind: 'account',
+      requestId: '1',
+      accountId: '2',
+    }),
+    { code: 'scraper_attribution_purge_not_wired' },
+  )
+})
+
+test('the scraper attribution hook runs after a successful purge and before completion', async () => {
+  const events: string[] = []
+  const targets: ScraperAttributionPurgeTarget[] = []
+  const hook = async (target: ScraperAttributionPurgeTarget) => {
+    events.push(`attribution:${target.kind}`)
+    targets.push(target)
+  }
+  await attemptArchiveTweetPurge({
+    request: tweetPurge(),
+    sink: { tombstoneTweets: async () => (events.push('tombstone'), { tombstoned: 1 }) },
+    purgeScraperAttribution: hook,
+    markCompleted: async () => {
+      events.push('complete')
+    },
+    markPending: async () => assert.fail('must not remain pending'),
+  })
+  assert.deepEqual(events, ['tombstone', 'attribution:tweets', 'complete'])
+  assert.deepEqual(targets[0], {
+    kind: 'tweets',
+    requestId: '7',
+    accountId: '111',
+    tweetIds: ['20', '30'],
+  })
+
+  // An opt-out removes the account's attribution; an archive deletion does not.
+  const graphState = {
+    requestPending: true,
+    existingUploadIds: [],
+    ownerBlocked: true,
+    maxUploadId: '12',
+    coveredRequestIds: [],
+  }
+  for (const reason of ['policy_tombstone', 'delete_user_archive'] as const) {
+    events.length = 0
+    await attemptArchiveGraphPurge({
+      request: { id: '42', purge_scope: 'account', account_id: '111', archive_upload_id: null, reason },
+      readStateUnderPolicyLock: async () => graphState,
+      sink: { purgeGraph: async () => void events.push('purge') },
+      purgeScraperAttribution: hook,
+      markCompleted: async () => void events.push('complete'),
+      markPending: async () => assert.fail('must not remain pending'),
+    })
+    assert.deepEqual(
+      events,
+      reason === 'policy_tombstone'
+        ? ['purge', 'attribution:account', 'complete']
+        : ['purge', 'complete'],
+    )
+  }
+
+  // A failing hook keeps the request pending.
+  let pending = ''
+  const failed = await attemptArchiveTweetPurge({
+    request: tweetPurge(),
+    sink: { tombstoneTweets: async () => ({ tombstoned: 1 }) },
+    purgeScraperAttribution: scraperAttributionPurgerFromEnv({
+      ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED: 'true',
+    }),
+    markCompleted: async () => assert.fail('must not complete'),
+    markPending: async (code) => {
+      pending = code
+    },
+  })
+  assert.equal(failed.status, 'pending')
+  assert.equal(pending, 'scraper_attribution_purge_not_wired')
 })
 
 test('a tweet purge completes after the sink tombstones, and stays pending on failure', async () => {

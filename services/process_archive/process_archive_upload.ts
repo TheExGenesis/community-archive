@@ -51,6 +51,11 @@ import {
   selectDuePurgeRequests,
 } from './archive_purge_queue'
 import {
+  type TweetHoldMover,
+  attemptArchiveTweetPurgesWithHold,
+  tweetHoldMoverFromEnv,
+} from './archive_tweet_hold'
+import {
   CanonicalArchivePublisherError,
   canonicalArchiveObservedAt,
   canonicalArchivePolicyVersion,
@@ -100,6 +105,9 @@ export function corpusWritesConfigError(config: {
 // Configuration
 // Scraper attribution extension point: a no-op until its flag is enabled.
 const purgeScraperAttribution = scraperAttributionPurgerFromEnv()
+// Deleted-tweet private hold: null (tweet purges exactly as before) until
+// ARCHIVE_TWEET_HOLD_ENABLED=true; then fails closed without its credentials.
+const tweetHoldMover = tweetHoldMoverFromEnv()
 
 const CONFIG = {
   ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED: parseCorpusWritesFlag(
@@ -1745,12 +1753,74 @@ async function retryPendingClickHousePurges(
       request as unknown as ArchiveGraphPurgeRequest,
     )
   }
-  for (const request of due.tweets) {
-    await attemptClickHouseTweetPurge(
-      sql,
-      sink,
-      request as unknown as ArchiveTweetPurgeRequest & { attempt_count: number },
-    )
+  const tweetRequests = due.tweets as unknown as Array<
+    ArchiveTweetPurgeRequest & { attempt_count: number }
+  >
+  if (!tweetHoldMover) {
+    for (const request of tweetRequests) {
+      await attemptClickHouseTweetPurge(sql, sink, request)
+    }
+    return
+  }
+  // Hold on: after the graph purges above (opt-outs never wait for it), one
+  // bounded move (ARCHIVE_TWEET_HOLD_MAX_SECONDS) for every tweet request of
+  // this pass. No PostgreSQL transaction, lock or lease is open meanwhile.
+  await attemptClickHouseTweetPurgesWithHold(sql, sink, tweetHoldMover, tweetRequests)
+}
+
+/**
+ * The tweet purge pass with the deleted-tweet hold on (see
+ * attemptArchiveTweetPurgesWithHold): a request is completed only after its
+ * tombstones, its scraper attribution and the hold move all succeeded.
+ * Failures use the same backoff and 'failed' limit as attemptClickHouseTweetPurge.
+ */
+export async function attemptClickHouseTweetPurgesWithHold(
+  sql: Sql,
+  sink: Pick<ArchiveClickHouseSink, 'tombstoneTweets' | 'tweetsAuthoredOnlyBy'>,
+  mover: TweetHoldMover,
+  requests: Array<ArchiveTweetPurgeRequest & { attempt_count?: number }>,
+  attribution: typeof purgeScraperAttribution = purgeScraperAttribution,
+): Promise<void> {
+  if (requests.length === 0) return
+  const finalStates = new Map<string, 'pending' | 'failed'>()
+  const results = await attemptArchiveTweetPurgesWithHold({
+    requests,
+    sink,
+    mover,
+    purgeScraperAttribution: attribution,
+    markCompleted: async (request) => {
+      await sql`
+        UPDATE private.archive_clickhouse_graph_purge
+        SET
+          purge_state = 'completed',
+          attempt_count = attempt_count + 1,
+          last_error_code = NULL,
+          completed_at = now()
+        WHERE id = ${request.id}
+          AND purge_state = 'pending'
+      `
+    },
+    markPending: async (request, errorCode) => {
+      finalStates.set(
+        String(request.id),
+        await recordTweetPurgeFailure(sql, request, errorCode),
+      )
+    },
+  })
+  for (const [request, result] of results) {
+    if (result.status === 'completed') {
+      logger.info(
+        `ClickHouse tweet purge completed (purge_id=${request.id}, reason=${request.reason}, tombstoned=${result.tombstoned}, held_pairs=${result.held})`,
+      )
+    } else if (finalStates.get(String(request.id)) === 'failed') {
+      logger.error(
+        `ClickHouse tweet purge failed after its retry limit; operator action needed (purge_id=${request.id}, code=${result.errorCode})`,
+      )
+    } else {
+      logger.warn(
+        `ClickHouse tweet purge remains pending (purge_id=${request.id}, code=${result.errorCode})`,
+      )
+    }
   }
 }
 

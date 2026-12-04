@@ -152,6 +152,8 @@ export interface ArchiveTweetPurgePlan {
 export interface ArchiveTweetPurgeResult {
   /** Tweets that were live and owned by the account before this run. */
   tombstoned: number
+  /** Liked-tweet copies of the account's tweets blanked by this run. */
+  likedTombstoned?: number
 }
 
 /**
@@ -1749,9 +1751,15 @@ export class ArchiveClickHouseSink {
    * analytics row last, so a retry after a partial failure finds the same
    * tweets still live and finishes them. Superseded versions stay physically
    * present until a separate historical purge.
+   *
+   * Other accounts' likes carry a copy of the tweet's text in
+   * liked_tweet_versions. Those copies whose latest version is live and
+   * attributed to this account get a content-free tombstone first, on every
+   * run, so a retry after the analytics tombstone still finishes them.
    */
   async tombstoneTweets(plan: ArchiveTweetPurgePlan): Promise<ArchiveTweetPurgeResult> {
     if (plan.tweetIds.length === 0) return { tombstoned: 0 }
+    const likedTombstoned = await this.tombstoneLikedTweetCopies(plan)
     const db = this.database
     const params: Record<string, string> = {
       account_id: plan.accountId,
@@ -1785,7 +1793,7 @@ export class ArchiveClickHouseSink {
       Number((await this.command(`SELECT count() FROM (${owned})`, params)).trim())
 
     const before = await countOwned()
-    if (before === 0) return { tombstoned: 0 }
+    if (before === 0) return { tombstoned: 0, likedTombstoned }
 
     await this.command(
       `INSERT INTO ${db}.tweet_content_versions
@@ -1836,7 +1844,104 @@ export class ArchiveClickHouseSink {
     if ((await countOwned()) !== 0) {
       throw new ArchiveClickHouseError('clickhouse_tweet_purge_incomplete')
     }
-    return { tombstoned: before }
+    return { tombstoned: before, likedTombstoned }
+  }
+
+  /**
+   * Blank the liked-tweet text of the account's deleted tweets: a tombstone
+   * version (author kept, text empty) newer than every existing version, for
+   * each tweet whose latest version is live and attributed to the account,
+   * the same latest-version rule the gateway serves by. Then verify none is
+   * left. Skipped when the likes/follows schema is absent (the purge then
+   * has nothing to blank). Copies with no author recorded cannot be matched
+   * to the account and are left for the hold's historical purge.
+   */
+  private async tombstoneLikedTweetCopies(plan: ArchiveTweetPurgePlan): Promise<number> {
+    const db = this.database
+    const exists = await this.command(
+      `SELECT count() FROM system.tables
+       WHERE database = {database:String} AND name = 'liked_tweet_versions'`,
+      { database: db },
+    )
+    if (exists.trim() === '0') return 0
+    const params: Record<string, string> = {
+      account_id: plan.accountId,
+      tweet_ids: `[${plan.tweetIds.join(',')}]`,
+      source: ARCHIVE_CLICKHOUSE_TWEET_PURGE_SOURCE,
+      event_prefix: `tweet_purge:${plan.requestId}:liked_tweet:`,
+    }
+    const live = `
+      SELECT tweet_id, max_observed
+      FROM (
+        SELECT
+          tweet_id,
+          argMax(tuple(is_tombstone, author_account_id),
+                 tuple(observed_at, source, event_id)) AS latest,
+          max(observed_at) AS max_observed
+        FROM ${db}.liked_tweet_versions
+        WHERE tweet_id IN {tweet_ids:Array(UInt64)}
+        GROUP BY tweet_id
+      )
+      WHERE tupleElement(latest, 1) = 0
+        AND tupleElement(latest, 2) = {account_id:UInt64}`
+    const countLive = async () =>
+      Number((await this.command(`SELECT count() FROM (${live})`, params)).trim())
+
+    const before = await countLive()
+    if (before === 0) return 0
+    await this.command(
+      `INSERT INTO ${db}.liked_tweet_versions
+         (tweet_id, author_account_id, full_text, is_tombstone, source, event_id, observed_at)
+       SELECT tweet_id, {account_id:UInt64}, '', 1, {source:String},
+              concat({event_prefix:String}, toString(tweet_id)),
+              greatest(now64(3, 'UTC'), max_observed + toIntervalMillisecond(1))
+       FROM (${live})`,
+      params,
+    )
+    if ((await countLive()) !== 0) {
+      throw new ArchiveClickHouseError('clickhouse_liked_tweet_purge_incomplete')
+    }
+    return before
+  }
+
+  /**
+   * Of these tweet IDs, those the account authored and no other account has
+   * a content version of: the only pairs the deleted-tweet hold may move.
+   * The hold's engagement and derived-copy steps match on tweet_id alone,
+   * and delete_own_tweets accepts IDs PostgreSQL does not hold, so the
+   * author check must happen here. Reads tweet_content_versions by its
+   * tweet_id sort key, and tweet_analytics_versions by (account_id, tweet_id)
+   * for tweets with analytics rows only.
+   */
+  async tweetsAuthoredOnlyBy(accountId: string, tweetIds: string[]): Promise<string[]> {
+    if (tweetIds.length === 0) return []
+    const params = {
+      account_id: accountId,
+      tweet_ids: `[${tweetIds.join(',')}]`,
+    }
+    const output = await this.command(
+      `SELECT toString(tweet_id)
+       FROM (
+         SELECT tweet_id, account_id
+         FROM ${this.database}.tweet_content_versions
+         WHERE tweet_id IN {tweet_ids:Array(UInt64)}
+         UNION ALL
+         SELECT tweet_id, account_id
+         FROM ${this.database}.tweet_analytics_versions
+         WHERE account_id = {account_id:UInt64}
+           AND tweet_id IN {tweet_ids:Array(UInt64)}
+       )
+       GROUP BY tweet_id
+       HAVING countIf(account_id != {account_id:UInt64}) = 0
+       ORDER BY tweet_id
+       FORMAT TSV`,
+      params,
+    )
+    const owned = output.split('\n').map((line) => line.trim()).filter(Boolean)
+    if (owned.some((id) => !asUInt64(id))) {
+      throw new ArchiveClickHouseError('tweet_hold_ownership_unexpected_output')
+    }
+    return owned
   }
 
   private async deleteUntilAbsent(

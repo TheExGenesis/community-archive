@@ -377,6 +377,102 @@ after the control-panel rollout step that creates the private database
 `CLICKHOUSE_DATABASE` (default `community_archive`) to find
 `tweet_analytics_versions`.
 
+#### Deleted-tweet private hold
+
+`tombstoneTweets` stops a deleted tweet being served, but its older,
+content-bearing versions stay in the version tables. With
+`ARCHIVE_TWEET_HOLD_ENABLED=true` (default off) each run moves them into
+`community_archive_private.deleted_tweet_hold`, which deletes them 90 days
+later (control-panel `ops/clickhouse-deleted-tweet-hold`, its README
+"Processor contract"). The statements are `deleted_tweet_hold_move.sql`, a
+verbatim copy of that directory's `move.sql`; the processor reads the step
+names, order, kinds (`a_` report, `b_`/`d_` write, `c_`/`e_` check) and the
+number of rows each check must return from the file, and refuses to run a
+file whose shape it cannot run safely (`tweet_hold_contract_mismatch`). To
+take a contract change, copy the new `move.sql` over the vendored file and run
+the tests with `TWEET_HOLD_CONTRACT_MOVE_SQL=<control-panel>/ops/clickhouse-deleted-tweet-hold/move.sql`,
+which also checks the two files are identical.
+
+Order within a run, after the likes/follows (opt-out) purges, which keep
+their own batch limit and are never delayed by the move:
+
+1. Scraper-attribution markers for the batch, one 90-second wait (above).
+2. Per tweet request: `tombstoneTweets` (also blanks other accounts'
+   liked-tweet copies of the requester's tweets in `liked_tweet_versions`),
+   the scraper-attribution delete, then an ownership check: only tweets with
+   a content version by the requester and none by any other account go to the
+   move. A request with no such tweet completes without a move.
+3. One move for every remaining request of the run (at most
+   `ARCHIVE_CLICKHOUSE_TWEET_PURGE_BATCH` × 100 pairs), statement by
+   statement from the top of the file.
+4. Each request completes only if the move's final check passed. A pair the
+   first step reports as not tombstoned keeps only its own request pending
+   (`tweet_hold_not_tombstoned`); any other failure keeps every request of
+   the move pending, with the existing backoff and `failed` cap.
+
+The move comes after the attribution delete because both are per-tweet
+cleanups and the attribution delete's authorship check reads
+`tweet_analytics_versions`, which the move rewrites; doing the cheap,
+per-request steps first means only requests that can complete in this run
+enter the move. Every step is safe to repeat after a crash, and no
+PostgreSQL transaction, lock or lease is held during the move: the due rows
+are read in autocommit, completion is a separate short statement, and the
+purge phase runs before any upload is claimed. A move is bounded by
+`ARCHIVE_TWEET_HOLD_MAX_SECONDS` (default 900) in total; each statement gets
+`max_execution_time` 600 (reads) or 1800 (`ALTER ... DELETE` and the other
+`d_` steps), capped by what is left of the budget, and a matching client
+timeout.
+
+Error codes, all content-free (response bodies are never logged):
+`tweet_hold_unconfigured` (flag on, credentials missing),
+`tweet_hold_budget_invalid`, `tweet_hold_contract_mismatch`,
+`tweet_hold_not_tombstoned`, `tweet_hold_copy_incomplete` (`c_` check),
+`tweet_hold_incomplete` (`e_` check), `tweet_hold_time_budget_exceeded`,
+`tweet_hold_timeout`, `tweet_hold_unreachable`,
+`tweet_hold_database_missing`, `tweet_hold_table_missing`,
+`tweet_hold_access_denied`, `tweet_hold_authentication_failed`,
+`clickhouse_http_<status>`, `clickhouse_liked_tweet_purge_incomplete`.
+
+| Variable | Value |
+|---|---|
+| `ARCHIVE_TWEET_HOLD_ENABLED` | `true` to enable; anything else is off, and purges run exactly as before |
+| `TWEET_HOLD_CLICKHOUSE_URL` | ClickHouse HTTP endpoint (loopback on the host) |
+| `TWEET_HOLD_CLICKHOUSE_USER` | `ca_tweet_hold_mover` |
+| `TWEET_HOLD_CLICKHOUSE_PASSWORD` | written by the control-panel `apply.sh` |
+| `ARCHIVE_TWEET_HOLD_MAX_SECONDS` | optional, default 900 |
+
+Rollout:
+
+1. Control panel: run `ops/clickhouse-deleted-tweet-hold/apply.sh` and its
+   `verify.sh`. It writes the three `TWEET_HOLD_CLICKHOUSE_*` values to
+   `/etc/community-archive-deleted-tweet-hold/mover.env` on prod-firehose.
+2. Add that file as another `env_file` of `process-archive` in
+   `ca-archive-canonical.compose.yml` (next to the attribution purger's
+   file), and deploy this release with the flag still off.
+3. Set `ARCHIVE_TWEET_HOLD_ENABLED=true` in the processor's `.env`. The next
+   run moves every pending and newly due tweet request. Test with a
+   disposable account's tweet: the request completes, the run's log shows
+   `held_pairs=`, and the control panel's `verify.sh` passes.
+4. Deletions completed before the flag was on are moved by the control
+   panel's rollout step 5 (`operator_backfill` requests through this same
+   path).
+
+Turning the flag off again leaves held content in the hold (it still
+expires) and new deletions only tombstoned until it is back on.
+
+Scratch test (never production): start `clickhouse/clickhouse-server:26.6.1.1193`,
+apply the control panel's `scratch-schema.sql`, `schema.sql`, `access.sql`
+and `views.sql` as `scratch-test.sh` does, plus
+`ops/clickhouse-likes-follows/schema.sql` for the liked-tweet step, then:
+
+```bash
+TWEET_HOLD_TEST_URL=http://127.0.0.1:<port> \
+TWEET_HOLD_TEST_ADMIN_USER=<admin> TWEET_HOLD_TEST_ADMIN_PASSWORD=<...> \
+TWEET_HOLD_TEST_MOVER_PASSWORD=<ca_tweet_hold_mover password> \
+ARCHIVE_LEASE_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  npx tsx --test archive_tweet_hold.test.ts
+```
+
 The flag fails closed: when enabled, a missing likes/follows schema makes the
 whole ClickHouse sink unavailable for that run, so no delivery is marked done
 without its edges. Requests accumulate while the flag is off and drain once it

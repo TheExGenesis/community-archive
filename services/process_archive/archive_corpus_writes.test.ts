@@ -309,6 +309,21 @@ test('member tweet deletions: a re-uploaded deleted tweet is not re-inserted int
   assert.equal(insertedRows(guarded.executed, 'tweets').length, 36)
 })
 
+test('liked tweets: like.js text never reaches the corpus, even for a member-deleted tweet', async () => {
+  // Like records carry tweetId and fullText but no author ID, so the
+  // processor cannot match them to a member's deletions; it writes no liked
+  // text at all, only content-free tombstones with no author.
+  const archive = realisticArchive(40, 25, OWNER)
+  archive.like[0].like = { tweetId: DELETED[0], fullText: 'deleted tweet text SENTINEL' }
+  const { sql, executed } = recordingSql(policyResponder(false, new Map([[OWNER, DELETED]])))
+  await new ArchiveUploadProcessor(sql, 77, { corpusWrites: true }).processArchive(archive)
+  const liked = insertedRows(executed, 'liked_tweets')
+  assert.equal(liked.length, 25)
+  assert.ok(liked.some((row) => String(row[0]) === DELETED[0]))
+  for (const row of liked) assert.deepEqual(row.slice(1), ['', null, true])
+  assert.ok(!JSON.stringify(executed).includes('SENTINEL'))
+})
+
 test("member tweet deletions: another account's record for the same tweet ID does not apply", async () => {
   const baseline = await runUpload(true)
   const other = await runUpload(true, false, new Map([['999', DELETED]]))

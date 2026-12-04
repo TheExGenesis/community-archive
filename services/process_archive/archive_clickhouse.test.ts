@@ -1192,6 +1192,24 @@ test(
       (tweet_id, account_id, created_at, full_text, reply_to_tweet_id, reply_to_user_id, reply_to_username, is_tombstone, source, event_id, observed_at)
       VALUES (${mine}, ${owner}, '2021-03-04 05:06:07.000', 'text', NULL, NULL, NULL, 0, 'archive_upload', 'archive:1:tweet:${mine}', now64(3) - 60)`)
 
+    // Other accounts' likes copy the text into liked_tweet_versions (when the
+    // likes/follows schema is applied): the owner's tweet, another author's,
+    // and one whose newest copy has no author (an archive like row).
+    const likedTable = (await rows(`SELECT count() FROM system.tables WHERE database = '${database}' AND name = 'liked_tweet_versions'`)) === '1'
+    if (likedTable) {
+      await execute(`ALTER TABLE ${database}.liked_tweet_versions DELETE WHERE tweet_id IN (${ids.join(',')}) SETTINGS mutations_sync = 2`)
+      await execute(`INSERT INTO ${database}.liked_tweet_versions
+        (tweet_id, author_account_id, full_text, is_tombstone, source, event_id, observed_at)
+        VALUES (${mine}, ${owner}, 'liked copy', 0, 'refresh', 'r:${mine}', now64(3) + toIntervalHour(1)),
+               (${theirs}, ${other}, 'their copy', 0, 'refresh', 'r:${theirs}', now64(3) - 60),
+               (${mineOld}, ${owner}, 'old copy', 0, 'refresh', 'r:${mineOld}', now64(3) - 120),
+               (${mineOld}, NULL, '', 1, 'archive_upload', 'a:${mineOld}', now64(3) - 60)`)
+    }
+    const likedLatest = (tweetId: string) => rows(`
+      SELECT concat(toString(t.1), ':', ifNull(toString(t.2), 'null'), ':', t.3)
+      FROM (SELECT argMax(tuple(is_tombstone, author_account_id, full_text), tuple(observed_at, source, event_id)) AS t
+            FROM ${database}.liked_tweet_versions WHERE tweet_id = ${tweetId})`)
+
     const liveFinal = (accountId: string) => rows(`
       SELECT arrayStringConcat(arraySort(groupArray(toString(tweet_id))), ',')
       FROM ${database}.tweet_analytics_versions FINAL
@@ -1200,9 +1218,15 @@ test(
 
     // The request names another account's tweet and an unknown ID too.
     const result = await sink.tombstoneTweets({ accountId: owner, tweetIds: ids, requestId: '91' })
-    assert.deepEqual(result, { tombstoned: 2 })
+    assert.deepEqual(result, { tombstoned: 2, likedTombstoned: likedTable ? 1 : 0 })
     assert.equal(await liveFinal(owner), '')
     assert.equal(await liveFinal(other), theirs)
+    if (likedTable) {
+      // Newer than the future-dated copy, author kept, text gone.
+      assert.equal(await likedLatest(mine), `1:${owner}:`)
+      assert.equal(await likedLatest(theirs), `0:${other}:their copy`)
+      assert.equal(await likedLatest(mineOld), '1:null:')
+    }
 
     // Latest-version readers see a content-free tombstone that keeps the
     // account and created_at, and the content table agrees.
@@ -1222,8 +1246,19 @@ test(
     const before = await rows(`SELECT count() FROM ${database}.tweet_analytics_versions WHERE tweet_id IN (${ids.join(',')})`)
     assert.deepEqual(
       await sink.tombstoneTweets({ accountId: owner, tweetIds: ids, requestId: '91' }),
-      { tombstoned: 0 },
+      { tombstoned: 0, likedTombstoned: 0 },
     )
+    if (likedTable) {
+      // A retry after the tweet tombstones finds a late liked copy too.
+      await execute(`INSERT INTO ${database}.liked_tweet_versions
+        (tweet_id, author_account_id, full_text, is_tombstone, source, event_id, observed_at)
+        VALUES (${mine}, ${owner}, 'late copy', 0, 'refresh', 'r2:${mine}', now64(3) + toIntervalHour(2))`)
+      assert.deepEqual(
+        await sink.tombstoneTweets({ accountId: owner, tweetIds: ids, requestId: '91' }),
+        { tombstoned: 0, likedTombstoned: 1 },
+      )
+      assert.equal(await likedLatest(mine), `1:${owner}:`)
+    }
     assert.equal(
       await rows(`SELECT count() FROM ${database}.tweet_analytics_versions WHERE tweet_id IN (${ids.join(',')})`),
       before,
@@ -1495,9 +1530,9 @@ test(
 
     // First upload, then the member deletes one tweet.
     assert.deepEqual(await deliver('1', [], new Date(Date.now() - 60_000)), { status: 'delivered' })
-    assert.deepEqual(
-      await sink.tombstoneTweets({ accountId: owner, tweetIds: [deleted], requestId: '93' }),
-      { tombstoned: 1 },
+    assert.equal(
+      (await sink.tombstoneTweets({ accountId: owner, tweetIds: [deleted], requestId: '93' })).tombstoned,
+      1,
     )
 
     // The same archive uploaded again, observed after the tombstone.

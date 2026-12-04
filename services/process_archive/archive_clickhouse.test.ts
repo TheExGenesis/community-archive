@@ -9,15 +9,18 @@ import {
   type ArchiveGraphPurgePlan,
   type ArchiveGraphPurgeRequest,
   type ArchivePolicyDecisions,
+  type ArchiveTweetPurgeRequest,
   ArchiveClickHouseSink,
   attemptArchiveClickHouseDelivery,
   attemptArchiveGraphPurge,
+  attemptArchiveTweetPurge,
   buildArchiveClickHouseBatch,
   buildArchiveGraphBatch,
   buildArchiveTombstoneBatch,
   collectArchivePolicyCandidates,
   createArchiveClickHouseManifest,
   planArchiveGraphPurge,
+  planArchiveTweetPurge,
 } from './archive_clickhouse'
 
 const archive = {
@@ -663,6 +666,87 @@ test('a purge completes its duplicates and runs no ClickHouse work under the loc
   assert.equal(pendingCode, 'archive_clickhouse_graph_purge_failed')
 })
 
+const tweetPurge = (
+  overrides: Partial<ArchiveTweetPurgeRequest> = {},
+): ArchiveTweetPurgeRequest => ({
+  id: '7',
+  purge_scope: 'tweets',
+  account_id: '111',
+  reason: 'delete_own_tweets',
+  tweet_ids: ['30', '20', '30'],
+  ...overrides,
+})
+
+test('a tweet purge plan keeps only valid, de-duplicated tweet IDs', () => {
+  assert.deepEqual(planArchiveTweetPurge(tweetPurge()), {
+    accountId: '111',
+    tweetIds: ['20', '30'],
+    requestId: '7',
+  })
+  assert.deepEqual(
+    planArchiveTweetPurge(tweetPurge({ reason: 'operator_backfill' })).tweetIds,
+    ['20', '30'],
+  )
+  for (const invalid of [
+    tweetPurge({ tweet_ids: [] }),
+    tweetPurge({ tweet_ids: null }),
+    tweetPurge({ tweet_ids: ['20', 'abc'] }),
+    tweetPurge({ tweet_ids: ['18446744073709551616'] }),
+    tweetPurge({ tweet_ids: Array.from({ length: 101 }, (_, i) => String(i + 1)) }),
+    tweetPurge({ account_id: 'policy_unknown:1' }),
+    tweetPurge({ reason: 'policy_tombstone' as never }),
+    tweetPurge({ purge_scope: 'account' as never }),
+  ]) {
+    assert.throws(() => planArchiveTweetPurge(invalid), /invalid_tweet_purge_request/)
+  }
+})
+
+test('a tweet purge completes after the sink tombstones, and stays pending on failure', async () => {
+  const events: string[] = []
+  const ok = await attemptArchiveTweetPurge({
+    request: tweetPurge(),
+    sink: {
+      tombstoneTweets: async (plan) => {
+        events.push(`tombstone:${plan.accountId}:${plan.tweetIds.join(',')}`)
+        return { tombstoned: 2 }
+      },
+    },
+    markCompleted: async () => {
+      events.push('complete')
+    },
+    markPending: async () => assert.fail('must not remain pending'),
+  })
+  assert.deepEqual(ok, { status: 'completed', tombstoned: 2 })
+  assert.deepEqual(events, ['tombstone:111:20,30', 'complete'])
+
+  let pendingCode = ''
+  const invalid = await attemptArchiveTweetPurge({
+    request: tweetPurge({ tweet_ids: [] }),
+    sink: { tombstoneTweets: async () => assert.fail('must not reach ClickHouse') },
+    markCompleted: async () => assert.fail('must not complete'),
+    markPending: async (code) => {
+      pendingCode = code
+    },
+  })
+  assert.deepEqual(invalid, { status: 'pending', errorCode: 'invalid_tweet_purge_request' })
+  assert.equal(pendingCode, 'invalid_tweet_purge_request')
+
+  const failed = await attemptArchiveTweetPurge({
+    request: tweetPurge(),
+    sink: {
+      tombstoneTweets: async () => {
+        throw new Error('ClickHouse said SENTINEL')
+      },
+    },
+    markCompleted: async () => assert.fail('must not complete'),
+    markPending: async (code) => {
+      pendingCode = code
+    },
+  })
+  // Error text can echo tweet content; only a fixed code is recorded.
+  assert.deepEqual(failed, { status: 'pending', errorCode: 'archive_clickhouse_tweet_purge_failed' })
+})
+
 // Opt-in: CLICKHOUSE_TEST_URL=http://127.0.0.1:8123 CLICKHOUSE_TEST_USER=...
 // CLICKHOUSE_TEST_PASSWORD=... against a scratch server with
 // ops/clickhouse-likes-follows/schema.sql applied. Never point it at production.
@@ -746,5 +830,97 @@ test(
 
     // Purges are idempotent once nothing remains.
     await sink.purgeGraph({ accountId: owner, archiveUploadId: null, keepUploadIds: [], maxUploadId: '9004', purgeLikedTweetAuthor: true, requestId: '3' })
+  },
+)
+
+// Opt-in, same scratch server as above with ops/clickhouse-test/analytics-schema.sql
+// (tweet tables) applied. Never point it at production.
+test(
+  'ClickHouse tweet purge tombstones only the requesting account\'s live tweets',
+  { skip: !integrationUrl && 'CLICKHOUSE_TEST_URL is not set' },
+  async () => {
+    const database = process.env.CLICKHOUSE_TEST_DATABASE || 'community_archive'
+    const sink = new ArchiveClickHouseSink(
+      integrationUrl!,
+      database,
+      process.env.CLICKHOUSE_TEST_USER || 'default',
+      process.env.CLICKHOUSE_TEST_PASSWORD || '',
+    )
+    await sink.healthCheck()
+    const execute = async (sql: string) => {
+      const response = await fetch(integrationUrl!, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${process.env.CLICKHOUSE_TEST_USER || 'default'}:${process.env.CLICKHOUSE_TEST_PASSWORD || ''}`).toString('base64')}`,
+        },
+        body: sql,
+      })
+      assert.equal(response.ok, true, await response.clone().text())
+      return (await response.text()).trim()
+    }
+    const rows = (sql: string) => execute(`${sql} FORMAT TSV`)
+    const owner = '98765432100000002'
+    const other = '98765432100000003'
+    const [mine, mineOld, theirs, absent] = [
+      '1900000000000000001',
+      '1900000000000000002',
+      '1900000000000000003',
+      '1900000000000000004',
+    ]
+    const ids = [mine, mineOld, theirs, absent]
+    for (const table of [
+      'tweet_content_versions',
+      'tweet_engagement_observations',
+      'tweet_analytics_versions',
+    ]) {
+      await execute(`ALTER TABLE ${database}.${table} DELETE WHERE tweet_id IN (${ids.join(',')}) SETTINGS mutations_sync = 2`)
+    }
+    // Two live tweets of the owner (one with a future-dated version, as a
+    // clock-skewed writer could leave), one of another account.
+    const version = (tweetId: string, accountId: string, observed: string) => `
+      (${tweetId}, ${accountId}, '2021-03-04 05:06:07.000', 'text ${tweetId}', NULL, NULL, NULL, 5, 1, 0, 'archive_upload', 'archive:1:tweet:${tweetId}', ${observed})`
+    await execute(`INSERT INTO ${database}.tweet_analytics_versions
+      (tweet_id, account_id, created_at, full_text, reply_to_tweet_id, reply_to_user_id, reply_to_username, favorite_count, retweet_count, is_tombstone, source, event_id, observed_at)
+      VALUES ${version(mine, owner, 'now64(3) - 60')}, ${version(mineOld, owner, "now64(3) + toIntervalHour(1)")}, ${version(theirs, other, 'now64(3) - 60')}`)
+    await execute(`INSERT INTO ${database}.tweet_content_versions
+      (tweet_id, account_id, created_at, full_text, reply_to_tweet_id, reply_to_user_id, reply_to_username, is_tombstone, source, event_id, observed_at)
+      VALUES (${mine}, ${owner}, '2021-03-04 05:06:07.000', 'text', NULL, NULL, NULL, 0, 'archive_upload', 'archive:1:tweet:${mine}', now64(3) - 60)`)
+
+    const liveFinal = (accountId: string) => rows(`
+      SELECT arrayStringConcat(arraySort(groupArray(toString(tweet_id))), ',')
+      FROM ${database}.tweet_analytics_versions FINAL
+      WHERE account_id = ${accountId} AND is_tombstone = 0 AND tweet_id IN (${ids.join(',')})`)
+    assert.equal(await liveFinal(owner), [mine, mineOld].join(','))
+
+    // The request names another account's tweet and an unknown ID too.
+    const result = await sink.tombstoneTweets({ accountId: owner, tweetIds: ids, requestId: '91' })
+    assert.deepEqual(result, { tombstoned: 2 })
+    assert.equal(await liveFinal(owner), '')
+    assert.equal(await liveFinal(other), theirs)
+
+    // Latest-version readers see a content-free tombstone that keeps the
+    // account and created_at, and the content table agrees.
+    assert.equal(await rows(`
+      SELECT concat(toString(t.1), ':', toString(t.2), ':', toString(t.3), ':', t.4)
+      FROM (SELECT argMax(tuple(is_tombstone, account_id, created_at, full_text), tuple(observed_at, source, event_id)) AS t
+            FROM ${database}.tweet_analytics_versions WHERE tweet_id = ${mineOld})`),
+      `1:${owner}:2021-03-04 05:06:07.000:`)
+    assert.equal(await rows(`
+      SELECT argMax(is_tombstone, tuple(observed_at, source, event_id))
+      FROM ${database}.tweet_content_versions WHERE tweet_id = ${mine}`), '1')
+    assert.equal(await rows(`
+      SELECT argMax(favorite_count, tuple(observed_at, source, event_id))
+      FROM ${database}.tweet_engagement_observations WHERE tweet_id = ${mine}`), '0')
+
+    // Idempotent: nothing left to tombstone, nothing written.
+    const before = await rows(`SELECT count() FROM ${database}.tweet_analytics_versions WHERE tweet_id IN (${ids.join(',')})`)
+    assert.deepEqual(
+      await sink.tombstoneTweets({ accountId: owner, tweetIds: ids, requestId: '91' }),
+      { tombstoned: 0 },
+    )
+    assert.equal(
+      await rows(`SELECT count() FROM ${database}.tweet_analytics_versions WHERE tweet_id IN (${ids.join(',')})`),
+      before,
+    )
   },
 )

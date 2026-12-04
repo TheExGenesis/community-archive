@@ -251,6 +251,18 @@ replaying an old request is always safe: a re-upload after the deletion, or
 after an opt-in, keeps its rows. Monitoring reads the backlog through
 `private.community_archive_monitoring_graph_purge()`.
 
+`delete_own_tweets` queues requests with `purge_scope = 'tweets'` (at most 100
+tweet IDs each, recorded in `private.member_tweet_deletions`). These run on
+every pass, whether or not the likes/follows flag is enabled: the processor
+writes a content-free tombstone version (same `account_id` and `created_at`,
+a later `observed_at`) to `tweet_content_versions`,
+`tweet_engagement_observations` and `tweet_analytics_versions` for each listed
+tweet that the account still owns and has not tombstoned, then checks that no
+such tweet remains live. Tweets owned by another account are never touched.
+The processor's ClickHouse user needs SELECT and INSERT on those three tables.
+Deploy this release before the migration that adds the `tweets` scope: an
+older release would loop on `invalid_graph_purge_request` for those rows.
+
 The flag fails closed: when enabled, a missing likes/follows schema makes the
 whole ClickHouse sink unavailable for that run, so no delivery is marked done
 without its edges. Requests accumulate while the flag is off and drain once it

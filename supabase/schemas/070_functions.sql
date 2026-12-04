@@ -1296,10 +1296,19 @@ CREATE OR REPLACE FUNCTION "public"."delete_own_tweets"("p_tweet_ids" "text"[]) 
 DECLARE
   v_provider_id text;
   v_tweet_ids text[];
+  v_owned_ids text[] := ARRAY[]::text[];
+  v_conflict boolean := false;
+  v_deleted_conversations integer := 0;
+  v_deleted_tweet_media integer := 0;
+  v_deleted_user_mentions integer := 0;
+  v_deleted_tweet_urls integer := 0;
+  v_deleted_private_tweet_user integer := 0;
 BEGIN
   v_provider_id := nullif(auth.jwt()->'app_metadata'->>'provider_id', '');
 
-  IF auth.uid() IS NULL OR v_provider_id IS NULL THEN
+  IF auth.uid() IS NULL
+     OR v_provider_id IS NULL
+     OR v_provider_id !~ '^(0|[1-9][0-9]{0,19})$' THEN
     RAISE EXCEPTION USING
       ERRCODE = '42501',
       MESSAGE = 'A linked Twitter account is required';
@@ -1325,24 +1334,96 @@ BEGIN
       MESSAGE = 'At most 100 tweets can be deleted at once';
   END IF;
 
-  -- Fail the whole request if any ID is missing or belongs to another account.
-  -- The intentionally generic error does not disclose whether another tweet
-  -- exists in the archive.
+  -- Tweet IDs are unsigned 64-bit integers everywhere a deletion can reach.
   IF EXISTS (
     SELECT 1
     FROM unnest(v_tweet_ids) AS requested(tweet_id)
-    LEFT JOIN public.tweets AS owned
-      ON owned.tweet_id = requested.tweet_id
-     AND owned.account_id = v_provider_id
-    WHERE owned.tweet_id IS NULL
+    WHERE requested.tweet_id !~ '^(0|[1-9][0-9]{0,19})$'
+       OR requested.tweet_id::numeric > 18446744073709551615
   ) THEN
     RAISE EXCEPTION USING
       ERRCODE = '42501',
       MESSAGE = 'One or more tweets cannot be deleted';
   END IF;
 
-  RETURN QUERY
-  SELECT * FROM public.delete_tweets(v_tweet_ids);
+  -- While the PostgreSQL corpus exists, refuse the whole request if any ID
+  -- belongs to another account there (the generic error discloses nothing).
+  -- An ID PostgreSQL does not hold is accepted: ClickHouse holds tweets
+  -- PostgreSQL never received, and the ClickHouse purge tombstones a tweet
+  -- only when its current owner there is this account.
+  IF to_regclass('public.tweets') IS NOT NULL THEN
+    EXECUTE
+      'SELECT EXISTS ('
+      '  SELECT 1 FROM public.tweets AS tweet'
+      '  WHERE tweet.tweet_id = ANY($1) AND tweet.account_id IS DISTINCT FROM $2'
+      '), COALESCE(('
+      '  SELECT array_agg(tweet.tweet_id ORDER BY tweet.tweet_id)'
+      '  FROM public.tweets AS tweet'
+      '  WHERE tweet.tweet_id = ANY($1) AND tweet.account_id = $2'
+      '), ARRAY[]::text[])'
+    INTO v_conflict, v_owned_ids
+    USING v_tweet_ids, v_provider_id;
+
+    IF v_conflict THEN
+      RAISE EXCEPTION USING
+        ERRCODE = '42501',
+        MESSAGE = 'One or more tweets cannot be deleted';
+    END IF;
+  END IF;
+
+  -- The durable record outlives the corpus and the ClickHouse purge.
+  INSERT INTO private.member_tweet_deletions (account_id, tweet_id, source)
+  SELECT v_provider_id, requested.tweet_id, 'delete_own_tweets'
+  FROM unnest(v_tweet_ids) AS requested(tweet_id)
+  ON CONFLICT (account_id, tweet_id) DO UPDATE
+  SET last_requested_at = now();
+
+  PERFORM private.enqueue_clickhouse_tweet_purge(
+    v_provider_id, v_tweet_ids, 'delete_own_tweets'
+  );
+
+  -- PostgreSQL copies, while they exist: the same tables delete_tweets
+  -- cleared, limited to rows this account owns.
+  IF cardinality(v_owned_ids) > 0 THEN
+    IF to_regclass('public.conversations') IS NOT NULL THEN
+      EXECUTE 'DELETE FROM public.conversations WHERE tweet_id = ANY($1)'
+      USING v_owned_ids;
+      GET DIAGNOSTICS v_deleted_conversations = ROW_COUNT;
+    END IF;
+    IF to_regclass('public.tweet_media') IS NOT NULL THEN
+      EXECUTE 'DELETE FROM public.tweet_media WHERE tweet_id = ANY($1)'
+      USING v_owned_ids;
+      GET DIAGNOSTICS v_deleted_tweet_media = ROW_COUNT;
+    END IF;
+    IF to_regclass('public.user_mentions') IS NOT NULL THEN
+      EXECUTE 'DELETE FROM public.user_mentions WHERE tweet_id = ANY($1)'
+      USING v_owned_ids;
+      GET DIAGNOSTICS v_deleted_user_mentions = ROW_COUNT;
+    END IF;
+    IF to_regclass('public.tweet_urls') IS NOT NULL THEN
+      EXECUTE 'DELETE FROM public.tweet_urls WHERE tweet_id = ANY($1)'
+      USING v_owned_ids;
+      GET DIAGNOSTICS v_deleted_tweet_urls = ROW_COUNT;
+    END IF;
+    IF to_regclass('private.tweet_user') IS NOT NULL THEN
+      EXECUTE 'DELETE FROM private.tweet_user WHERE tweet_id = ANY($1)'
+      USING v_owned_ids;
+      GET DIAGNOSTICS v_deleted_private_tweet_user = ROW_COUNT;
+    END IF;
+    EXECUTE 'DELETE FROM public.tweets WHERE tweet_id = ANY($1) AND account_id = $2'
+    USING v_owned_ids, v_provider_id;
+  END IF;
+
+  -- deleted_tweets counts recorded deletions (every requested ID), so the
+  -- settings page's per-batch check holds with or without the corpus; the
+  -- other columns count PostgreSQL rows removed (0 once the corpus is gone).
+  RETURN QUERY SELECT
+    cardinality(v_tweet_ids),
+    v_deleted_conversations,
+    v_deleted_tweet_media,
+    v_deleted_user_mentions,
+    v_deleted_tweet_urls,
+    v_deleted_private_tweet_user;
 END;
 $$;
 
@@ -1352,7 +1433,45 @@ REVOKE ALL ON FUNCTION "public"."delete_own_tweets"("p_tweet_ids" "text"[]) FROM
 GRANT EXECUTE ON FUNCTION "public"."delete_own_tweets"("p_tweet_ids" "text"[]) TO "authenticated";
 GRANT EXECUTE ON FUNCTION "public"."delete_own_tweets"("p_tweet_ids" "text"[]) TO "service_role";
 
-COMMENT ON FUNCTION "public"."delete_own_tweets"("p_tweet_ids" "text"[]) IS 'Deletes up to 100 tweets only when every ID belongs to the authenticated Twitter account in app_metadata.provider_id.';
+COMMENT ON FUNCTION "public"."delete_own_tweets"("p_tweet_ids" "text"[]) IS 'Records deletion of up to 100 of the signed-in member''s tweets (app_metadata.provider_id), removes their PostgreSQL copies while the corpus exists, and queues a ClickHouse tombstone that applies only to tweets owned by that account.';
+
+CREATE OR REPLACE FUNCTION public.own_tweet_deletion_ids(p_tweet_ids text[])
+RETURNS text[]
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET statement_timeout TO '10s'
+SET search_path = ''
+AS $$
+DECLARE
+  v_provider_id text := NULLIF(auth.jwt()->'app_metadata'->>'provider_id', '');
+BEGIN
+  IF auth.uid() IS NULL OR v_provider_id IS NULL THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '42501',
+      MESSAGE = 'A linked Twitter account is required';
+  END IF;
+
+  IF COALESCE(cardinality(p_tweet_ids), 0) > 200 THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '22023',
+      MESSAGE = 'At most 200 tweet IDs can be checked at once';
+  END IF;
+
+  RETURN COALESCE((
+    SELECT array_agg(deletion.tweet_id ORDER BY deletion.tweet_id)
+    FROM private.member_tweet_deletions AS deletion
+    WHERE deletion.account_id = v_provider_id
+      AND deletion.tweet_id = ANY(p_tweet_ids)
+  ), ARRAY[]::text[]);
+END;
+$$;
+
+ALTER FUNCTION public.own_tweet_deletion_ids(text[]) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.own_tweet_deletion_ids(text[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.own_tweet_deletion_ids(text[]) TO authenticated, service_role;
+
+COMMENT ON FUNCTION public.own_tweet_deletion_ids(text[]) IS 'Returns which of the given tweet IDs the signed-in member (app_metadata.provider_id) has asked to delete.';
 
 -- Cleanup of streamed tweets from accounts outside the allowlist (members and
 -- explicit opt-ins). Backfilled from production by
@@ -1529,13 +1648,15 @@ CREATE OR REPLACE FUNCTION "public"."delete_user_archive"("p_account_id" "text")
     SET "search_path" TO ''
     AS $_$
 DECLARE
-    v_schema_name TEXT := 'public';
     v_archive_upload_ids BIGINT[];
     v_provider_id TEXT;
+    v_has_tweets BOOLEAN := to_regclass('public.tweets') IS NOT NULL;
+    v_tweet_child TEXT;
+    v_edge_table TEXT;
 BEGIN
     -- Get provider_id from JWT
     SELECT ((auth.jwt()->'app_metadata'->>'provider_id')::text) INTO v_provider_id;
-    
+
     -- Verify the JWT provider_id matches the account_id being deleted, unless
     -- the caller is service_role or a direct postgres session. current_role is
     -- always the owner inside SECURITY DEFINER, so identify the caller from the
@@ -1553,56 +1674,53 @@ BEGIN
     WHERE account_id = p_account_id;
 
     BEGIN
-        -- Delete tweets and related data in correct order to handle foreign key constraints
-        EXECUTE format('
-            -- First delete from conversations since it references tweets
-            WITH tweets_to_delete AS (
-                SELECT tweet_id FROM %I.tweets WHERE archive_upload_id = ANY($1) OR account_id = $2
-            )
-            DELETE FROM %I.conversations WHERE tweet_id IN (SELECT tweet_id FROM tweets_to_delete);
+        -- Corpus relations are optional: each statement runs only while its
+        -- relation exists, in the order the foreign keys require.
+        IF v_has_tweets THEN
+            FOREACH v_tweet_child IN ARRAY ARRAY[
+                'conversations', 'tweet_media', 'user_mentions', 'tweet_urls'
+            ] LOOP
+                IF to_regclass('public.' || v_tweet_child) IS NOT NULL THEN
+                    EXECUTE format(
+                        'DELETE FROM public.%I WHERE tweet_id IN ('
+                        'SELECT tweet_id FROM public.tweets '
+                        'WHERE archive_upload_id = ANY($1) OR account_id = $2)',
+                        v_tweet_child
+                    ) USING v_archive_upload_ids, p_account_id;
+                END IF;
+            END LOOP;
 
-            -- Then delete other tweet-related data
-            WITH tweets_to_delete AS (
-                SELECT tweet_id FROM %I.tweets WHERE archive_upload_id = ANY($1) OR account_id = $2
-            )
-            DELETE FROM %I.tweet_media WHERE tweet_id IN (SELECT tweet_id FROM tweets_to_delete);
+            EXECUTE
+                'DELETE FROM public.tweets '
+                'WHERE archive_upload_id = ANY($1) OR account_id = $2'
+            USING v_archive_upload_ids, p_account_id;
+        END IF;
 
-            WITH tweets_to_delete AS (
-                SELECT tweet_id FROM %I.tweets WHERE archive_upload_id = ANY($1) OR account_id = $2
-            )
-            DELETE FROM %I.user_mentions WHERE tweet_id IN (SELECT tweet_id FROM tweets_to_delete);
+        FOREACH v_edge_table IN ARRAY ARRAY['likes', 'followers', 'following'] LOOP
+            IF to_regclass('public.' || v_edge_table) IS NOT NULL THEN
+                EXECUTE format(
+                    'DELETE FROM public.%I '
+                    'WHERE archive_upload_id = ANY($1) OR account_id = $2',
+                    v_edge_table
+                ) USING v_archive_upload_ids, p_account_id;
+            END IF;
+        END LOOP;
 
-            WITH tweets_to_delete AS (
-                SELECT tweet_id FROM %I.tweets WHERE archive_upload_id = ANY($1) OR account_id = $2
-            )
-            DELETE FROM %I.tweet_urls WHERE tweet_id IN (SELECT tweet_id FROM tweets_to_delete);
+        DELETE FROM public.all_profile WHERE account_id = p_account_id;
 
-            -- Now we can safely delete the tweets
-            DELETE FROM %I.tweets WHERE archive_upload_id = ANY($1) OR account_id = $2;
+        -- Delete any remaining tweet_media referencing these archive_uploads
+        -- (catches orphaned rows not covered by the tweet_id-based delete above)
+        IF to_regclass('public.tweet_media') IS NOT NULL THEN
+            EXECUTE 'DELETE FROM public.tweet_media WHERE archive_upload_id = ANY($1)'
+            USING v_archive_upload_ids;
+        END IF;
 
-            -- Delete other related data
-            DELETE FROM %I.likes WHERE archive_upload_id = ANY($1) OR account_id = $2;
-            DELETE FROM %I.followers WHERE archive_upload_id = ANY($1) OR account_id = $2;
-            DELETE FROM %I.following WHERE archive_upload_id = ANY($1) OR account_id = $2;
-            DELETE FROM %I.all_profile WHERE account_id = $2;
+        DELETE FROM public.archive_upload WHERE id = ANY(v_archive_upload_ids);
 
-            -- Delete any remaining tweet_media referencing these archive_uploads
-            -- (catches orphaned rows not covered by the tweet_id-based delete above)
-            DELETE FROM %I.tweet_media WHERE archive_upload_id = ANY($1);
+        -- Delete from ca_autorefresh before deleting account
+        DELETE FROM ca_autorefresh.account_refresh_log WHERE account_id = p_account_id;
 
-            DELETE FROM %I.archive_upload WHERE id = ANY($1);
-
-            -- Delete from ca_autorefresh before deleting account
-            DELETE FROM ca_autorefresh.account_refresh_log WHERE account_id = $2;
-
-            DELETE FROM %I.all_account WHERE account_id = $2;
-        ',
-        v_schema_name, v_schema_name, v_schema_name, v_schema_name,
-        v_schema_name, v_schema_name, v_schema_name, v_schema_name,
-        v_schema_name, v_schema_name, v_schema_name, v_schema_name,
-        v_schema_name, v_schema_name, v_schema_name, v_schema_name,
-        v_schema_name, v_schema_name)
-        USING v_archive_upload_ids, p_account_id;
+        DELETE FROM public.all_account WHERE account_id = p_account_id;
 
         -- ClickHouse keeps archive likes and follows; the archive processor
         -- removes them once this request is drained (see
@@ -1629,9 +1747,11 @@ CREATE OR REPLACE FUNCTION "public"."delete_single_archive"("p_account_id" "text
     SET "search_path" TO ''
     AS $_$
 DECLARE
-    v_schema_name TEXT := 'public';
     v_provider_id TEXT;
     v_owner_account_id TEXT;
+    v_has_tweets BOOLEAN := to_regclass('public.tweets') IS NOT NULL;
+    v_tweet_child TEXT;
+    v_edge_table TEXT;
 BEGIN
     -- Get provider_id from JWT
     SELECT ((auth.jwt()->'app_metadata'->>'provider_id')::text) INTO v_provider_id;
@@ -1662,55 +1782,50 @@ BEGIN
     END IF;
 
     BEGIN
-        -- Delete tweets and related data for this single archive upload
-        EXECUTE format('
-            -- First delete from conversations since it references tweets
-            WITH tweets_to_delete AS (
-                SELECT tweet_id FROM %I.tweets WHERE archive_upload_id = $1
-            )
-            DELETE FROM %I.conversations WHERE tweet_id IN (SELECT tweet_id FROM tweets_to_delete);
+        -- Corpus relations are optional: each statement runs only while its
+        -- relation exists, in the order the foreign keys require.
+        IF v_has_tweets THEN
+            FOREACH v_tweet_child IN ARRAY ARRAY[
+                'conversations', 'tweet_media', 'user_mentions', 'tweet_urls'
+            ] LOOP
+                IF to_regclass('public.' || v_tweet_child) IS NOT NULL THEN
+                    EXECUTE format(
+                        'DELETE FROM public.%I WHERE tweet_id IN ('
+                        'SELECT tweet_id FROM public.tweets '
+                        'WHERE archive_upload_id = $1)',
+                        v_tweet_child
+                    ) USING p_archive_upload_id;
+                END IF;
+            END LOOP;
 
-            -- Then delete other tweet-related data
-            WITH tweets_to_delete AS (
-                SELECT tweet_id FROM %I.tweets WHERE archive_upload_id = $1
-            )
-            DELETE FROM %I.tweet_media WHERE tweet_id IN (SELECT tweet_id FROM tweets_to_delete);
+            EXECUTE 'DELETE FROM public.tweets WHERE archive_upload_id = $1'
+            USING p_archive_upload_id;
+        END IF;
 
-            WITH tweets_to_delete AS (
-                SELECT tweet_id FROM %I.tweets WHERE archive_upload_id = $1
-            )
-            DELETE FROM %I.user_mentions WHERE tweet_id IN (SELECT tweet_id FROM tweets_to_delete);
+        FOREACH v_edge_table IN ARRAY ARRAY['likes', 'followers', 'following'] LOOP
+            IF to_regclass('public.' || v_edge_table) IS NOT NULL THEN
+                EXECUTE format(
+                    'DELETE FROM public.%I WHERE archive_upload_id = $1',
+                    v_edge_table
+                ) USING p_archive_upload_id;
+            END IF;
+        END LOOP;
 
-            WITH tweets_to_delete AS (
-                SELECT tweet_id FROM %I.tweets WHERE archive_upload_id = $1
-            )
-            DELETE FROM %I.tweet_urls WHERE tweet_id IN (SELECT tweet_id FROM tweets_to_delete);
+        -- Delete any remaining tweet_media referencing this archive_upload
+        IF to_regclass('public.tweet_media') IS NOT NULL THEN
+            EXECUTE 'DELETE FROM public.tweet_media WHERE archive_upload_id = $1'
+            USING p_archive_upload_id;
+        END IF;
 
-            -- Delete the tweets
-            DELETE FROM %I.tweets WHERE archive_upload_id = $1;
+        -- Re-point all_profile to another archive for this account (or null if none left)
+        UPDATE public.all_profile SET archive_upload_id = (
+            SELECT id FROM public.archive_upload
+            WHERE account_id = p_account_id AND id != p_archive_upload_id
+            ORDER BY created_at DESC LIMIT 1
+        ) WHERE archive_upload_id = p_archive_upload_id;
 
-            -- Delete other related data
-            DELETE FROM %I.likes WHERE archive_upload_id = $1;
-            DELETE FROM %I.followers WHERE archive_upload_id = $1;
-            DELETE FROM %I.following WHERE archive_upload_id = $1;
-
-            -- Delete any remaining tweet_media referencing this archive_upload
-            DELETE FROM %I.tweet_media WHERE archive_upload_id = $1;
-
-            -- Re-point all_profile to another archive for this account (or null if none left)
-            UPDATE %I.all_profile SET archive_upload_id = (
-                SELECT id FROM %I.archive_upload WHERE account_id = $2 AND id != $1 ORDER BY created_at DESC LIMIT 1
-            ) WHERE archive_upload_id = $1;
-
-            -- Delete the archive_upload itself
-            DELETE FROM %I.archive_upload WHERE id = $1;
-        ',
-        v_schema_name, v_schema_name, v_schema_name, v_schema_name,
-        v_schema_name, v_schema_name, v_schema_name, v_schema_name,
-        v_schema_name, v_schema_name, v_schema_name, v_schema_name,
-        v_schema_name, v_schema_name, v_schema_name, v_schema_name,
-        v_schema_name)
-        USING p_archive_upload_id, p_account_id;
+        -- Delete the archive_upload itself
+        DELETE FROM public.archive_upload WHERE id = p_archive_upload_id;
 
         -- Remove only this upload's ClickHouse likes and follows; edges that a
         -- retained upload also contains stay (see

@@ -754,6 +754,85 @@ ALTER FUNCTION private.enqueue_archive_clickhouse_graph_purge(text, text, bigint
 REVOKE ALL ON FUNCTION private.enqueue_archive_clickhouse_graph_purge(text, text, bigint, text)
   FROM PUBLIC, anon, authenticated, readclient, service_role;
 
+CREATE OR REPLACE FUNCTION private.enqueue_clickhouse_tweet_purge(
+  p_account_id text,
+  p_tweet_ids text[],
+  p_reason text
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_chunk text[];
+  v_offset integer := 0;
+  v_tweet_ids text[];
+BEGIN
+  IF p_account_id IS NULL
+     OR p_account_id !~ '^(0|[1-9][0-9]{0,19})$'
+     OR p_account_id::numeric > 18446744073709551615 THEN
+    RAISE EXCEPTION 'a numeric account ID is required'
+      USING ERRCODE = '22023';
+  END IF;
+
+  SELECT COALESCE(array_agg(DISTINCT candidate ORDER BY candidate), ARRAY[]::text[])
+  INTO v_tweet_ids
+  FROM unnest(p_tweet_ids) AS requested(candidate)
+  WHERE candidate IS NOT NULL;
+
+  IF cardinality(v_tweet_ids) = 0 THEN
+    RETURN;
+  END IF;
+
+  -- One request carries at most 100 IDs; never wait for a lock here.
+  WHILE v_offset < cardinality(v_tweet_ids) LOOP
+    v_chunk := v_tweet_ids[v_offset + 1 : v_offset + 100];
+    INSERT INTO private.archive_clickhouse_graph_purge (
+      purge_scope,
+      account_id,
+      archive_upload_id,
+      reason,
+      tweet_ids
+    ) VALUES (
+      'tweets',
+      p_account_id,
+      NULL,
+      p_reason,
+      v_chunk
+    );
+    v_offset := v_offset + 100;
+  END LOOP;
+END;
+$$;
+
+ALTER FUNCTION private.enqueue_clickhouse_tweet_purge(text, text[], text)
+  OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.enqueue_clickhouse_tweet_purge(text, text[], text)
+  FROM PUBLIC, anon, authenticated, readclient, service_role;
+
+CREATE OR REPLACE FUNCTION public.policy_deleted_tweet_ids(p_tweet_ids text[])
+RETURNS TABLE (tweet_id text, account_id text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  -- A writer refuses (or tombstones) a tweet when its author matches the
+  -- account that asked for the deletion. The writer compares the author; this
+  -- function never decides ownership by tweet ID alone.
+  SELECT deletion.tweet_id, deletion.account_id
+  FROM private.member_tweet_deletions AS deletion
+  WHERE deletion.tweet_id = ANY(p_tweet_ids)
+  ORDER BY deletion.tweet_id, deletion.account_id;
+$$;
+
+ALTER FUNCTION public.policy_deleted_tweet_ids(text[]) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.policy_deleted_tweet_ids(text[])
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.policy_deleted_tweet_ids(text[])
+  TO service_role;
+
 CREATE OR REPLACE FUNCTION public.apply_policy_block_tombstone()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -801,7 +880,8 @@ DECLARE
   v_archive_upload_ids bigint[];
   v_archive_usernames text[];
   v_archive_username text;
-  v_tweet_ids text[];
+  v_tweet_ids text[] := ARRAY[]::text[];
+  v_relation text;
 BEGIN
   IF p_account_id IS NULL OR BTRIM(p_account_id) = '' THEN
     RAISE EXCEPTION 'p_account_id is required';
@@ -869,30 +949,44 @@ BEGIN
   WHERE account_id = p_account_id
     AND NULLIF(BTRIM(username), '') IS NOT NULL;
 
-  SELECT COALESCE(array_agg(tweet_id), ARRAY[]::text[])
-  INTO v_tweet_ids
-  FROM public.tweets
-  WHERE account_id = p_account_id;
+  -- The PostgreSQL tweet corpus is optional: every statement below that names
+  -- a corpus relation runs only while that relation exists.
+  IF to_regclass('public.tweets') IS NOT NULL THEN
+    EXECUTE
+      'SELECT COALESCE(array_agg(tweet_id), ARRAY[]::text[]) '
+      'FROM public.tweets WHERE account_id = $1'
+    INTO v_tweet_ids
+    USING p_account_id;
+  END IF;
 
-  DELETE FROM public.conversations WHERE tweet_id = ANY(v_tweet_ids);
-  DELETE FROM public.tweet_media WHERE tweet_id = ANY(v_tweet_ids);
-  DELETE FROM public.user_mentions WHERE tweet_id = ANY(v_tweet_ids);
-  DELETE FROM public.tweet_urls WHERE tweet_id = ANY(v_tweet_ids);
   -- Delete only relationships authored by the blocked outer tweet. Inbound
   -- allowed quote/retweet relationships keep pointing at the tombstone ID.
-  DELETE FROM public.quote_tweets WHERE tweet_id = ANY(v_tweet_ids);
-  DELETE FROM public.retweets WHERE tweet_id = ANY(v_tweet_ids);
-  DELETE FROM private.tweet_user WHERE tweet_id = ANY(v_tweet_ids);
+  FOREACH v_relation IN ARRAY ARRAY[
+    'public.conversations',
+    'public.tweet_media',
+    'public.user_mentions',
+    'public.tweet_urls',
+    'public.quote_tweets',
+    'public.retweets',
+    'private.tweet_user'
+  ] LOOP
+    IF to_regclass(v_relation) IS NOT NULL THEN
+      EXECUTE 'DELETE FROM ' || v_relation || ' WHERE tweet_id = ANY($1)'
+      USING v_tweet_ids;
+    END IF;
+  END LOOP;
 
-  DELETE FROM public.likes
-  WHERE account_id = p_account_id
-     OR archive_upload_id = ANY(v_archive_upload_ids);
-  DELETE FROM public.followers
-  WHERE account_id = p_account_id
-     OR archive_upload_id = ANY(v_archive_upload_ids);
-  DELETE FROM public.following
-  WHERE account_id = p_account_id
-     OR archive_upload_id = ANY(v_archive_upload_ids);
+  FOREACH v_relation IN ARRAY ARRAY[
+    'public.likes',
+    'public.followers',
+    'public.following'
+  ] LOOP
+    IF to_regclass(v_relation) IS NOT NULL THEN
+      EXECUTE 'DELETE FROM ' || v_relation
+        || ' WHERE account_id = $1 OR archive_upload_id = ANY($2)'
+      USING p_account_id, v_archive_upload_ids;
+    END IF;
+  END LOOP;
 
   -- Remove the account's ClickHouse likes and follows, and tombstone liked
   -- tweet text it authored, once the archive processor drains this request.
@@ -944,72 +1038,88 @@ BEGIN
   DELETE FROM public.trend_stories AS story
   WHERE public.policy_json_contains_blocked_author(story.tweets);
 
-  UPDATE public.tweet_media
-  SET archive_upload_id = NULL
-  WHERE archive_upload_id = ANY(v_archive_upload_ids);
+  IF to_regclass('public.tweet_media') IS NOT NULL THEN
+    EXECUTE
+      'UPDATE public.tweet_media SET archive_upload_id = NULL '
+      'WHERE archive_upload_id = ANY($1)'
+    USING v_archive_upload_ids;
+  END IF;
   UPDATE public.all_profile
   SET archive_upload_id = NULL
   WHERE archive_upload_id = ANY(v_archive_upload_ids);
-  UPDATE public.tweets
-  SET archive_upload_id = NULL
-  WHERE archive_upload_id = ANY(v_archive_upload_ids);
+  IF to_regclass('public.tweets') IS NOT NULL THEN
+    EXECUTE
+      'UPDATE public.tweets SET archive_upload_id = NULL '
+      'WHERE archive_upload_id = ANY($1)'
+    USING v_archive_upload_ids;
+  END IF;
 
   DELETE FROM public.archive_upload WHERE id = ANY(v_archive_upload_ids);
   DELETE FROM ca_autorefresh.account_refresh_log WHERE account_id = p_account_id;
 
-  UPDATE public.tweets
-  SET created_at = '1970-01-01 00:00:00+00',
-      full_text = '',
-      favorite_count = 0,
-      retweet_count = 0,
-      reply_to_tweet_id = NULL,
-      reply_to_user_id = NULL,
-      reply_to_username = NULL,
-      archive_upload_id = NULL,
-      is_tombstone = true
-  WHERE account_id = p_account_id;
+  IF to_regclass('public.tweets') IS NOT NULL THEN
+    EXECUTE
+      'UPDATE public.tweets '
+      'SET created_at = ''1970-01-01 00:00:00+00'', '
+      '    full_text = '''', '
+      '    favorite_count = 0, '
+      '    retweet_count = 0, '
+      '    reply_to_tweet_id = NULL, '
+      '    reply_to_user_id = NULL, '
+      '    reply_to_username = NULL, '
+      '    archive_upload_id = NULL, '
+      '    is_tombstone = true '
+      'WHERE account_id = $1'
+    USING p_account_id;
 
-  -- Never fall back to a full corpus scan inside an opt-out transaction. The
-  -- release operator builds these exact-expression indexes concurrently.
-  IF v_username ~ '^[A-Za-z0-9_]{1,15}$'
-     AND EXISTS (
-       SELECT 1
-       FROM pg_catalog.pg_index AS candidate
-       WHERE candidate.indexrelid = pg_catalog.to_regclass(
-         'public.tweets_retweeted_username_lower_idx'
-       )
-         AND candidate.indisvalid
-         AND candidate.indisready
-     ) THEN
-    UPDATE public.tweets
-    SET full_text = ''
-    WHERE account_id <> p_account_id
-      AND full_text ~ '^RT @[A-Za-z0-9_]{1,15}:'
-      AND lower(substring(
-        full_text FROM '^RT @([A-Za-z0-9_]{1,15}):'
-      )) = lower(v_username);
-  END IF;
+    -- Never fall back to a full corpus scan inside an opt-out transaction. The
+    -- release operator builds these exact-expression indexes concurrently.
+    IF v_username ~ '^[A-Za-z0-9_]{1,15}$'
+       AND EXISTS (
+         SELECT 1
+         FROM pg_catalog.pg_index AS candidate
+         WHERE candidate.indexrelid = pg_catalog.to_regclass(
+           'public.tweets_retweeted_username_lower_idx'
+         )
+           AND candidate.indisvalid
+           AND candidate.indisready
+       ) THEN
+      EXECUTE
+        'UPDATE public.tweets '
+        'SET full_text = '''' '
+        'WHERE account_id <> $1 '
+        '  AND full_text ~ ''^RT @[A-Za-z0-9_]{1,15}:'' '
+        '  AND lower(substring('
+        '    full_text FROM ''^RT @([A-Za-z0-9_]{1,15}):'''
+        '  )) = lower($2)'
+      USING p_account_id, v_username;
+    END IF;
 
-  UPDATE public.tweets
-  SET reply_to_username = NULL
-  WHERE account_id <> p_account_id
-    AND reply_to_user_id = p_account_id;
+    EXECUTE
+      'UPDATE public.tweets '
+      'SET reply_to_username = NULL '
+      'WHERE account_id <> $1 '
+      '  AND reply_to_user_id = $1'
+    USING p_account_id;
 
-  IF NULLIF(BTRIM(v_username), '') IS NOT NULL
-     AND EXISTS (
-       SELECT 1
-       FROM pg_catalog.pg_index AS candidate
-       WHERE candidate.indexrelid = pg_catalog.to_regclass(
-         'public.tweets_reply_to_username_lower_idx'
-       )
-         AND candidate.indisvalid
-         AND candidate.indisready
-     ) THEN
-    UPDATE public.tweets
-    SET reply_to_username = NULL
-    WHERE account_id <> p_account_id
-      AND reply_to_username IS NOT NULL
-      AND lower(reply_to_username) = lower(v_username);
+    IF NULLIF(BTRIM(v_username), '') IS NOT NULL
+       AND EXISTS (
+         SELECT 1
+         FROM pg_catalog.pg_index AS candidate
+         WHERE candidate.indexrelid = pg_catalog.to_regclass(
+           'public.tweets_reply_to_username_lower_idx'
+         )
+           AND candidate.indisvalid
+           AND candidate.indisready
+       ) THEN
+      EXECUTE
+        'UPDATE public.tweets '
+        'SET reply_to_username = NULL '
+        'WHERE account_id <> $1 '
+        '  AND reply_to_username IS NOT NULL '
+        '  AND lower(reply_to_username) = lower($2)'
+      USING p_account_id, v_username;
+    END IF;
   END IF;
 
   INSERT INTO public.all_account (
@@ -1046,24 +1156,30 @@ BEGIN
       num_likes = 0,
       is_tombstone = true;
 
-  UPDATE public.mentioned_users
-  SET name = '', screen_name = '', is_tombstone = true
-  WHERE user_id = p_account_id;
+  IF to_regclass('public.mentioned_users') IS NOT NULL THEN
+    EXECUTE
+      'UPDATE public.mentioned_users '
+      'SET name = '''', screen_name = '''', is_tombstone = true '
+      'WHERE user_id = $1'
+    USING p_account_id;
 
-  IF NULLIF(BTRIM(v_username), '') IS NOT NULL
-     AND EXISTS (
-       SELECT 1
-       FROM pg_catalog.pg_index AS candidate
-       WHERE candidate.indexrelid = pg_catalog.to_regclass(
-         'public.mentioned_users_screen_name_lower_idx'
-       )
-         AND candidate.indisvalid
-         AND candidate.indisready
-     ) THEN
-    UPDATE public.mentioned_users
-    SET name = '', screen_name = '', is_tombstone = true
-    WHERE screen_name <> ''
-      AND lower(screen_name) = lower(v_username);
+    IF NULLIF(BTRIM(v_username), '') IS NOT NULL
+       AND EXISTS (
+         SELECT 1
+         FROM pg_catalog.pg_index AS candidate
+         WHERE candidate.indexrelid = pg_catalog.to_regclass(
+           'public.mentioned_users_screen_name_lower_idx'
+         )
+           AND candidate.indisvalid
+           AND candidate.indisready
+       ) THEN
+      EXECUTE
+        'UPDATE public.mentioned_users '
+        'SET name = '''', screen_name = '''', is_tombstone = true '
+        'WHERE screen_name <> '''' '
+        '  AND lower(screen_name) = lower($1)'
+      USING v_username;
+    END IF;
   END IF;
 
   -- Never sequential-scan the legacy liked-tweet table from an opt-out
@@ -1078,10 +1194,12 @@ BEGIN
       AND candidate.indisvalid
       AND candidate.indisready
   ) THEN
-    UPDATE public.liked_tweets
-    SET full_text = '', is_tombstone = true
-    WHERE author_account_id IS NOT NULL
-      AND author_account_id = p_account_id;
+    EXECUTE
+      'UPDATE public.liked_tweets '
+      'SET full_text = '''', is_tombstone = true '
+      'WHERE author_account_id IS NOT NULL '
+      '  AND author_account_id = $1'
+    USING p_account_id;
   END IF;
 
   FOREACH v_archive_username IN ARRAY v_archive_usernames LOOP

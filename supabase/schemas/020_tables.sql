@@ -161,9 +161,11 @@ CREATE TABLE IF NOT EXISTS "private"."archive_clickhouse_graph_purge" (
     "queued_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "tweet_ids" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
     CONSTRAINT "archive_clickhouse_graph_purge_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "archive_clickhouse_graph_purge_account_id_check" CHECK (("account_id" ~ '^(0|[1-9][0-9]*)$'::"text")),
-    CONSTRAINT "archive_clickhouse_graph_purge_scope_check" CHECK (((("purge_scope" = 'account'::"text") AND ("archive_upload_id" IS NULL) AND ("reason" = ANY (ARRAY['delete_user_archive'::"text", 'policy_tombstone'::"text"]))) OR (("purge_scope" = 'archive_upload'::"text") AND ("archive_upload_id" IS NOT NULL) AND ("reason" = 'delete_single_archive'::"text")))),
+    CONSTRAINT "archive_clickhouse_graph_purge_scope_check" CHECK (((("purge_scope" = 'account'::"text") AND ("archive_upload_id" IS NULL) AND ("reason" = ANY (ARRAY['delete_user_archive'::"text", 'policy_tombstone'::"text"])) AND (cardinality("tweet_ids") = 0)) OR (("purge_scope" = 'archive_upload'::"text") AND ("archive_upload_id" IS NOT NULL) AND ("reason" = 'delete_single_archive'::"text") AND (cardinality("tweet_ids") = 0)) OR (("purge_scope" = 'tweets'::"text") AND ("archive_upload_id" IS NULL) AND ("reason" = ANY (ARRAY['delete_own_tweets'::"text", 'operator_backfill'::"text"])) AND (cardinality("tweet_ids") >= 1) AND (cardinality("tweet_ids") <= 100)))),
+    CONSTRAINT "archive_clickhouse_graph_purge_tweet_ids_check" CHECK (((array_position("tweet_ids", NULL::"text") IS NULL) AND ((cardinality("tweet_ids") = 0) OR (array_to_string("tweet_ids", ','::"text") ~ '^((0|[1-9][0-9]{0,19}),)*(0|[1-9][0-9]{0,19})$'::"text")))),
     CONSTRAINT "archive_clickhouse_graph_purge_state_check" CHECK (("purge_state" = ANY (ARRAY['pending'::"text", 'completed'::"text"]))),
     CONSTRAINT "archive_clickhouse_graph_purge_attempt_count_check" CHECK (("attempt_count" >= 0)),
     CONSTRAINT "archive_clickhouse_graph_purge_error_code_check" CHECK ((("last_error_code" IS NULL) OR ("last_error_code" ~ '^[a-z0-9_]{1,80}$'::"text")))
@@ -171,7 +173,25 @@ CREATE TABLE IF NOT EXISTS "private"."archive_clickhouse_graph_purge" (
 ALTER TABLE "private"."archive_clickhouse_graph_purge" OWNER TO "postgres";
 ALTER TABLE "private"."archive_clickhouse_graph_purge" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE "private"."archive_clickhouse_graph_purge" FROM PUBLIC, "anon", "authenticated", "readclient", "service_role";
-COMMENT ON TABLE "private"."archive_clickhouse_graph_purge" IS 'Content-free outbox of archive likes/follows deletions for the ClickHouse projection; drained by the archive processor under the account policy lock.';
+COMMENT ON TABLE "private"."archive_clickhouse_graph_purge" IS 'Content-free outbox of ClickHouse deletions: archive likes/follows (account and archive_upload scopes) and member tweet deletions (tweets scope, tweet IDs only); drained by the archive processor.';
+
+-- Content-free record of member tweet deletion requests; the per-tweet
+-- deletion policy that outlives the corpus and the ClickHouse purge.
+CREATE TABLE IF NOT EXISTS "private"."member_tweet_deletions" (
+    "account_id" "text" NOT NULL,
+    "tweet_id" "text" NOT NULL,
+    "source" "text" NOT NULL,
+    "requested_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "last_requested_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "member_tweet_deletions_pkey" PRIMARY KEY ("account_id", "tweet_id"),
+    CONSTRAINT "member_tweet_deletions_account_id_check" CHECK (("account_id" ~ '^(0|[1-9][0-9]{0,19})$'::"text")),
+    CONSTRAINT "member_tweet_deletions_tweet_id_check" CHECK (("tweet_id" ~ '^(0|[1-9][0-9]{0,19})$'::"text")),
+    CONSTRAINT "member_tweet_deletions_source_check" CHECK (("source" = ANY (ARRAY['delete_own_tweets'::"text", 'operator_backfill'::"text"])))
+);
+ALTER TABLE "private"."member_tweet_deletions" OWNER TO "postgres";
+ALTER TABLE "private"."member_tweet_deletions" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE "private"."member_tweet_deletions" FROM PUBLIC, "anon", "authenticated", "readclient", "service_role";
+COMMENT ON TABLE "private"."member_tweet_deletions" IS 'Content-free record of tweets a member asked to delete (account_id, tweet_id). Authoritative per-tweet deletion policy: kept after the ClickHouse purge so writers can refuse re-ingestion.';
 
 -- Content-free commit receipts and entity ordering guards for the independent
 -- canonical PostgreSQL queue consumer. These tables are intentionally private

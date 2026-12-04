@@ -32,9 +32,11 @@ import {
   type ArchiveClickHouseDelivery,
   type ArchiveGraphPurgeRequest,
   type ArchivePolicyCandidate,
+  type ArchiveTweetPurgeRequest,
   type ArchivePolicyDecisions,
   attemptArchiveClickHouseDelivery,
   attemptArchiveGraphPurge,
+  attemptArchiveTweetPurge,
   buildArchiveClickHouseBatches,
   buildArchiveTombstoneBatch,
   collectArchivePolicyCandidates,
@@ -1455,24 +1457,94 @@ async function attemptClickHouseGraphPurge(
   }
 }
 
-async function retryPendingClickHouseGraphPurges(
+async function attemptClickHouseTweetPurge(
   sql: Sql,
   sink: ArchiveClickHouseSink,
+  request: ArchiveTweetPurgeRequest,
 ): Promise<void> {
+  // No policy lock: the purge only appends tombstones newer than every
+  // existing version, and this single-instance processor never delivers an
+  // archive while a purge runs.
+  const result = await attemptArchiveTweetPurge({
+    request,
+    sink,
+    markCompleted: async () => {
+      await sql`
+        UPDATE private.archive_clickhouse_graph_purge
+        SET
+          purge_state = 'completed',
+          attempt_count = attempt_count + 1,
+          last_error_code = NULL,
+          completed_at = now()
+        WHERE id = ${request.id}
+          AND purge_state = 'pending'
+      `
+    },
+    markPending: async (errorCode) => {
+      await sql`
+        UPDATE private.archive_clickhouse_graph_purge
+        SET
+          attempt_count = attempt_count + 1,
+          last_error_code = ${errorCode},
+          next_attempt_at = now() + interval '5 minutes'
+        WHERE id = ${request.id}
+          AND purge_state = 'pending'
+      `
+    },
+  })
+
+  if (result.status === 'completed') {
+    logger.info(
+      `ClickHouse tweet purge completed (purge_id=${request.id}, reason=${request.reason}, tombstoned=${result.tombstoned})`,
+    )
+  } else {
+    logger.warn(
+      `ClickHouse tweet purge remains pending (purge_id=${request.id}, code=${result.errorCode})`,
+    )
+  }
+}
+
+/**
+ * Drain private.archive_clickhouse_graph_purge. Likes/follows requests need
+ * the graph schema; member tweet deletions ('tweets') need only the tweet
+ * tables, so they drain whenever the sink is up.
+ */
+async function retryPendingClickHousePurges(
+  sql: Sql,
+  sink: ArchiveClickHouseSink,
+  graphEnabled: boolean,
+): Promise<void> {
+  // tweet_ids is read through to_jsonb so this release also runs against a
+  // database that predates the column (the migration ships after it).
   const pending = await sql`
-    SELECT id, purge_scope, account_id, archive_upload_id, reason
-    FROM private.archive_clickhouse_graph_purge
-    WHERE purge_state = 'pending'
-      AND next_attempt_at <= now()
-    ORDER BY next_attempt_at, id
+    SELECT
+      purge.id,
+      purge.purge_scope,
+      purge.account_id,
+      purge.archive_upload_id,
+      purge.reason,
+      COALESCE(to_jsonb(purge.*)->'tweet_ids', '[]'::jsonb) AS tweet_ids
+    FROM private.archive_clickhouse_graph_purge AS purge
+    WHERE purge.purge_state = 'pending'
+      AND purge.next_attempt_at <= now()
+      AND (${graphEnabled} OR purge.purge_scope = 'tweets')
+    ORDER BY purge.next_attempt_at, purge.id
     LIMIT ${CONFIG.ARCHIVE_CLICKHOUSE_GRAPH_PURGE_BATCH}
   `
   for (const request of pending) {
-    await attemptClickHouseGraphPurge(
-      sql,
-      sink,
-      request as unknown as ArchiveGraphPurgeRequest,
-    )
+    if (request.purge_scope === 'tweets') {
+      await attemptClickHouseTweetPurge(
+        sql,
+        sink,
+        request as unknown as ArchiveTweetPurgeRequest,
+      )
+    } else {
+      await attemptClickHouseGraphPurge(
+        sql,
+        sink,
+        request as unknown as ArchiveGraphPurgeRequest,
+      )
+    }
   }
 }
 
@@ -1548,9 +1620,11 @@ async function main() {
           await clickHouseSink.graphHealthCheck()
         }
         await retryPendingClickHouseDeliveries(sql, clickHouseSink)
-        if (CONFIG.ARCHIVE_CLICKHOUSE_GRAPH_ENABLED) {
-          await retryPendingClickHouseGraphPurges(sql, clickHouseSink)
-        }
+        await retryPendingClickHousePurges(
+          sql,
+          clickHouseSink,
+          CONFIG.ARCHIVE_CLICKHOUSE_GRAPH_ENABLED,
+        )
       } catch (error) {
         const code =
           error instanceof ArchiveClickHouseError

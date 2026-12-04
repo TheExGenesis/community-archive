@@ -10,6 +10,9 @@ export const ARCHIVE_CLICKHOUSE_TOMBSTONE_SOURCE =
   'archive_upload_policy_tombstone'
 export const ARCHIVE_CLICKHOUSE_GRAPH_PURGE_SOURCE =
   'archive_graph_policy_purge'
+export const ARCHIVE_CLICKHOUSE_TWEET_PURGE_SOURCE = 'member_tweet_deletion'
+/** private.archive_clickhouse_graph_purge carries at most this many tweet IDs. */
+export const ARCHIVE_TWEET_PURGE_MAX_IDS = 100
 export const ARCHIVE_CLICKHOUSE_GRAPH_TABLES = [
   'account_likes',
   'liked_tweet_versions',
@@ -101,7 +104,9 @@ export type ArchiveGraphPurgeReason =
   | 'delete_single_archive'
   | 'policy_tombstone'
 
-/** A row of private.archive_clickhouse_graph_purge. */
+export type ArchiveTweetPurgeReason = 'delete_own_tweets' | 'operator_backfill'
+
+/** A likes/follows row of private.archive_clickhouse_graph_purge. */
 export interface ArchiveGraphPurgeRequest {
   id: string | number
   purge_scope: 'account' | 'archive_upload'
@@ -109,6 +114,43 @@ export interface ArchiveGraphPurgeRequest {
   archive_upload_id: string | number | null
   reason: ArchiveGraphPurgeReason
 }
+
+/** A 'tweets' row of private.archive_clickhouse_graph_purge. */
+export interface ArchiveTweetPurgeRequest {
+  id: string | number
+  purge_scope: 'tweets'
+  account_id: string
+  reason: ArchiveTweetPurgeReason
+  /** text[] in PostgreSQL; read as JSON so older schemas still parse. */
+  tweet_ids: unknown
+}
+
+/**
+ * Tombstone these tweets in ClickHouse, but only where the tweet's current
+ * owner there is `accountId`: the request is the member's own deletion, and
+ * PostgreSQL no longer holds the corpus that could prove ownership.
+ */
+export interface ArchiveTweetPurgePlan {
+  accountId: string
+  tweetIds: string[]
+  requestId: string
+}
+
+export interface ArchiveTweetPurgeResult {
+  /** Tweets that were live and owned by the account before this run. */
+  tombstoned: number
+}
+
+export interface ArchiveTweetPurgeAttemptOptions {
+  request: ArchiveTweetPurgeRequest
+  sink: Pick<ArchiveClickHouseSink, 'tombstoneTweets'>
+  markCompleted(): Promise<void>
+  markPending(errorCode: string): Promise<void>
+}
+
+export type ArchiveTweetPurgeAttemptResult =
+  | { status: 'completed'; tombstoned: number }
+  | { status: 'pending'; errorCode: string }
 
 /** What one purge removes from ClickHouse, resolved from current state. */
 export interface ArchiveGraphPurgePlan {
@@ -933,6 +975,50 @@ export async function attemptArchiveGraphPurge(
   }
 }
 
+/** Validate a queued tweet purge; never trust the row's shape. */
+export function planArchiveTweetPurge(
+  request: ArchiveTweetPurgeRequest,
+): ArchiveTweetPurgePlan {
+  const accountId = asUInt64(request.account_id)
+  const requestId = asUInt64(request.id)
+  const rawIds = Array.isArray(request.tweet_ids) ? request.tweet_ids : []
+  const tweetIds = rawIds.map(asUInt64)
+  if (
+    !accountId ||
+    !requestId ||
+    request.purge_scope !== 'tweets' ||
+    (request.reason !== 'delete_own_tweets' &&
+      request.reason !== 'operator_backfill') ||
+    tweetIds.length === 0 ||
+    tweetIds.length > ARCHIVE_TWEET_PURGE_MAX_IDS ||
+    tweetIds.some((value) => value === null)
+  ) {
+    throw new ArchiveClickHouseError('invalid_tweet_purge_request')
+  }
+  return {
+    accountId,
+    tweetIds: Array.from(new Set(tweetIds as string[])).sort(),
+    requestId,
+  }
+}
+
+export async function attemptArchiveTweetPurge(
+  options: ArchiveTweetPurgeAttemptOptions,
+): Promise<ArchiveTweetPurgeAttemptResult> {
+  try {
+    const plan = planArchiveTweetPurge(options.request)
+    const result = await options.sink.tombstoneTweets(plan)
+    await options.markCompleted()
+    return { status: 'completed', tombstoned: result.tombstoned }
+  } catch (error) {
+    const errorCode = error instanceof ArchiveClickHouseError
+      ? error.code
+      : 'archive_clickhouse_tweet_purge_failed'
+    await options.markPending(errorCode)
+    return { status: 'pending', errorCode }
+  }
+}
+
 export function safeArchiveClickHouseErrorCode(error: unknown): string {
   if (error instanceof ArchiveClickHouseError) return error.code
   return 'archive_clickhouse_delivery_failed'
@@ -1158,6 +1244,104 @@ export class ArchiveClickHouseSink {
         params,
       )
     }
+  }
+
+  /**
+   * Make each requested tweet unservable: write a content-free tombstone as
+   * its newest version, the same row shape the canonical writer and the
+   * corpus carry-over use, so every latest-version reader (tweet_latest,
+   * tweet_analytics_versions FINAL, argMax readers) drops it. Only tweets
+   * whose current owner is the requesting account are touched. The account
+   * and created_at are preserved so FINAL on tweet_analytics_versions
+   * (ORDER BY account_id, tweet_id) replaces the live row, and observed_at
+   * beats every existing version. Content and engagement go first and the
+   * analytics row last, so a retry after a partial failure finds the same
+   * tweets still live and finishes them. Superseded versions stay physically
+   * present until a separate historical purge.
+   */
+  async tombstoneTweets(plan: ArchiveTweetPurgePlan): Promise<ArchiveTweetPurgeResult> {
+    if (plan.tweetIds.length === 0) return { tombstoned: 0 }
+    const db = this.database
+    const params: Record<string, string> = {
+      account_id: plan.accountId,
+      tweet_ids: `[${plan.tweetIds.join(',')}]`,
+      source: ARCHIVE_CLICKHOUSE_TWEET_PURGE_SOURCE,
+      event_prefix: `tweet_purge:${plan.requestId}:tweet:`,
+    }
+    // Tweets whose latest analytics version is live and owned by the account.
+    const owned = `
+      SELECT
+        tweet_id,
+        tupleElement(latest, 1) AS created_at,
+        max_observed
+      FROM (
+        SELECT
+          tweet_id,
+          argMax(tuple(created_at, account_id, is_tombstone),
+                 tuple(observed_at, source, event_id)) AS latest,
+          max(observed_at) AS max_observed
+        FROM ${db}.tweet_analytics_versions
+        WHERE tweet_id IN {tweet_ids:Array(UInt64)}
+        GROUP BY tweet_id
+      )
+      WHERE tupleElement(latest, 2) = {account_id:UInt64}
+        AND tupleElement(latest, 3) = 0`
+    const countOwned = async () =>
+      Number((await this.command(`SELECT count() FROM (${owned})`, params)).trim())
+
+    const before = await countOwned()
+    if (before === 0) return { tombstoned: 0 }
+
+    await this.command(
+      `INSERT INTO ${db}.tweet_content_versions
+         (tweet_id, account_id, created_at, full_text, reply_to_tweet_id,
+          reply_to_user_id, reply_to_username, is_tombstone, source, event_id,
+          observed_at)
+       SELECT o.tweet_id, {account_id:UInt64}, o.created_at, '', NULL, NULL,
+              NULL, 1, {source:String},
+              concat({event_prefix:String}, toString(o.tweet_id)),
+              greatest(now64(3, 'UTC'), c.max_observed + toIntervalMillisecond(1))
+       FROM (${owned}) AS o
+       LEFT JOIN (
+         SELECT tweet_id, max(observed_at) AS max_observed
+         FROM ${db}.tweet_content_versions
+         WHERE tweet_id IN {tweet_ids:Array(UInt64)}
+         GROUP BY tweet_id
+       ) AS c ON c.tweet_id = o.tweet_id`,
+      params,
+    )
+    await this.command(
+      `INSERT INTO ${db}.tweet_engagement_observations
+         (tweet_id, favorite_count, retweet_count, source, event_id, observed_at)
+       SELECT o.tweet_id, 0, 0, {source:String},
+              concat({event_prefix:String}, toString(o.tweet_id)),
+              greatest(now64(3, 'UTC'), e.max_observed + toIntervalMillisecond(1))
+       FROM (${owned}) AS o
+       LEFT JOIN (
+         SELECT tweet_id, max(observed_at) AS max_observed
+         FROM ${db}.tweet_engagement_observations
+         WHERE tweet_id IN {tweet_ids:Array(UInt64)}
+         GROUP BY tweet_id
+       ) AS e ON e.tweet_id = o.tweet_id`,
+      params,
+    )
+    await this.command(
+      `INSERT INTO ${db}.tweet_analytics_versions
+         (tweet_id, account_id, created_at, full_text, reply_to_tweet_id,
+          reply_to_user_id, reply_to_username, favorite_count, retweet_count,
+          is_tombstone, source, event_id, observed_at)
+       SELECT tweet_id, {account_id:UInt64}, created_at, '', NULL, NULL, NULL,
+              0, 0, 1, {source:String},
+              concat({event_prefix:String}, toString(tweet_id)),
+              greatest(now64(3, 'UTC'), max_observed + toIntervalMillisecond(1))
+       FROM (${owned})`,
+      params,
+    )
+
+    if ((await countOwned()) !== 0) {
+      throw new ArchiveClickHouseError('clickhouse_tweet_purge_incomplete')
+    }
+    return { tombstoned: before }
   }
 
   private async deleteUntilAbsent(

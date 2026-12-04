@@ -536,7 +536,7 @@ export function nextTweetPurgeRetry(
 
 export interface ArchiveTweetPurgeAttemptOptions {
   request: ArchiveTweetPurgeRequest
-  sink: Pick<ArchiveClickHouseSink, 'tombstoneTweets'>
+  sink: Pick<ArchiveClickHouseSink, 'tombstoneTweets' | 'tweetsWithoutOtherAuthors'>
   /** See ScraperAttributionPurger. Omitted: nothing to remove. */
   purgeScraperAttribution?: (target: ScraperAttributionPurgeTarget) => Promise<void>
   markCompleted(): Promise<void>
@@ -544,7 +544,7 @@ export interface ArchiveTweetPurgeAttemptOptions {
 }
 
 export type ArchiveTweetPurgeAttemptResult =
-  | { status: 'completed'; tombstoned: number }
+  | { status: 'completed'; tombstoned: number; notOwned: number }
   | { status: 'pending'; errorCode: string }
 
 /** What one purge removes from ClickHouse, resolved from current state. */
@@ -1426,11 +1426,37 @@ export function planArchiveTweetPurge(
   }
 }
 
+/**
+ * The plan narrowed to the tweets no other account is seen as the author of
+ * (ArchiveClickHouseSink.tweetsWithoutOtherAuthors). delete_own_tweets accepts
+ * IDs PostgreSQL cannot check, and an archive can contain another member's
+ * tweet with the uploader's account on its newest version, so the newest
+ * version alone does not prove authorship: without this, member A could
+ * tombstone (and, through tweet_current, unserve) member B's tweet. Nothing
+ * is tombstoned, blanked or unattributed for the other IDs; the request
+ * completes without action for them.
+ */
+export async function ownedTweetPurgePlan(
+  sink: Pick<ArchiveClickHouseSink, 'tweetsWithoutOtherAuthors'>,
+  plan: ArchiveTweetPurgePlan,
+): Promise<{ plan: ArchiveTweetPurgePlan; notOwned: number }> {
+  const owned = new Set(await sink.tweetsWithoutOtherAuthors(plan.accountId, plan.tweetIds))
+  const tweetIds = plan.tweetIds.filter((id) => owned.has(id))
+  return { plan: { ...plan, tweetIds }, notOwned: plan.tweetIds.length - tweetIds.length }
+}
+
 export async function attemptArchiveTweetPurge(
   options: ArchiveTweetPurgeAttemptOptions,
 ): Promise<ArchiveTweetPurgeAttemptResult> {
   try {
-    const plan = planArchiveTweetPurge(options.request)
+    const { plan, notOwned } = await ownedTweetPurgePlan(
+      options.sink,
+      planArchiveTweetPurge(options.request),
+    )
+    if (plan.tweetIds.length === 0) {
+      await options.markCompleted()
+      return { status: 'completed', tombstoned: 0, notOwned }
+    }
     const result = await options.sink.tombstoneTweets(plan)
     if (options.purgeScraperAttribution) {
       await options.purgeScraperAttribution({
@@ -1442,7 +1468,7 @@ export async function attemptArchiveTweetPurge(
       })
     }
     await options.markCompleted()
-    return { status: 'completed', tombstoned: result.tombstoned }
+    return { status: 'completed', tombstoned: result.tombstoned, notOwned }
   } catch (error) {
     const errorCode = error instanceof ArchiveClickHouseError
       ? error.code

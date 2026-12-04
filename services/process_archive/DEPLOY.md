@@ -260,7 +260,15 @@ writes a content-free tombstone version (same `account_id` and `created_at`,
 a later `observed_at`) to `tweet_content_versions`,
 `tweet_engagement_observations` and `tweet_analytics_versions` for each listed
 tweet that the account still owns and has not tombstoned, then checks that no
-such tweet remains live. Tweets owned by another account are never touched.
+such tweet remains live. Tweets owned by another account are never touched:
+before the tombstone and the scraper-attribution delete, with the hold flag on
+or off, the request is narrowed to tweets no other account is seen as the
+author of (`tweetsWithoutOtherAuthors`: content or analytics rows of another
+account, or a liked copy naming another author). This matters when member A's
+upload carried a tweet of member B's and A's row is its newest version: A's
+deletion must not tombstone it, because `tweet_current` ranks any tombstone
+first and B's tweet would stop being served. A request with no owned tweet
+completes without action (`not_owned=` in the log).
 The processor's ClickHouse user needs SELECT and INSERT on those three tables.
 
 A deleted tweet is never written again by a later upload (re-ingestion
@@ -407,7 +415,8 @@ the hold comes first") as `ca_tweet_hold_mover`, in three phases:
    the `a_` reports, `b_` copies into the hold (anything that appeared since
    the hold phase), `c_unheld`, the `d_` deletes with `p_preflight` before
    each, the `r_` rebuilds, `e_remaining`. Requests complete only after
-   `e_remaining` is clean.
+   `e_remaining` is clean. One request's problem does not hold back the
+   others (see "Purge isolation").
 
 **Hold failure rule** (unserving comes first). If a hold step errors or
 `c_unheld` is non-zero, the processor retries the hold up to three times in
@@ -426,22 +435,34 @@ the `tweet_latest` refresher. If ClickHouse is down, `tombstoneTweets` fails
 too, so the hold adds no delay beyond the outage. A request whose hold
 passed (`hold_state = 'held'`) or was given up is not held again on retries.
 
+All holds of one processor pass share a 120-second budget
+(`TWEET_HOLD_PASS_BUDGET_MS`), every request and retry together, and each hold
+run is cut off at what is left of it. A slow but not failing ClickHouse
+therefore keeps the container lock for about two minutes per pass, not
+3 x 300 s per request. Requests the budget did not reach stay `pending` with
+`tweet_hold_pass_budget_exhausted` (no attempt counted) and go first next
+pass, or past their 10 minutes are tombstoned as `hold_incomplete`.
+
 The statements are `deleted_tweet_hold_move.sql`, a verbatim copy of the
 control panel's `move.sql`. The processor derives both phases, each step's
 kind and the number of rows each check must return from the file (step-name
 prefixes: `a_` report, `u_`/`b_`/`r_` insert, `s_`/`c_`/`e_` check, `p_`
 preflight, `d_` `ALTER ... DELETE`) and refuses a file whose shape it cannot
-run safely (`tweet_hold_contract_mismatch`). To take a contract change, copy
-the new `move.sql` over the vendored file and run the tests with
-`TWEET_HOLD_CONTRACT_MOVE_SQL=<control-panel>/ops/clickhouse-deleted-tweet-hold/move.sql`,
-which also checks the two files are identical.
+run safely (`tweet_hold_contract_mismatch`). Its byte identity is checked on
+every default test run: `deleted_tweet_hold_move.sql.sha256` records the
+sha256 of the control panel's `ops/clickhouse-deleted-tweet-hold/move.sql` at
+the contract commit (`<sha256>  <path>@<commit>`), and the test fails if the
+vendored file hashes differently. To take a contract change, copy the new
+`move.sql` over the vendored file, write its `shasum -a 256` and the new
+commit into the `.sha256` file, and run the tests, optionally with
+`TWEET_HOLD_CONTRACT_MOVE_SQL=<control-panel>/ops/clickhouse-deleted-tweet-hold/move.sql`
+to compare against the checkout directly.
 
-Ownership: the processor passes the hold (all three phases) only tweets no
-other account is
-seen as the author of (`tweetsWithoutOtherAuthors`: content or analytics rows
-of another account, or a liked copy naming another author), and `move.sql`
-decides ownership again in SQL. A request whose tweets are all not owned or
-absent completes at once without action, never a retry loop.
+Ownership: the processor passes the hold, the tombstone, the attribution
+delete and the unserve and purge phases only tweets no other account is seen
+as the author of (`tweetsWithoutOtherAuthors`, above), and `move.sql` decides
+ownership again in SQL. A request whose tweets are all not owned or absent
+completes at once without action, never a retry loop.
 
 Order within a run, after the likes/follows (opt-out) purges, which keep
 their own batch limit and never wait for the hold:
@@ -468,6 +489,34 @@ from the start (up to two reruns). A purge is bounded by
 `ARCHIVE_TWEET_HOLD_MAX_SECONDS` (default 1800) in total; `d_` steps send
 `max_execution_time=1800` with a 1,900 s client timeout, other steps 600 s.
 
+Purge isolation. Each `ALTER ... DELETE` rewrites every part it touches, so
+the due requests share one batch of `d_` steps, but a failure is charged only
+to the request that caused it:
+
+1. `p_preflight` once. A busy or short server (`mutation_pending`,
+   `mutation_failing`, `low_disk`) or an unreachable one skips the whole day;
+   nobody is charged.
+2. Per request, the purge's non-mutating prefix (`a_` reports, `b_` copies,
+   `c_unheld`) on its own pairs. A request failing it (for example
+   `tweet_hold_ownership_changed` or `tweet_hold_copy_incomplete`) is charged
+   one attempt and left out of today's batch; a live pair sends it back to
+   `pending`. The rest go on the same day.
+3. One purge over the remaining requests. If it fails before any `d_` step
+   was issued, step 2 runs again to find the request at fault, which is
+   charged and left out, and the purge runs once more without it; if no
+   request is at fault, the day ends uncharged. A failure inside a `d_` step
+   is the server's: the day ends uncharged. A failure after the deletes
+   (`r_` or `e_remaining`) is settled per request with the non-mutating tail
+   (reports, `r_` rebuilds, `e_remaining`): those that pass complete, the
+   others are charged.
+
+Worst case per day: one batch reaches the `d_` steps (the second batch runs
+only when the first issued none), and the mover reruns that batch at most
+twice, only after a `d_` HTTP request timed out. So each `d_` step is issued
+at most three times a day, normally once, however many requests fail. Server
+and connection codes (unreachable, timeout, time budget, setup errors,
+contract mismatch) never count an attempt.
+
 Request states and retries:
 
 | Outcome | Request |
@@ -478,7 +527,8 @@ Request states and retries:
 | nothing owned (not owned or absent) | `completed` |
 | unserve failed (`tweet_hold_not_tombstoned`, `tweet_hold_still_served`, HTTP, missing credentials) | stays `pending`, existing backoff and `failed` cap |
 | purge skipped: `tweet_hold_mutation_pending`, `tweet_hold_low_disk`, `tweet_hold_mutation_failing` | stays `unserved`, no attempt counted; `mutation_failing` needs the operator (`KILL MUTATION`) |
-| purge failed otherwise (`tweet_hold_copy_incomplete`, `tweet_hold_purge_incomplete`, HTTP, budget) | stays `unserved`, one attempt counted; `failed` at the cap (10 daily purges) |
+| purge stopped by the server (unreachable, timeout, budget, a `d_` step failing, setup errors) | stays `unserved`, no attempt counted |
+| this request's own check failed (`tweet_hold_copy_incomplete`, `tweet_hold_ownership_changed`, `tweet_hold_purge_incomplete`, HTTP 4xx/5xx on its steps) | stays `unserved`, one attempt counted; `failed` at the cap (10 daily purges); the other requests purge that day |
 | a tweet is live again at purge (`tweet_hold_not_tombstoned`) | back to `pending`; the next run tombstones and unserves it |
 | purge passed | `completed` |
 
@@ -488,11 +538,39 @@ unserve and is unaffected by the daily wait. Requests waiting on the purge
 are in `private.community_archive_monitoring_tweet_hold_purge()`
 (`awaiting_purge_requests`, `oldest_unserved_age_seconds`,
 `max_purge_attempts`, `last_purge_started_age_seconds`,
-`hold_incomplete_requests`); alert on `oldest_unserved_age_seconds` above two
+`hold_incomplete_requests`, `failed_requests`, in that order: the control
+panel's exporter query selects them by name, and a pgTAP test pins the list);
+alert on `failed_requests` above zero (a request at the attempt cap needs the
+operator), on `oldest_unserved_age_seconds` above two
 days (172,800 s), which a skipped or failing purge reaches and a normal day
 never does, and on any increase of `hold_incomplete_requests` (it counts
 every request ever tombstoned without a complete hold, so it only grows). The exporter and alert
 live in the control panel and are not wired yet.
+
+Restore. Before the control panel copies held rows back
+(`ops/clickhouse-deleted-tweet-hold`, README "Restore"), the operator must
+first run, as the database owner or `service_role`:
+
+```sql
+SELECT * FROM private.restore_member_tweet_deletion('<account_id>', ARRAY['<tweet_id>', ...]);
+-- returns (restore_id bigint, deletions_removed integer,
+--          requests_closed bigint[], requests_narrowed bigint[])
+```
+
+Otherwise a request still waiting for its purge sees the restored tweet live,
+goes back to `pending` and tombstones it again, and every writer that reads
+`private.member_tweet_deletions` keeps turning new captures into tombstones.
+In one transaction, under the same per-account advisory lock as
+`delete_own_tweets`, the function removes the (account, tweet) deletion
+records, closes each non-completed `tweets` purge request of the account that
+names only these tweets (`completed`, `last_error_code =
+'restored_by_operator'`), narrows each that also names others to those others
+(they still purge), and writes a content-free row to
+`private.member_tweet_restore_log` (who, role, when, ids, what changed).
+`anon` and `authenticated` cannot execute it; nothing in the API can read the
+log. A request already `completed` is untouched: its tweets were purged and
+can only come back from the hold. Running it twice is harmless and returns
+zeros.
 
 Error codes, all content-free (response bodies are never logged):
 `tweet_hold_unconfigured` (flag on, credentials missing),

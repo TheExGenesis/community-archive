@@ -25,6 +25,7 @@ import {
   type ArchiveClickHouseSink,
   type ArchiveTweetPurgeRequest,
   type ScraperAttributionPurgeTarget,
+  ownedTweetPurgePlan,
   planArchiveTweetPurge,
 } from './archive_clickhouse'
 
@@ -264,9 +265,31 @@ export interface TweetHoldHoldResult {
   unheldTables: string[]
 }
 
+/**
+ * Where a daily purge failed: before any d_ step was issued (nothing was
+ * deleted; the batch can be narrowed and retried), in a d_ step or its
+ * p_ wait (a server problem), or after deletes were issued (each request can
+ * be checked on its own without another delete).
+ */
+export type TweetHoldPurgeStage = 'before_mutations' | 'mutations' | 'after_mutations'
+
+export class TweetHoldPurgeError extends ArchiveClickHouseError {
+  constructor(code: string, readonly stage: TweetHoldPurgeStage) {
+    super(code)
+  }
+}
+
 export interface TweetHoldMover {
-  hold(entries: TweetHoldEntry[]): Promise<TweetHoldHoldResult>
+  /** budgetMs: what is left of the pass's hold budget (TWEET_HOLD_PASS_BUDGET_MS). */
+  hold(entries: TweetHoldEntry[], options?: { budgetMs?: number }): Promise<TweetHoldHoldResult>
   unserve(entries: TweetHoldEntry[]): Promise<TweetHoldPhaseResult>
+  /** p_preflight alone: is the server fit for today's purge? */
+  preflight(): Promise<TweetHoldPreflight>
+  /** The purge's steps before its first d_ step (reports, b_ copies, c_ check); no mutation. */
+  precheck(entries: TweetHoldEntry[]): Promise<TweetHoldPhaseResult>
+  /** The purge's non-mutating steps after its first d_ step (r_ rebuilds, e_ check); no mutation. */
+  verify(entries: TweetHoldEntry[]): Promise<TweetHoldPhaseResult>
+  /** The whole purge; failures are TweetHoldPurgeError with their stage. */
   purge(entries: TweetHoldEntry[]): Promise<TweetHoldPhaseResult>
 }
 
@@ -330,9 +353,13 @@ export class ArchiveTweetHoldMover implements TweetHoldMover {
    * skips held rows), so rerunning it is harmless. a_not_tombstoned is not
    * part of it: the tweet is still live.
    */
-  async hold(entries: TweetHoldEntry[]): Promise<TweetHoldHoldResult> {
+  async hold(entries: TweetHoldEntry[], options: { budgetMs?: number } = {}): Promise<TweetHoldHoldResult> {
     if (entries.length === 0) return { phase: emptyResult(), unheldTables: [] }
-    const deadline = this.now() + Math.min(this.budgetMs, UNSERVE_BUDGET_SECONDS * 1_000)
+    const deadline = this.now() + Math.min(
+      this.budgetMs,
+      UNSERVE_BUDGET_SECONDS * 1_000,
+      options.budgetMs ?? Number.POSITIVE_INFINITY,
+    )
     const { result, param } = await this.reports(this.contract.hold, entries, deadline)
     if (!param) return { phase: result, unheldTables: [] }
     let unheldTables: string[] = []
@@ -367,34 +394,84 @@ export class ArchiveTweetHoldMover implements TweetHoldMover {
   async purge(entries: TweetHoldEntry[]): Promise<TweetHoldPhaseResult> {
     if (entries.length === 0) return emptyResult()
     const deadline = this.now() + this.budgetMs
-    for (let attempt = 0; attempt <= MAX_PURGE_RESTARTS; attempt += 1) {
-      const preflight = await this.preflight(deadline)
-      if (preflight.failingMutations > 0) throw new ArchiveClickHouseError('tweet_hold_mutation_failing')
-      if (preflight.unfinishedMutations > 0) throw new ArchiveClickHouseError('tweet_hold_mutation_pending')
-      if (!preflight.ok) throw new ArchiveClickHouseError('tweet_hold_low_disk')
-
-      const { result, param } = await this.reports(this.contract.purge, entries, deadline)
-      if (!param) return result
-      try {
-        for (const step of this.contract.purge) {
-          if (step.kind === 'ownership' || step.kind === 'report') continue
-          if (step.kind === 'mutation') {
-            await this.waitForNoMutation(deadline)
-            await this.runMutation(step, param, deadline)
-          } else {
-            await this.runChecked(step, param, deadline)
-          }
-        }
-        return result
-      } catch (error) {
-        if (!(error instanceof MutationInterrupted)) throw error
-        await this.waitForNoMutation(deadline)
-      }
+    let mutationsIssued = false
+    let inMutation = false
+    const staged = (error: unknown): never => {
+      if (error instanceof TweetHoldPurgeError) throw error
+      const code = error instanceof ArchiveClickHouseError ? error.code : 'tweet_hold_failed'
+      throw new TweetHoldPurgeError(
+        code,
+        inMutation ? 'mutations' : mutationsIssued ? 'after_mutations' : 'before_mutations',
+      )
     }
-    throw new ArchiveClickHouseError('tweet_hold_mutation_pending')
+    try {
+      for (let attempt = 0; attempt <= MAX_PURGE_RESTARTS; attempt += 1) {
+        const preflight = await this.preflight(deadline)
+        if (preflight.failingMutations > 0) throw new ArchiveClickHouseError('tweet_hold_mutation_failing')
+        if (preflight.unfinishedMutations > 0) throw new ArchiveClickHouseError('tweet_hold_mutation_pending')
+        if (!preflight.ok) throw new ArchiveClickHouseError('tweet_hold_low_disk')
+
+        const { result, param } = await this.reports(this.contract.purge, entries, deadline)
+        if (!param) return result
+        try {
+          for (const step of this.contract.purge) {
+            if (step.kind === 'ownership' || step.kind === 'report') continue
+            if (step.kind === 'mutation') {
+              inMutation = true
+              await this.waitForNoMutation(deadline)
+              mutationsIssued = true
+              await this.runMutation(step, param, deadline)
+              inMutation = false
+            } else {
+              await this.runChecked(step, param, deadline)
+            }
+          }
+          return result
+        } catch (error) {
+          if (!(error instanceof MutationInterrupted)) throw error
+          await this.waitForNoMutation(deadline)
+          inMutation = false
+        }
+      }
+      inMutation = true
+      throw new ArchiveClickHouseError('tweet_hold_mutation_pending')
+    } catch (error) {
+      return staged(error)
+    }
   }
 
-  async preflight(deadline = this.now() + READ_STEP_SECONDS * 1_000): Promise<TweetHoldPreflight> {
+  /** The purge's steps before its first d_ step, for one request's pairs. */
+  async precheck(entries: TweetHoldEntry[]): Promise<TweetHoldPhaseResult> {
+    const first = this.contract.purge.findIndex((step) => step.kind === 'mutation')
+    return this.runSubset(this.contract.purge.slice(0, first), entries)
+  }
+
+  /** The purge's non-mutating steps after its first d_ step, for one request's pairs. */
+  async verify(entries: TweetHoldEntry[]): Promise<TweetHoldPhaseResult> {
+    const first = this.contract.purge.findIndex((step) => step.kind === 'mutation')
+    return this.runSubset(
+      [
+        ...this.contract.purge.filter((step) => step.kind === 'ownership' || step.kind === 'report'),
+        ...this.contract.purge.slice(first).filter((step) => step.kind !== 'mutation'),
+      ],
+      entries,
+    )
+  }
+
+  private async runSubset(steps: TweetHoldStep[], entries: TweetHoldEntry[]): Promise<TweetHoldPhaseResult> {
+    if (entries.length === 0) return emptyResult()
+    if (steps.some((step) => step.kind === 'mutation' || step.kind === 'preflight')) throw mismatch()
+    const deadline = this.now() + Math.min(this.budgetMs, UNSERVE_BUDGET_SECONDS * 1_000)
+    const { result, param } = await this.reports(steps, entries, deadline)
+    if (!param) return result
+    for (const step of steps) {
+      if (step.kind === 'ownership' || step.kind === 'report') continue
+      await this.runChecked(step, param, deadline)
+    }
+    return result
+  }
+
+  async preflight(deadline: number = this.now() + READ_STEP_SECONDS * 1_000): Promise<TweetHoldPreflight> {
     const output = await this.run(this.contract.preflight, null, deadline)
     const lines = output.split('\n').filter((line) => line.trim())
     const fields = lines[0]?.split('\t') ?? []
@@ -621,6 +698,15 @@ export function tweetHoldFromEnv(
       hold: async () => {
         throw new ArchiveClickHouseError(code)
       },
+      precheck: async () => {
+        throw new ArchiveClickHouseError(code)
+      },
+      verify: async () => {
+        throw new ArchiveClickHouseError(code)
+      },
+      preflight: async () => {
+        throw new ArchiveClickHouseError(code)
+      },
       unserve: async () => {
         throw new ArchiveClickHouseError(code)
       },
@@ -660,16 +746,15 @@ async function entriesFor(
   sink: OwnershipSink,
   request: ArchiveTweetPurgeRequest,
 ): Promise<{ entries: TweetHoldEntry[]; foreign: number }> {
-  const plan = planArchiveTweetPurge(request)
-  const ids = await sink.tweetsWithoutOtherAuthors(plan.accountId, plan.tweetIds)
+  const { plan, notOwned } = await ownedTweetPurgePlan(sink, planArchiveTweetPurge(request))
   return {
-    entries: ids.map((tweetId) => ({
+    entries: plan.tweetIds.map((tweetId) => ({
       accountId: plan.accountId,
       tweetId,
       requestId: plan.requestId,
       reason: request.reason,
     })),
-    foreign: plan.tweetIds.length - ids.length,
+    foreign: notOwned,
   }
 }
 
@@ -695,6 +780,13 @@ export const TWEET_HOLD_WAIT_MS = 10 * 60_000
 /** Hold attempts within one pass (the hold takes seconds), and the pause between them. */
 const HOLD_ATTEMPTS_PER_PASS = 3
 const HOLD_RETRY_MS = 5_000
+/**
+ * Total time all holds of one processor pass may take (every request and
+ * retry together), so a slow but not failing ClickHouse cannot keep the
+ * container's run lock for minutes per request. Requests not held when it
+ * runs out are left pending (or, past their 10 minutes, tombstoned anyway).
+ */
+export const TWEET_HOLD_PASS_BUDGET_MS = 120_000
 
 export interface TweetUnserveOptions<R extends ArchiveTweetPurgeRequest> {
   /** The run's due 'tweets' requests (at most ARCHIVE_CLICKHOUSE_TWEET_PURGE_BATCH). */
@@ -719,22 +811,31 @@ export interface TweetUnserveOptions<R extends ArchiveTweetPurgeRequest> {
   now?: () => Date
   sleep?: (ms: number) => Promise<void>
   holdWaitMs?: number
+  holdPassBudgetMs?: number
 }
 
 type HoldAttempt = { held: true } | { held: false; errorCode: string; unheld: string | null }
 
-/** Up to HOLD_ATTEMPTS_PER_PASS hold runs; the last c_unheld answer is kept. */
+/**
+ * Up to HOLD_ATTEMPTS_PER_PASS hold runs within what is left of the pass's
+ * budget (remainingMs); the last c_unheld answer is kept.
+ */
 async function holdOnePass(
   mover: TweetHoldMover,
   entries: TweetHoldEntry[],
   sleep: (ms: number) => Promise<void>,
+  remainingMs: () => number,
 ): Promise<HoldAttempt> {
-  let last: HoldAttempt = { held: false, errorCode: 'tweet_hold_failed', unheld: null }
+  let last: HoldAttempt = { held: false, errorCode: 'tweet_hold_pass_budget_exhausted', unheld: null }
   let unheld: string | null = null
   for (let attempt = 0; attempt < HOLD_ATTEMPTS_PER_PASS; attempt += 1) {
-    if (attempt > 0) await sleep(HOLD_RETRY_MS)
+    if (attempt > 0) {
+      if (remainingMs() < HOLD_RETRY_MS + 1_000) break
+      await sleep(HOLD_RETRY_MS)
+    }
+    if (remainingMs() < 1_000) break
     try {
-      const { unheldTables } = await mover.hold(entries)
+      const { unheldTables } = await mover.hold(entries, { budgetMs: remainingMs() })
       if (unheldTables.length === 0) return { held: true }
       unheld = unheldTables.join(',')
       last = { held: false, errorCode: 'tweet_hold_copy_incomplete', unheld }
@@ -769,17 +870,28 @@ export async function attemptArchiveTweetUnserve<R extends ArchiveTweetPurgeRequ
   const now = options.now ?? (() => new Date())
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
   const holdWaitMs = options.holdWaitMs ?? TWEET_HOLD_WAIT_MS
+  const passDeadline = now().getTime() + (options.holdPassBudgetMs ?? TWEET_HOLD_PASS_BUDGET_MS)
+  const remainingMs = () => passDeadline - now().getTime()
   const results = new Map<R, TweetUnserveResult>()
   for (const request of options.requests) {
     let result: TweetUnserveResult
     try {
-      const plan = planArchiveTweetPurge(request)
+      const requested = planArchiveTweetPurge(request)
       let holdIncomplete: string | null = null
-      const before = await entriesFor(options.sink, request)
-      if (before.entries.length > 0) {
+      // Only tweets no other account is seen as the author of are held,
+      // tombstoned, unattributed or unserved (ownedTweetPurgePlan); the rest
+      // complete without action.
+      const { entries, foreign } = await entriesFor(options.sink, request)
+      if (entries.length === 0) {
+        await options.markCompleted(request)
+        results.set(request, { status: 'completed', tombstoned: 0, notOwned: foreign, absent: 0, holdIncomplete: null })
+        continue
+      }
+      const plan = { ...requested, tweetIds: entries.map((entry) => entry.tweetId) }
+      {
         const state = await options.holdState(request, now())
         if (!state.done) {
-          const attempt = await holdOnePass(options.mover, before.entries, sleep)
+          const attempt = await holdOnePass(options.mover, entries, sleep, remainingMs)
           if (attempt.held) {
             await options.markHeld(request)
           } else {
@@ -804,7 +916,6 @@ export async function attemptArchiveTweetUnserve<R extends ArchiveTweetPurgeRequ
           reason: request.reason,
         })
       }
-      const { entries, foreign } = await entriesFor(options.sink, request)
       const phase = await options.mover.unserve(entries)
       if (phase.notTombstoned.size > 0) {
         result = { status: 'pending', errorCode: 'tweet_hold_not_tombstoned' }
@@ -833,7 +944,7 @@ export async function attemptArchiveTweetUnserve<R extends ArchiveTweetPurgeRequ
 export type TweetHoldPurgeResult =
   | { status: 'completed'; held: number; notOwned: number }
   | { status: 'repending'; errorCode: string }
-  | { status: 'waiting'; errorCode: string }
+  | { status: 'waiting'; errorCode: string; counted: boolean }
 
 export interface TweetHoldPurgeOptions<R extends ArchiveTweetPurgeRequest> {
   /** Requests in purge_state 'unserved', due for today's purge. */
@@ -843,69 +954,212 @@ export interface TweetHoldPurgeOptions<R extends ArchiveTweetPurgeRequest> {
   markCompleted(request: R): Promise<void>
   /** Live again: back to 'pending' so the next run tombstones and unserves it. */
   markRepending(request: R, errorCode: string): Promise<void>
-  /** Purge failed or was skipped; the request stays 'unserved'. */
-  markWaiting(request: R, errorCode: string): Promise<void>
+  /**
+   * Not completed today; the request stays 'unserved'. counts: the failure is
+   * this request's own (one attempt towards the 'failed' cap); otherwise it
+   * is about the server or could not be pinned on a request, and only the
+   * code is recorded.
+   */
+  markWaiting(request: R, errorCode: string, counts: boolean): Promise<void>
 }
 
 /**
- * The daily purge: one move.sql purge over every waiting request's pairs
- * (each ALTER ... DELETE rewrites every part it touches, so one batch per
- * day). A request completes only after the final e_ check passed.
+ * Failures that are about the server or the connection rather than a
+ * request: the rest of today's purge is skipped and nobody is charged an
+ * attempt. Everything else is pinned on the request that produced it.
+ */
+const SERVER_CODES = new Set([
+  ...TWEET_HOLD_SKIP_CODES,
+  'tweet_hold_unreachable',
+  'tweet_hold_timeout',
+  'tweet_hold_time_budget_exceeded',
+  'tweet_hold_unconfigured',
+  'tweet_hold_setting_invalid',
+  'tweet_hold_contract_mismatch',
+  ...Object.values(TWEET_HOLD_SETUP_ERRORS),
+])
+const isServerCode = (code: string) => SERVER_CODES.has(code)
+
+/**
+ * The daily purge. Each ALTER ... DELETE rewrites every part it touches, so
+ * all due requests share one batch of d_ steps, but one request's problem
+ * must not hold back the others:
+ *
+ * 1. p_preflight once: a busy or short server skips the whole day, uncharged.
+ * 2. Per request, the purge's non-mutating prefix (reports, b_ copies,
+ *    c_unheld) on its own pairs. A request that fails it is charged one
+ *    attempt and left out of today's batch; a live pair sends its request
+ *    back to pending.
+ * 3. One purge over the remaining requests' pairs. If it fails before any
+ *    d_ step was issued (something changed since step 2), step 2 runs again
+ *    to find the request at fault, which is charged and left out, and the
+ *    purge runs once more on the rest; if no request is at fault, the day
+ *    ends uncharged. If it fails in a d_ step (a server problem), the day
+ *    ends uncharged. If it fails after the deletes (an r_ step or
+ *    e_remaining), each request's non-mutating tail (reports, r_ rebuilds,
+ *    e_remaining) runs on its own pairs: those that pass complete, the rest
+ *    are charged.
+ *
+ * At most one batch per day reaches the d_ steps (the second batch runs only
+ * when the first issued none), and the mover reruns that batch at most twice,
+ * only after a d_ request timed out (README "Mutations"): each d_ step is
+ * issued at most three times a day, normally once. Per-request checks never
+ * mutate.
  */
 export async function runArchiveTweetHoldPurge<R extends ArchiveTweetPurgeRequest>(
   options: TweetHoldPurgeOptions<R>,
-): Promise<{ outcome: string; results: Map<R, TweetHoldPurgeResult> }> {
+): Promise<{ outcome: string; results: Map<R, TweetHoldPurgeResult>; batches: number }> {
   const results = new Map<R, TweetHoldPurgeResult>()
   const settle = async (request: R, result: TweetHoldPurgeResult) => {
     try {
       if (result.status === 'completed') await options.markCompleted(request)
       else if (result.status === 'repending') await options.markRepending(request, result.errorCode)
-      else await options.markWaiting(request, result.errorCode)
+      else await options.markWaiting(request, result.errorCode, result.counted)
       results.set(request, result)
     } catch (error) {
-      results.set(request, { status: 'waiting', errorCode: errorCodeOf(error, 'archive_clickhouse_tweet_purge_failed') })
+      results.set(request, { status: 'waiting', errorCode: errorCodeOf(error, 'archive_clickhouse_tweet_purge_failed'), counted: false })
+    }
+  }
+  type Ready = { request: R; entries: TweetHoldEntry[]; foreign: number }
+  const keysOf = (item: Ready) => item.entries.map((entry) => tweetHoldPairKey(entry.accountId, entry.tweetId))
+  const waitAll = async (items: Ready[], errorCode: string) => {
+    for (const { request } of items) await settle(request, { status: 'waiting', errorCode, counted: false })
+  }
+  let batches = 0
+  // 'completed' only when no request was left waiting; else the first code.
+  const done = (outcome: string) => {
+    const waiting = [...results.values()].find((result) => result.status === 'waiting')
+    return {
+      outcome: outcome !== 'completed' ? outcome : waiting?.status === 'waiting' ? waiting.errorCode : 'completed',
+      results,
+      batches,
     }
   }
 
-  const ready: Array<{ request: R; entries: TweetHoldEntry[]; foreign: number }> = []
+  const ready: Ready[] = []
   for (const request of options.requests) {
     try {
       const { entries, foreign } = await entriesFor(options.sink, request)
       if (entries.length === 0) await settle(request, { status: 'completed', held: 0, notOwned: foreign })
       else ready.push({ request, entries, foreign })
     } catch (error) {
-      await settle(request, { status: 'waiting', errorCode: errorCodeOf(error, 'archive_clickhouse_tweet_purge_failed') })
+      await settle(request, { status: 'waiting', errorCode: errorCodeOf(error, 'archive_clickhouse_tweet_purge_failed'), counted: false })
     }
   }
-  if (ready.length === 0) return { outcome: 'completed', results }
+  if (ready.length === 0) return done('completed')
 
-  // One entry per pair; a pair named by two requests of the account is moved once.
-  const byPair = new Map<string, TweetHoldEntry>()
-  for (const { entries } of ready) {
-    for (const entry of entries) {
-      const key = tweetHoldPairKey(entry.accountId, entry.tweetId)
-      if (!byPair.has(key)) byPair.set(key, entry)
-    }
-  }
-  let phase: TweetHoldPhaseResult
+  // 1. The server first.
   try {
-    phase = await options.mover.purge([...byPair.values()])
+    const preflight = await options.mover.preflight()
+    const skip = preflight.failingMutations > 0
+      ? 'tweet_hold_mutation_failing'
+      : preflight.unfinishedMutations > 0
+        ? 'tweet_hold_mutation_pending'
+        : preflight.ok ? null : 'tweet_hold_low_disk'
+    if (skip) {
+      await waitAll(ready, skip)
+      return done(skip)
+    }
   } catch (error) {
     const errorCode = errorCodeOf(error, 'tweet_hold_failed')
-    for (const { request } of ready) await settle(request, { status: 'waiting', errorCode })
-    return { outcome: errorCode, results }
+    await waitAll(ready, errorCode)
+    return done(errorCode)
   }
-  for (const { request, entries, foreign } of ready) {
-    const keys = entries.map((entry) => tweetHoldPairKey(entry.accountId, entry.tweetId))
-    if (keys.some((key) => phase.notTombstoned.has(key))) {
-      await settle(request, { status: 'repending', errorCode: 'tweet_hold_not_tombstoned' })
-    } else {
-      await settle(request, {
-        status: 'completed',
-        held: keys.filter((key) => phase.owned.has(key)).length,
-        notOwned: foreign + keys.filter((key) => phase.notOwned.has(key)).length,
-      })
+
+  // 2. Per request, the non-mutating prefix. Returns the requests that pass,
+  //    or a server code that ends the day.
+  const prechecked = async (items: Ready[]): Promise<{ passed: Ready[]; serverCode: string | null }> => {
+    const passed: Ready[] = []
+    for (const [index, item] of items.entries()) {
+      try {
+        const phase = await options.mover.precheck(item.entries)
+        if (keysOf(item).some((key) => phase.notTombstoned.has(key))) {
+          await settle(item.request, { status: 'repending', errorCode: 'tweet_hold_not_tombstoned' })
+        } else {
+          passed.push(item)
+        }
+      } catch (error) {
+        const errorCode = errorCodeOf(error, 'tweet_hold_failed')
+        if (isServerCode(errorCode)) {
+          await waitAll([...passed, ...items.slice(index)], errorCode)
+          return { passed: [], serverCode: errorCode }
+        }
+        await settle(item.request, { status: 'waiting', errorCode, counted: true })
+      }
     }
+    return { passed, serverCode: null }
   }
-  return { outcome: 'completed', results }
+
+  const first = await prechecked(ready)
+  if (first.serverCode) return done(first.serverCode)
+  let batch = first.passed
+  let outcome = 'completed'
+  while (batch.length > 0) {
+    // One entry per pair; a pair named by two requests of the account is moved once.
+    const byPair = new Map<string, TweetHoldEntry>()
+    for (const item of batch) {
+      for (const entry of item.entries) {
+        const key = tweetHoldPairKey(entry.accountId, entry.tweetId)
+        if (!byPair.has(key)) byPair.set(key, entry)
+      }
+    }
+    batches += 1
+    let phase: TweetHoldPhaseResult
+    try {
+      phase = await options.mover.purge([...byPair.values()])
+    } catch (error) {
+      const errorCode = errorCodeOf(error, 'tweet_hold_failed')
+      const stage: TweetHoldPurgeStage = error instanceof TweetHoldPurgeError ? error.stage : 'before_mutations'
+      if (isServerCode(errorCode) || stage === 'mutations') {
+        await waitAll(batch, errorCode)
+        return done(errorCode)
+      }
+      if (stage === 'before_mutations') {
+        // Nothing was deleted. Find the request at fault; retry once without it.
+        const again = await prechecked(batch)
+        if (again.serverCode) return done(again.serverCode)
+        if (again.passed.length === batch.length || batches >= 2) {
+          await waitAll(again.passed, errorCode)
+          return done(errorCode)
+        }
+        outcome = errorCode
+        batch = again.passed
+        continue
+      }
+      // After the deletes: check each request on its own, without mutating.
+      for (const item of batch) {
+        try {
+          const verified = await options.mover.verify(item.entries)
+          const keys = keysOf(item)
+          if (keys.some((key) => verified.notTombstoned.has(key))) {
+            await settle(item.request, { status: 'repending', errorCode: 'tweet_hold_not_tombstoned' })
+          } else {
+            await settle(item.request, {
+              status: 'completed',
+              held: keys.filter((key) => verified.owned.has(key)).length,
+              notOwned: item.foreign + keys.filter((key) => verified.notOwned.has(key)).length,
+            })
+          }
+        } catch (verifyError) {
+          const code = errorCodeOf(verifyError, 'tweet_hold_failed')
+          await settle(item.request, { status: 'waiting', errorCode: code, counted: !isServerCode(code) })
+        }
+      }
+      return done(errorCode)
+    }
+    for (const item of batch) {
+      const keys = keysOf(item)
+      if (keys.some((key) => phase.notTombstoned.has(key))) {
+        await settle(item.request, { status: 'repending', errorCode: 'tweet_hold_not_tombstoned' })
+      } else {
+        await settle(item.request, {
+          status: 'completed',
+          held: keys.filter((key) => phase.owned.has(key)).length,
+          notOwned: item.foreign + keys.filter((key) => phase.notOwned.has(key)).length,
+        })
+      }
+    }
+    return done(outcome)
+  }
+  return done(outcome)
 }

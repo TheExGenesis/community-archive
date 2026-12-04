@@ -948,7 +948,7 @@ test('the scraper attribution hook runs after a successful purge and before comp
   }
   await attemptArchiveTweetPurge({
     request: tweetPurge(),
-    sink: { tombstoneTweets: async () => (events.push('tombstone'), { tombstoned: 1 }) },
+    sink: { tweetsWithoutOtherAuthors: async (_account: string, ids: string[]) => ids, tombstoneTweets: async () => (events.push('tombstone'), { tombstoned: 1 }) },
     purgeScraperAttribution: hook,
     markCompleted: async () => {
       events.push('complete')
@@ -994,7 +994,7 @@ test('the scraper attribution hook runs after a successful purge and before comp
   let pending = ''
   const failed = await attemptArchiveTweetPurge({
     request: tweetPurge(),
-    sink: { tombstoneTweets: async () => ({ tombstoned: 1 }) },
+    sink: { tweetsWithoutOtherAuthors: async (_account: string, ids: string[]) => ids, tombstoneTweets: async () => ({ tombstoned: 1 }) },
     purgeScraperAttribution: scraperAttributionPurgerFromEnv({
       ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED: 'true',
     }),  // enabled without credentials
@@ -1012,6 +1012,7 @@ test('a tweet purge completes after the sink tombstones, and stays pending on fa
   const ok = await attemptArchiveTweetPurge({
     request: tweetPurge(),
     sink: {
+      tweetsWithoutOtherAuthors: async (_account, ids) => ids,
       tombstoneTweets: async (plan) => {
         events.push(`tombstone:${plan.accountId}:${plan.tweetIds.join(',')}`)
         return { tombstoned: 2 }
@@ -1022,13 +1023,16 @@ test('a tweet purge completes after the sink tombstones, and stays pending on fa
     },
     markPending: async () => assert.fail('must not remain pending'),
   })
-  assert.deepEqual(ok, { status: 'completed', tombstoned: 2 })
+  assert.deepEqual(ok, { status: 'completed', tombstoned: 2, notOwned: 0 })
   assert.deepEqual(events, ['tombstone:111:20,30', 'complete'])
 
   let pendingCode = ''
   const invalid = await attemptArchiveTweetPurge({
     request: tweetPurge({ tweet_ids: [] }),
-    sink: { tombstoneTweets: async () => assert.fail('must not reach ClickHouse') },
+    sink: {
+      tweetsWithoutOtherAuthors: async () => assert.fail('must not reach ClickHouse'),
+      tombstoneTweets: async () => assert.fail('must not reach ClickHouse'),
+    },
     markCompleted: async () => assert.fail('must not complete'),
     markPending: async (code) => {
       pendingCode = code
@@ -1040,6 +1044,7 @@ test('a tweet purge completes after the sink tombstones, and stays pending on fa
   const failed = await attemptArchiveTweetPurge({
     request: tweetPurge(),
     sink: {
+      tweetsWithoutOtherAuthors: async (_account, ids) => ids,
       tombstoneTweets: async () => {
         throw new Error('ClickHouse said SENTINEL')
       },

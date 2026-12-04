@@ -62,7 +62,6 @@ import {
   tweetHoldState,
 } from './archive_purge_queue'
 import {
-  TWEET_HOLD_SKIP_CODES,
   type TweetHoldMover,
   type TweetHoldPurgeSchedule,
   attemptArchiveTweetUnserve,
@@ -1727,7 +1726,7 @@ async function attemptClickHouseTweetPurge(
     )
   } else if (result.status === 'completed') {
     logger.info(
-      `ClickHouse tweet purge completed (purge_id=${request.id}, reason=${request.reason}, tombstoned=${result.tombstoned})`,
+      `ClickHouse tweet purge completed (purge_id=${request.id}, reason=${request.reason}, tombstoned=${result.tombstoned}, not_owned=${result.notOwned})`,
     )
   } else {
     logger.warn(
@@ -1876,16 +1875,16 @@ export async function runDailyTweetHoldPurge(
   logger.info(`Deleted-tweet hold purge starting (day=${day}, requests=${requests.length})`)
   const finalStates = new Map<string, 'unserved' | 'failed'>()
   const typed = requests as unknown as Array<ArchiveTweetPurgeRequest & { attempt_count: number }>
-  const { outcome, results } = await runArchiveTweetHoldPurge({
+  const { outcome, results, batches } = await runArchiveTweetHoldPurge({
     requests: typed,
     sink,
     mover,
     markCompleted: (request) => markTweetPurgeCompleted(sql, request.id, 'unserved'),
     markRepending: (request, errorCode) => markTweetPurgeRepending(sql, request.id, errorCode),
-    markWaiting: async (request, errorCode) => {
+    markWaiting: async (request, errorCode, counts) => {
       finalStates.set(
         String(request.id),
-        await recordTweetHoldPurgeFailure(sql, request, errorCode, !TWEET_HOLD_SKIP_CODES.has(errorCode)),
+        await recordTweetHoldPurgeFailure(sql, request, errorCode, counts),
       )
     },
   })
@@ -1908,6 +1907,7 @@ export async function runDailyTweetHoldPurge(
       )
     }
   }
+  logger.info(`Deleted-tweet hold purge finished (day=${day}, outcome=${outcome}, delete_batches=${batches})`)
   if (outcome === 'tweet_hold_mutation_failing') {
     logger.error('Deleted-tweet hold purge stopped: a ClickHouse mutation is failing; operator action needed (KILL MUTATION is an operator decision)')
   }

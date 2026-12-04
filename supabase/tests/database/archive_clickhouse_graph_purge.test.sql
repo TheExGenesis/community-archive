@@ -3,7 +3,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = public, extensions;
 
-SELECT plan(19);
+SELECT plan(20);
 
 INSERT INTO public.all_account (
   account_id, created_via, username, created_at, account_display_name
@@ -202,6 +202,26 @@ SELECT throws_ok(
   '42501',
   NULL,
   'backlog aggregates are reserved for the metrics exporter session'
+);
+
+-- The control panel's exporter (ops/monitoring/alloy/archive-pipeline-queries.yaml,
+-- community_archive_tweet_hold_purge) selects these columns by name, in this
+-- order; a rename or a dropped column breaks its metrics and alerts.
+SELECT is(
+  (SELECT array_agg(arg.name || ' ' || pg_catalog.format_type(arg.type, NULL) ORDER BY arg.position)
+   FROM pg_catalog.pg_proc AS proc,
+        unnest(proc.proargnames, proc.proallargtypes, proc.proargmodes) WITH ORDINALITY AS arg(name, type, mode, position)
+   WHERE proc.oid = 'private.community_archive_monitoring_tweet_hold_purge()'::regprocedure
+     AND arg.mode = 't'),
+  ARRAY[
+    'awaiting_purge_requests double precision',
+    'oldest_unserved_age_seconds double precision',
+    'max_purge_attempts double precision',
+    'last_purge_started_age_seconds double precision',
+    'hold_incomplete_requests double precision',
+    'failed_requests double precision'
+  ],
+  'the tweet hold purge aggregates keep the exporter''s column list'
 );
 
 SELECT * FROM finish();

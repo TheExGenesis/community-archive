@@ -5,6 +5,7 @@
 // against a scratch ClickHouse 26.6 with the hold's schema and grants applied
 // as written, running as ca_tweet_hold_mover.
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import test from 'node:test'
 import postgres from 'postgres'
@@ -18,6 +19,7 @@ import {
 import {
   ArchiveTweetHoldMover,
   TWEET_HOLD_MOVE_SQL_PATH,
+  TweetHoldPurgeError,
   type TweetHoldEntry,
   type TweetHoldMover,
   type TweetHoldPhaseResult,
@@ -93,9 +95,20 @@ const mover = (fetchImpl: typeof fetch, extra: ConstructorParameters<typeof Arch
     ...extra,
   })
 
-test('phases, kinds and check widths come from the vendored move.sql', () => {
+test('the vendored move.sql is byte-identical to the control panel file at the recorded contract commit', () => {
+  // deleted_tweet_hold_move.sql.sha256 records the sha256 of
+  // ops/clickhouse-deleted-tweet-hold/move.sql at the contract commit the
+  // copy was taken from. Taking a new contract means copying the file and
+  // recording its new hash and commit together.
+  const [recorded, source] = fs.readFileSync(`${TWEET_HOLD_MOVE_SQL_PATH}.sha256`, 'utf8').trim().split(/\s+/)
+  assert.match(source, /^ops\/clickhouse-deleted-tweet-hold\/move\.sql@[0-9a-f]{7,40}$/)
+  const sha256 = (path: string) => crypto.createHash('sha256').update(new Uint8Array(fs.readFileSync(path))).digest('hex')
+  assert.equal(sha256(TWEET_HOLD_MOVE_SQL_PATH), recorded)
   const contract = process.env.TWEET_HOLD_CONTRACT_MOVE_SQL
-  if (contract) assert.equal(MOVE_SQL, fs.readFileSync(contract, 'utf8'))
+  if (contract) assert.equal(sha256(contract), recorded)
+})
+
+test('phases, kinds and check widths come from the vendored move.sql', () => {
 
   // The file's own header lists the three sequences; the prefixes give the same.
   const header = MOVE_SQL.slice(0, MOVE_SQL.indexOf('-- step:'))
@@ -316,6 +329,39 @@ test('purge: a mutation still running when the budget ends is tweet_hold_mutatio
   assert.equal(calls.filter((call) => call.step === 'd_delete_content').length, 1)
 })
 
+test('precheck and verify run only the purge\'s non-mutating steps, before and after its first d_', async () => {
+  const pre = recordingFetch()
+  await mover(pre.fetchImpl).precheck([entry('111', '10')])
+  const firstMutation = PURGE.findIndex((name) => stepNamed(name).kind === 'mutation')
+  assert.deepEqual(pre.calls.map((call) => call.step), PURGE.slice(0, firstMutation))
+  const post = recordingFetch()
+  await mover(post.fetchImpl).verify([entry('111', '10')])
+  const reports = PURGE.filter((name) => ['ownership', 'report'].includes(stepNamed(name).kind))
+  assert.deepEqual(post.calls.map((call) => call.step), [
+    ...reports,
+    ...PURGE.slice(firstMutation).filter((name) => stepNamed(name).kind !== 'mutation'),
+  ])
+  assert.ok(![...pre.calls, ...post.calls].some((call) => stepNamed(call.step).kind === 'mutation' || call.step === 'p_preflight'))
+})
+
+test('a purge failure says whether any d_ step had been issued', async () => {
+  const firstMutation = PURGE.find((name) => stepNamed(name).kind === 'mutation')!
+  for (const [failing, stage] of [
+    ['c_unheld', 'before_mutations'],
+    ['a_ownership', 'before_mutations'],
+    [firstMutation, 'mutations'],
+    ['r_current_content', 'after_mutations'],
+    ['e_remaining', 'after_mutations'],
+  ] as const) {
+    const { fetchImpl } = recordingFetch((step) => (step === failing ? { status: 500 } : undefined))
+    await assert.rejects(
+      mover(fetchImpl).purge([entry('111', '10')]),
+      (error: unknown) => error instanceof TweetHoldPurgeError && error.stage === stage && error.code === 'clickhouse_http_500',
+      failing,
+    )
+  }
+})
+
 test('a failure at any step stops that phase there, without the response body', async () => {
   for (const [phase, names] of [['hold', HOLD], ['unserve', UNSERVE], ['purge', PURGE]] as const) {
     for (const failing of names) {
@@ -410,7 +456,11 @@ function harness(options: {
   hold?: TweetHoldMover['hold']
   unserve?: TweetHoldMover['unserve']
   purge?: TweetHoldMover['purge']
+  precheck?: TweetHoldMover['precheck']
+  verify?: TweetHoldMover['verify']
+  preflight?: TweetHoldMover['preflight']
   tombstoneFails?: string
+  holdPassBudgetMs?: number
 } = {}) {
   const events: string[] = []
   const batches: TweetHoldEntry[][] = []
@@ -427,9 +477,9 @@ function harness(options: {
   }
   const keys = (entries: TweetHoldEntry[]) => entries.map((e) => `${e.accountId}:${e.tweetId}`)
   const mover: TweetHoldMover = {
-    hold: async (entries) => {
+    hold: async (entries, opts) => {
       events.push(`hold:${keys(entries).join(',')}`)
-      return options.hold ? options.hold(entries) : { phase: phase(keys(entries)), unheldTables: [] }
+      return options.hold ? options.hold(entries, opts) : { phase: phase(keys(entries)), unheldTables: [] }
     },
     unserve: async (entries) => {
       events.push(`unserve:${keys(entries).join(',')}`)
@@ -439,6 +489,18 @@ function harness(options: {
       events.push('purge')
       batches.push(entries)
       return options.purge ? options.purge(entries) : phase(keys(entries))
+    },
+    precheck: async (entries) => {
+      events.push(`precheck:${keys(entries).join(',')}`)
+      return options.precheck ? options.precheck(entries) : phase(keys(entries))
+    },
+    verify: async (entries) => {
+      events.push(`verify:${keys(entries).join(',')}`)
+      return options.verify ? options.verify(entries) : phase(keys(entries))
+    },
+    preflight: async () => {
+      events.push('preflight')
+      return options.preflight ? options.preflight() : { unfinishedMutations: 0, failingMutations: 0, freeBytes: '1', ok: true }
     },
   }
   const marks: string[] = []
@@ -466,6 +528,7 @@ function harness(options: {
         sleep: async (ms) => {
           clock = new Date(clock.getTime() + ms)
         },
+        holdPassBudgetMs: options.holdPassBudgetMs,
         purgeScraperAttribution: async (target) => {
           events.push(`attribution:${target.requestId}`)
         },
@@ -497,7 +560,7 @@ function harness(options: {
         mover,
         markCompleted: mark('completed'),
         markRepending: mark('repending'),
-        markWaiting: mark('waiting'),
+        markWaiting: async (r, code, counts) => mark(counts ? 'charged' : 'waiting')(r, code),
       }),
   }
 }
@@ -507,9 +570,9 @@ test('per request: hold before any tombstone, then tombstone (liked copies left 
   await h.unserve([request('1', '111', ['10', '99']), request('2', '222', ['20'])])
   assert.deepEqual(h.events, [
     'ownership:111', 'hold:111:10', 'held:1',
-    'tombstone:1:liked=false', 'attribution:1', 'ownership:111', 'unserve:111:10', 'unserved:1',
+    'tombstone:1:liked=false', 'attribution:1', 'unserve:111:10', 'unserved:1',
     'ownership:222', 'hold:222:20', 'held:2',
-    'tombstone:2:liked=false', 'attribution:2', 'ownership:222', 'unserve:222:20', 'unserved:2',
+    'tombstone:2:liked=false', 'attribution:2', 'unserve:222:20', 'unserved:2',
   ])
   // A retried request whose hold already passed is not held again.
   h.events.length = 0
@@ -581,32 +644,208 @@ test('unserve: not owned or absent completes without action, never a retry; live
   ])
   assert.ok(!h.events.includes('unserve:111:99'))
   assert.ok(!h.events.includes('hold:111:99'))
-  assert.deepEqual([...results.values()][0], { status: 'completed', tombstoned: 1, notOwned: 1, absent: 0, holdIncomplete: null })
+  // Request 1 names only another author's tweet: nothing is held,
+  // tombstoned, unattributed or unserved for it.
+  assert.ok(!h.events.some((event) => /^(hold|tombstone|attribution|unserve):1\b|:1:liked/.test(event)))
+  assert.deepEqual([...results.values()][0], { status: 'completed', tombstoned: 0, notOwned: 1, absent: 0, holdIncomplete: null })
 })
 
-test('purge: one batch for every waiting request; completion only after it', async () => {
+test('foreign ids in a request are never tombstoned or unattributed; the owned ones are', async () => {
+  const tombstoned: string[] = []
+  const attributed: string[] = []
+  const sinkPlans = await attemptArchiveTweetUnserve({
+    requests: [request('1', '111', ['10', '99'])],
+    sink: {
+      tombstoneTweets: async (plan: { tweetIds: string[] }) => {
+        tombstoned.push(...plan.tweetIds)
+        return { tombstoned: plan.tweetIds.length }
+      },
+      tweetsWithoutOtherAuthors: async (_a: string, ids: string[]) => ids.filter((id) => id !== '99'),
+    } as never,
+    mover: {
+      hold: async (entries: TweetHoldEntry[]) => ({ phase: phase(entries.map((e) => `${e.accountId}:${e.tweetId}`)), unheldTables: [] }),
+      unserve: async (entries: TweetHoldEntry[]) => phase(entries.map((e) => `${e.accountId}:${e.tweetId}`)),
+    } as never,
+    purgeScraperAttribution: async (target) => {
+      if (target.kind === 'tweets') attributed.push(...target.tweetIds)
+    },
+    holdState: async (_r, now) => ({ startedAt: now, done: false, lastUnheld: null }),
+    markHeld: async () => {},
+    markHoldIncomplete: async () => {},
+    markHoldRetry: async () => {},
+    markUnserved: async () => {},
+    markCompleted: async () => {},
+    markPending: async (_r, code) => assert.fail(code),
+  })
+  assert.equal([...sinkPlans.values()][0].status, 'unserved')
+  assert.deepEqual(tombstoned, ['10'])
+  assert.deepEqual(attributed, ['10'])
+
+  // Flag off (the handler inherited from PR 1309): the same rule.
+  const offTombstoned: string[] = []
+  const offAttributed: string[] = []
+  const result = await attemptArchiveTweetPurge({
+    request: request('2', '111', ['10', '99']),
+    sink: {
+      tombstoneTweets: async (plan) => {
+        offTombstoned.push(...plan.tweetIds)
+        return { tombstoned: plan.tweetIds.length }
+      },
+      tweetsWithoutOtherAuthors: async (_a, ids) => ids.filter((id) => id !== '99'),
+    },
+    purgeScraperAttribution: async (target) => {
+      if (target.kind === 'tweets') offAttributed.push(...target.tweetIds)
+    },
+    markCompleted: async () => {},
+    markPending: async (code) => assert.fail(code),
+  })
+  assert.deepEqual(result, { status: 'completed', tombstoned: 1, notOwned: 1 })
+  assert.deepEqual(offTombstoned, ['10'])
+  assert.deepEqual(offAttributed, ['10'])
+  // Only foreign ids: completes without touching ClickHouse.
+  const none = await attemptArchiveTweetPurge({
+    request: request('3', '111', ['99']),
+    sink: {
+      tombstoneTweets: async () => assert.fail('must not tombstone'),
+      tweetsWithoutOtherAuthors: async () => [],
+    },
+    purgeScraperAttribution: async () => assert.fail('must not unattribute'),
+    markCompleted: async () => {},
+    markPending: async (code) => assert.fail(code),
+  })
+  assert.deepEqual(none, { status: 'completed', tombstoned: 0, notOwned: 1 })
+})
+
+test('one pass of holds is bounded in total, not per request', async () => {
+  // Each hold attempt takes 50 s and leaves a table unheld; the pass budget
+  // is 120 s, and the mover (like ArchiveTweetHoldMover) stops at the budget
+  // it is given.
+  let spentMs = 0
+  const h = harness({
+    holdPassBudgetMs: 120_000,
+    hold: async (entries, opts) => {
+      const spend = Math.min(50_000, opts?.budgetMs ?? Number.POSITIVE_INFINITY)
+      h.advance(spend)
+      spentMs += spend
+      if (spend < 50_000) throw new ArchiveClickHouseError('tweet_hold_time_budget_exceeded')
+      return { phase: phase(entries.map((e) => `${e.accountId}:${e.tweetId}`)), unheldTables: ['tweet_content_versions'] }
+    },
+  })
+  await h.unserve([request('1', '111', ['10']), request('2', '111', ['20']), request('3', '111', ['30'])])
+  // 50 + 5 + 50 + 5 + 10 s for the first request uses up the pass; the other
+  // requests are not held this pass and stay pending (holding), untombstoned.
+  assert.equal(spentMs, 110_000)
+  assert.deepEqual(h.marks, [
+    'holding:1:tweet_hold_time_budget_exceeded',
+    'holding:2:tweet_hold_pass_budget_exhausted',
+    'holding:3:tweet_hold_pass_budget_exhausted',
+  ])
+  assert.ok(!h.events.some((event) => event.startsWith('tombstone')))
+})
+
+test('purge: preflight, a precheck per request, one batch for every waiting request; completion only after it', async () => {
   const h = harness()
-  await h.purge([request('1', '111', ['10', '11']), request('2', '222', ['20']), request('3', '111', ['11'])])
-  assert.deepEqual(h.events.filter((e) => e === 'purge'), ['purge'])
+  const run = await h.purge([request('1', '111', ['10', '11']), request('2', '222', ['20']), request('3', '111', ['11'])])
+  assert.equal(run.batches, 1)
+  assert.deepEqual(h.events.filter((e) => !e.startsWith('ownership') && !e.startsWith('completed')), [
+    'preflight', 'precheck:111:10,111:11', 'precheck:222:20', 'precheck:111:11', 'purge',
+  ])
   assert.deepEqual(h.batches[0].map((e) => `${e.accountId}:${e.tweetId}:${e.requestId}`), ['111:10:1', '111:11:1', '222:20:2'])
   assert.deepEqual(h.marks, ['completed:1', 'completed:2', 'completed:3'])
   assert.ok(h.events.indexOf('purge') < h.events.indexOf('completed:1'))
 })
 
-test('purge: a failure keeps every request waiting with its code; a live pair goes back to pending', async () => {
-  const failing = harness({
-    foreign: ['99'],
-    purge: async () => {
-      throw new ArchiveClickHouseError('tweet_hold_copy_incomplete')
+test('purge: a busy server skips the day for everyone, uncharged', async () => {
+  const busy = harness({ preflight: async () => ({ unfinishedMutations: 1, failingMutations: 0, freeBytes: '1', ok: false }) })
+  const run = await busy.purge([request('1', '111', ['10']), request('2', '222', ['20'])])
+  assert.equal(run.outcome, 'tweet_hold_mutation_pending')
+  assert.deepEqual(busy.marks, ['waiting:1:tweet_hold_mutation_pending', 'waiting:2:tweet_hold_mutation_pending'])
+  assert.ok(!busy.events.includes('purge'))
+})
+
+test('purge: a request failing its own precheck is charged and left out; the rest purge the same day', async () => {
+  const h = harness({
+    precheck: async (entries) => {
+      if (entries[0].tweetId === '20') throw new ArchiveClickHouseError('tweet_hold_ownership_changed')
+      if (entries[0].tweetId === '30') return phase([], { notTombstoned: ['333:30'] })
+      return phase(entries.map((e) => `${e.accountId}:${e.tweetId}`))
     },
   })
-  const run = await failing.purge([request('1', '111', ['10']), request('2', '111', ['99'])])
-  assert.equal(run.outcome, 'tweet_hold_copy_incomplete')
-  assert.deepEqual(failing.marks, ['completed:2', 'waiting:1:tweet_hold_copy_incomplete'])
+  const run = await h.purge([request('1', '111', ['10']), request('2', '222', ['20']), request('3', '333', ['30']), request('4', '444', ['40'])])
+  assert.equal(run.batches, 1)
+  assert.deepEqual(h.batches[0].map((e) => e.tweetId), ['10', '40'])
+  assert.deepEqual(h.marks, [
+    'charged:2:tweet_hold_ownership_changed', 'repending:3:tweet_hold_not_tombstoned',
+    'completed:1', 'completed:4',
+  ])
+  assert.equal(run.outcome, 'tweet_hold_ownership_changed')
 
-  const live = harness({ purge: async () => phase(['111:10'], { notTombstoned: ['222:20'] }) })
-  await live.purge([request('1', '111', ['10']), request('2', '222', ['20'])])
-  assert.deepEqual(live.marks, ['completed:1', 'repending:2:tweet_hold_not_tombstoned'])
+  // A connection failure in a precheck is the server's: the day ends, nobody charged.
+  const down = harness({ precheck: async () => { throw new ArchiveClickHouseError('tweet_hold_unreachable') } })
+  await down.purge([request('1', '111', ['10']), request('2', '222', ['20'])])
+  assert.deepEqual(down.marks, ['waiting:1:tweet_hold_unreachable', 'waiting:2:tweet_hold_unreachable'])
+})
+
+test('purge: a batch failing before any delete is narrowed to the request at fault and retried once', async () => {
+  let changed = false
+  const h = harness({
+    precheck: async (entries) => {
+      if (changed && entries[0].tweetId === '20') throw new ArchiveClickHouseError('tweet_hold_copy_incomplete')
+      return phase(entries.map((e) => `${e.accountId}:${e.tweetId}`))
+    },
+    purge: async (entries) => {
+      if (!changed) {
+        changed = true // a late row for tweet 20 arrives between precheck and batch
+        throw new TweetHoldPurgeError('tweet_hold_copy_incomplete', 'before_mutations')
+      }
+      return phase(entries.map((e) => `${e.accountId}:${e.tweetId}`))
+    },
+  })
+  const run = await h.purge([request('1', '111', ['10']), request('2', '222', ['20']), request('3', '333', ['30'])])
+  assert.equal(run.batches, 2)
+  assert.deepEqual(h.batches.map((b) => b.map((e) => e.tweetId)), [['10', '20', '30'], ['10', '30']])
+  assert.deepEqual(h.marks, ['charged:2:tweet_hold_copy_incomplete', 'completed:1', 'completed:3'])
+
+  // No request at fault: the day ends uncharged, no second batch.
+  const unexplained = harness({ purge: async () => { throw new TweetHoldPurgeError('tweet_hold_copy_incomplete', 'before_mutations') } })
+  const again = await unexplained.purge([request('1', '111', ['10']), request('2', '222', ['20'])])
+  assert.equal(again.batches, 1)
+  assert.deepEqual(unexplained.marks, ['waiting:1:tweet_hold_copy_incomplete', 'waiting:2:tweet_hold_copy_incomplete'])
+
+  // Never more than two batches, so at most one reaches the deletes.
+  let calls = 0
+  const stubborn = harness({
+    precheck: async (entries) => {
+      if (calls > 0 && entries[0].tweetId === String(10 * calls)) throw new ArchiveClickHouseError('tweet_hold_copy_incomplete')
+      return phase(entries.map((e) => `${e.accountId}:${e.tweetId}`))
+    },
+    purge: async () => {
+      calls += 1
+      throw new TweetHoldPurgeError('tweet_hold_copy_incomplete', 'before_mutations')
+    },
+  })
+  const capped = await stubborn.purge([request('1', '111', ['10']), request('2', '222', ['20']), request('3', '333', ['30'])])
+  assert.equal(capped.batches, 2)
+})
+
+test('purge: a failure in a delete is the server\'s; after the deletes each request is verified on its own', async () => {
+  const inDelete = harness({ purge: async () => { throw new TweetHoldPurgeError('clickhouse_http_500', 'mutations') } })
+  await inDelete.purge([request('1', '111', ['10']), request('2', '222', ['20'])])
+  assert.deepEqual(inDelete.marks, ['waiting:1:clickhouse_http_500', 'waiting:2:clickhouse_http_500'])
+  assert.ok(!inDelete.events.some((event) => event.startsWith('verify')))
+
+  const after = harness({
+    purge: async () => { throw new TweetHoldPurgeError('tweet_hold_purge_incomplete', 'after_mutations') },
+    verify: async (entries) => {
+      if (entries[0].tweetId === '20') throw new ArchiveClickHouseError('tweet_hold_purge_incomplete')
+      if (entries[0].tweetId === '30') return phase([], { notTombstoned: ['333:30'] })
+      return phase(entries.map((e) => `${e.accountId}:${e.tweetId}`))
+    },
+  })
+  const run = await after.purge([request('1', '111', ['10']), request('2', '222', ['20']), request('3', '333', ['30'])])
+  assert.equal(run.batches, 1)
+  assert.deepEqual(after.marks, ['completed:1', 'charged:2:tweet_hold_purge_incomplete', 'repending:3:tweet_hold_not_tombstoned'])
+  assert.equal(after.events.filter((e) => e === 'purge').length, 1)
 })
 
 // The daily guard and the request states, against a local PostgreSQL only.
@@ -622,6 +861,9 @@ test(
     const purges: string[] = []
     let holdAnswer: 'ok' | 'tables' | 'error' = 'ok'
     const fakeMover: TweetHoldMover = {
+      preflight: async () => ({ unfinishedMutations: 0, failingMutations: 0, freeBytes: '1', ok: true }),
+      precheck: async (entries) => phase(entries.map((e) => `${e.accountId}:${e.tweetId}`)),
+      verify: async (entries) => phase(entries.map((e) => `${e.accountId}:${e.tweetId}`)),
       hold: async (entries) => {
         if (holdAnswer === 'error') throw new ArchiveClickHouseError('tweet_hold_unreachable')
         return { phase: phase(entries.map((e) => `${e.accountId}:${e.tweetId}`)), unheldTables: holdAnswer === 'tables' ? ['tweet_analytics_versions', 'liked_tweet_versions'] : [] }
@@ -763,7 +1005,7 @@ test(
     const base = 6_600_000_000_000_000n + BigInt(Math.floor(Math.random() * 1_000_000)) * 100n
     const owner = String(base + 1n)
     const other = String(base + 2n)
-    const [t1, t2, keep, foreign, likedOnly, absent] = [11n, 12n, 13n, 14n, 15n, 16n].map((n) => String(base + n))
+    const [t1, t2, keep, foreign, likedOnly, absent, uploadedForeign] = [11n, 12n, 13n, 14n, 15n, 16n, 17n].map((n) => String(base + n))
     const seed = async (tweetId: string, accountId: string, text: string, observed: string) => {
       await admin(`INSERT INTO community_archive.tweet_content_versions
         (tweet_id, account_id, created_at, full_text, reply_to_tweet_id, reply_to_user_id, reply_to_username, is_tombstone, source, event_id, observed_at)
@@ -1037,7 +1279,34 @@ test(
       assert.equal(await q(`SELECT count() FROM community_archive.liked_tweet_versions WHERE tweet_id = ${likedOnly} AND (is_tombstone = 0 OR full_text != '')`), '0')
       assert.equal(await holdCounts(`tweet_id = ${likedOnly}`), 'liked_tweet_versions\t1\t1')
 
-      // 10. Flag off: the unchanged handler tombstones and completes, and the
+      // 10. Another member's tweet in the requester's upload: the other
+      //     account's version came first, the requester's upload wrote the
+      //     newest one. A deletion request for it by the requester completes
+      //     without tombstoning, unattributing or holding anything, with the
+      //     hold on and off, so the other member's tweet keeps being served.
+      await seed(uploadedForeign, other, `THEIRS-${uploadedForeign}`, '2026-03-02 00:00:00')
+      await seed(uploadedForeign, owner, `THEIRS-${uploadedForeign}`, '2026-05-02 00:00:00')
+      const foreignState = () => q(`SELECT
+        (SELECT countIf(is_tombstone = 1) FROM community_archive.tweet_content_versions WHERE tweet_id = ${uploadedForeign}),
+        (SELECT countIf(is_tombstone = 1) FROM community_archive.tweet_analytics_versions WHERE tweet_id = ${uploadedForeign}),
+        (SELECT count() FROM community_archive_private.deleted_tweet_hold WHERE tweet_id = ${uploadedForeign}),
+        (SELECT argMax(is_tombstone, tuple(observed_at, source, event_id)) FROM community_archive.tweet_content_versions WHERE tweet_id = ${uploadedForeign})`)
+      assert.equal(await foreignState(), '0\t0\t0\t0')
+      const uploaded = await insertRequest([uploadedForeign])
+      await attemptClickHouseTweetUnserve(sql as never, sink, holdMover(), [uploaded], noAttribution)
+      assert.deepEqual(await state(uploaded.id), { purge_state: 'completed', attempt_count: 1, last_error_code: null })
+      assert.equal(await foreignState(), '0\t0\t0\t0')
+      const uploadedOff = await attemptArchiveTweetPurge({
+        request: { id: '98', purge_scope: 'tweets', account_id: owner, reason: 'delete_own_tweets', tweet_ids: [uploadedForeign] },
+        sink,
+        purgeScraperAttribution: async () => assert.fail('must not unattribute another member\'s tweet'),
+        markCompleted: async () => {},
+        markPending: async (code) => assert.fail(code),
+      })
+      assert.deepEqual(uploadedOff, { status: 'completed', tombstoned: 0, notOwned: 1 })
+      assert.equal(await foreignState(), '0\t0\t0\t0')
+
+      // 11. Flag off: the unchanged handler tombstones and completes, and the
       //     content stays in the version tables as before this feature.
       let completed = false
       const result = await attemptArchiveTweetPurge({

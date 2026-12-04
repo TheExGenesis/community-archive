@@ -226,6 +226,33 @@ ALTER TABLE "private"."member_tweet_deletions" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE "private"."member_tweet_deletions" FROM PUBLIC, "anon", "authenticated", "readclient", "service_role";
 COMMENT ON TABLE "private"."member_tweet_deletions" IS 'Content-free record of tweets a member asked to delete (account_id, tweet_id). Authoritative per-tweet deletion policy: kept after the ClickHouse purge so writers can refuse re-ingestion.';
 
+CREATE TABLE IF NOT EXISTS "private"."member_tweet_restore_log" (
+    "id" bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+    "account_id" "text" NOT NULL,
+    "tweet_ids" "text"[] NOT NULL,
+    "deletions_removed" integer NOT NULL,
+    "requests_closed" bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+    "requests_narrowed" bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+    "restored_by" "text" NOT NULL,
+    "restored_role" "text",
+    "restored_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "member_tweet_restore_log_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "member_tweet_restore_log_account_id_check" CHECK (("account_id" ~ '^(0|[1-9][0-9]{0,19})$'::"text")),
+    CONSTRAINT "member_tweet_restore_log_tweet_ids_check" CHECK (((cardinality("tweet_ids") >= 1) AND (cardinality("tweet_ids") <= 100) AND (array_position("tweet_ids", NULL::"text") IS NULL) AND (array_to_string("tweet_ids", ','::"text") ~ '^((0|[1-9][0-9]{0,19}),)*(0|[1-9][0-9]{0,19})$'::"text"))),
+    CONSTRAINT "member_tweet_restore_log_deletions_removed_check" CHECK (("deletions_removed" >= 0))
+);
+ALTER TABLE "private"."member_tweet_restore_log" OWNER TO "postgres";
+ALTER TABLE "private"."member_tweet_restore_log" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE "private"."member_tweet_restore_log" FROM PUBLIC, "anon", "authenticated", "service_role";
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'readclient') THEN
+    REVOKE ALL ON TABLE "private"."member_tweet_restore_log" FROM "readclient";
+  END IF;
+END;
+$$;
+COMMENT ON TABLE "private"."member_tweet_restore_log" IS 'Content-free audit of operator restores of member-deleted tweets (private.restore_member_tweet_deletion): which deletion records were removed and which tweets purge requests were closed or narrowed, by whom and when.';
+
 -- Content-free commit receipts and entity ordering guards for the independent
 -- canonical PostgreSQL queue consumer. These tables are intentionally private
 -- and unavailable to every Data API role, including service_role.

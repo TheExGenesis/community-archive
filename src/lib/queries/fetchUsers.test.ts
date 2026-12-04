@@ -228,7 +228,12 @@ describe('getDirectoryProfileHref', () => {
 const mockSupabase = (
   directoryRows: Array<Record<string, unknown>>,
   profileRows: Array<Record<string, unknown>> = [],
+  rpc: jest.Mock = jest.fn(async () => ({
+    data: null,
+    error: { code: 'PGRST202', message: 'function not found' },
+  })),
 ) => ({
+  rpc,
   schema: () => ({
     from: (table: string) => {
       const filters: Array<[string, string]> = []
@@ -333,6 +338,42 @@ describe('getUserData', () => {
       has_archive: true,
       header_media_url: 'https://example.com/header',
     })
+  })
+
+  it('reads an account ID through the bounded lookup, not the directory view', async () => {
+    const member = {
+      directory_id: 'archive:123',
+      account_id: '123',
+      username: 'archive_member',
+      account_display_name: 'Archive Member',
+      has_archive: true,
+      is_opted_in: true,
+    }
+    const rpc = jest.fn(async () => ({ data: [member], error: null }))
+
+    // No directory rows: a view read could not have produced this profile.
+    const result = await getUserData(mockSupabase([], [], rpc) as any, '123')
+
+    expect(rpc).toHaveBeenCalledWith(
+      'directory_member_by_account_id',
+      { p_account_id: '123' },
+      { get: true },
+    )
+    expect(result).toMatchObject({
+      account_id: '123',
+      username: 'archive_member',
+      has_archive: true,
+      is_opted_in: true,
+    })
+  })
+
+  it('surfaces a lookup failure instead of treating it as a missing profile', async () => {
+    const error = { code: '57014', message: 'statement timeout' }
+    const rpc = jest.fn(async () => ({ data: null, error }))
+
+    await expect(
+      getUserData(mockSupabase([], [], rpc) as any, '123'),
+    ).rejects.toBe(error)
   })
 
   it('uses the explicit username namespace even for numeric usernames', async () => {

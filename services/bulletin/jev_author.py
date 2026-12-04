@@ -23,9 +23,17 @@ def _time(value):
 
 def context(db, account_id, username, now):
     """Missing public profile/posts reduce context; they never authorize a tweet."""
+    # The bounded per-account lookup applies the directory's membership and
+    # opt-out rules without evaluating the whole view (about a second per
+    # author). The view is only the fallback until that function is deployed.
+    bounded = db.execute(
+        "SELECT COALESCE(has_function_privilege(to_regprocedure("
+        "'public.directory_member_by_account_id(text)'),'EXECUTE'),false) AS ok"
+    ).fetchone()['ok']
+    source = ('public.directory_member_by_account_id(%s)' if bounded
+              else 'public.user_directory WHERE account_id=%s')
     profile = db.execute('''SELECT account_id,username,account_display_name,bio,website,
-        location,num_followers FROM public.user_directory WHERE account_id=%s''',
-        (account_id,)).fetchone()
+        location,num_followers FROM ''' + source, (account_id,)).fetchone()
     if not profile:
         return {'username': username, 'representative_posts': []}
     author = {k: profile.get(k) for k in ('username','account_display_name','bio','website','location','num_followers')}

@@ -1378,6 +1378,11 @@ isOneToOne: false
 "delete_user_archive":
 { Args: { "p_account_id": string }; Returns: undefined
                            },
+"directory_member_by_account_id":
+{ Args: { "p_account_id": string }; Returns: {
+              "account_display_name": string,"account_id": string,"archive_at": string,"archive_uploaded_at": string,"avatar_media_url": string,"bio": string,"created_at": string,"directory_id": string,"has_archive": boolean,"is_opted_in": boolean,"joined_at": string,"location": string,"num_followers": number,"num_following": number,"num_likes": number,"num_tweets": number,"opted_in_at": string,"username": string,"website": string
+            }[]
+                           },
 "directory_members_by_username":
 { Args: { "p_usernames": (string)[] }; Returns: {
               "account_id": string,"avatar_media_url": string,"has_archive": boolean,"username": string

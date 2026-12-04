@@ -11,6 +11,7 @@ import type { UserSuggestion } from '@/lib/searchSuggestions'
 import { userProfileHref } from '@/lib/navigation'
 import type { Person } from '@/components/agentSearch/profileLinks'
 import { isTwitterUsername } from '@/lib/apiInputValidation'
+import { readDirectoryMemberByAccountId } from '@/lib/directoryMemberByAccountId'
 
 export interface FetchUsersOptions {
   limit?: number
@@ -271,11 +272,24 @@ export const getUserData = async (
     .from('user_directory')
     .select(select)
 
+  // Account IDs use the bounded per-account lookup instead of evaluating the
+  // whole directory view; the view read stays as the fallback while that
+  // function is not deployed.
+  const accountLookup = async () => {
+    if (/^\d{1,20}$/.test(decodedIdentifier)) {
+      const lookup = await readDirectoryMemberByAccountId(
+        supabase,
+        decodedIdentifier,
+      )
+      if (!lookup.missing) return { data: lookup.member, error: lookup.error }
+    }
+    return initialQuery.eq('account_id', decodedIdentifier).maybeSingle()
+  }
   const { data: accountMatch, error: accountError } = isExplicitUsername
     ? { data: null, error: null }
     : isDirectoryIdentifier
       ? await initialQuery.eq('directory_id', decodedIdentifier).maybeSingle()
-      : await initialQuery.eq('account_id', decodedIdentifier).maybeSingle()
+      : await accountLookup()
 
   if (accountError) throw accountError
 

@@ -52,8 +52,46 @@ import {
   safeCanonicalArchiveErrorCode,
 } from './canonical_archive'
 
+/**
+ * ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED: unset or "true" keeps today's
+ * behaviour; "false" stops every write to and read from the PostgreSQL tweet
+ * corpus (tweets, mentions, URLs, media, quotes, retweets, likes, liked
+ * tweets, followers, following). Account, profile, upload state, the policy
+ * lock and ClickHouse delivery are unaffected. Any other value is a
+ * configuration error, so a typo can never silently change what is written.
+ */
+export function parseCorpusWritesFlag(value: string | undefined): boolean {
+  const normalized = (value ?? '').trim().toLowerCase()
+  if (normalized === '' || normalized === 'true') return true
+  if (normalized === 'false') return false
+  throw new Error(
+    'ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED must be "true" or "false"',
+  )
+}
+
+/**
+ * With PostgreSQL corpus writes off, ClickHouse delivery is the only place an
+ * upload's tweets, likes and follows land. Refuse to run without it rather
+ * than mark uploads completed whose rows reach no store; the uploads stay
+ * ready_for_commit until the configuration is fixed.
+ */
+export function corpusWritesConfigError(config: {
+  corpusWrites: boolean
+  clickHouseSink: boolean
+  clickHouseGraph: boolean
+}): string | null {
+  if (config.corpusWrites) return null
+  if (!config.clickHouseSink || !config.clickHouseGraph) {
+    return 'ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED=false requires ARCHIVE_CLICKHOUSE_SINK_ENABLED=true and ARCHIVE_CLICKHOUSE_GRAPH_ENABLED=true'
+  }
+  return null
+}
+
 // Configuration
 const CONFIG = {
+  ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED: parseCorpusWritesFlag(
+    process.env.ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED,
+  ),
   LOG_LEVEL: process.env.LOG_LEVEL || 'debug',
   BATCH_SIZE: parseInt(process.env.PG_BATCH_SIZE || '1000', 10), // Conservative for large archives and pooler links
   MEMORY_BATCH_SIZE: parseInt(process.env.MEMORY_BATCH_SIZE || '3000', 10), // Bounds per-chunk memory and write pressure
@@ -365,17 +403,48 @@ async function optimizedBatchInsert<T>({
   }
 }
 
+/**
+ * all_account counters, taken from the archive file's own sections. They have
+ * always been computed this way (no trigger maintains them from the corpus),
+ * so they are identical whether or not the corpus rows are written.
+ */
+export function archiveAccountCounts(archive: any): {
+  num_tweets: number
+  num_following: number
+  num_followers: number
+  num_likes: number
+} {
+  return {
+    num_tweets: archive.tweets?.length || 0,
+    num_following: archive.following?.length || 0,
+    num_followers: archive.follower?.length || 0,
+    num_likes: archive.like?.length || 0,
+  }
+}
+
 // Memory-efficient JSON processor with optimized batch inserts
 // We could potentially optimize it more by streaming the data in chunks instead of processing the JSON in one go.
+export interface ArchiveUploadProcessorOptions {
+  /** Defaults to ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED. */
+  corpusWrites?: boolean
+}
+
 export class ArchiveUploadProcessor {
   private sql: Sql
   private archiveUploadId: number
+  private corpusWrites: boolean
   private processedTweets = 0
   private totalTweets = 0
 
-  constructor(sql: Sql, archiveUploadId: number) {
+  constructor(
+    sql: Sql,
+    archiveUploadId: number,
+    options: ArchiveUploadProcessorOptions = {},
+  ) {
     this.sql = sql
     this.archiveUploadId = archiveUploadId
+    this.corpusWrites =
+      options.corpusWrites ?? CONFIG.ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED
   }
 
   async processArchive(archive: any): Promise<void> {
@@ -403,7 +472,17 @@ export class ArchiveUploadProcessor {
 
       // Process small data first (account, profile, etc.)
       await this.processUserData(trx, archive)
-      
+
+      if (!this.corpusWrites) {
+        // The corpus is served from ClickHouse, whose delivery re-reads the
+        // archive file. Only app state is written to PostgreSQL here.
+        logger.info(
+          `PostgreSQL corpus writes disabled; skipping tweets, likes and follows (archive_upload_id=${this.archiveUploadId})`,
+        )
+        await this.enqueueClickHouseDelivery(trx, clickHouseManifest)
+        return
+      }
+
       // Process tweets in streaming chunks to avoid memory issues
       const tweets = archive.tweets || []
       this.totalTweets = tweets.length
@@ -512,6 +591,10 @@ export class ArchiveUploadProcessor {
         is_tombstone = true
     `
 
+    // Content-free tweet tombstones exist only in the PostgreSQL corpus. The
+    // ClickHouse delivery writes its own tombstones for a blocked owner.
+    if (!this.corpusWrites) return
+
     for (const record of archive.tweets ?? []) {
       const tweetId = record.tweet?.id_str ?? record.tweet?.id
       if (!tweetId) continue
@@ -550,10 +633,7 @@ export class ArchiveUploadProcessor {
         username: accountObj.username,
         created_at: accountObj.createdAt,
         account_display_name: accountObj.accountDisplayName,
-        num_tweets: archive.tweets?.length || 0,
-        num_following: archive.following?.length || 0,
-        num_followers: archive.follower?.length || 0,
-        num_likes: archive.like?.length || 0,
+        ...archiveAccountCounts(archive),
         is_tombstone: false
       }]
 
@@ -1032,11 +1112,29 @@ function createArchiveClickHouseSink(): ArchiveClickHouseSink {
   )
 }
 
-async function resolveArchivePolicyDecisions(
+export async function resolveArchivePolicyDecisions(
   trx: Sql,
   candidates: ArchivePolicyCandidate[],
+  corpusReads: boolean = CONFIG.ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED,
 ): Promise<ArchivePolicyDecisions> {
   if (candidates.length === 0) return new Map()
+  // With corpus reads on, a quote/retweet target's author is also looked up
+  // from its PostgreSQL tweet row. With them off, the target is resolved from
+  // the account ID or username the archive gives (optin and
+  // tes.blocked_scraping_users), which do not depend on the corpus.
+  const targetAccount = corpusReads
+    ? trx`
+        CASE
+          WHEN target.account_id ~ '^(0|[1-9][0-9]*)$'
+            THEN target.account_id
+          ELSE NULL
+        END`
+    : trx`NULL::text`
+  const targetJoin = corpusReads
+    ? trx`
+      LEFT JOIN public.tweets AS target
+        ON target.tweet_id = candidate.tweet_id`
+    : trx``
   const rows = await trx`
     WITH candidate AS (
       SELECT
@@ -1051,16 +1149,11 @@ async function resolveArchivePolicyDecisions(
         candidate.username,
         COALESCE(
           candidate.account_id,
-          CASE
-            WHEN target.account_id ~ '^(0|[1-9][0-9]*)$'
-              THEN target.account_id
-            ELSE NULL
-          END,
+          ${targetAccount},
           public.policy_blocked_account_id(candidate.username)
         ) AS account_id
       FROM candidate
-      LEFT JOIN public.tweets AS target
-        ON target.tweet_id = candidate.tweet_id
+      ${targetJoin}
     )
     SELECT
       key,
@@ -1511,7 +1604,16 @@ async function main() {
     logger.error('POSTGRES_CONNECTION_STRING is required')
     process.exit(1)
   }
-  
+  const corpusConfigError = corpusWritesConfigError({
+    corpusWrites: CONFIG.ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED,
+    clickHouseSink: CONFIG.ARCHIVE_CLICKHOUSE_SINK_ENABLED,
+    clickHouseGraph: CONFIG.ARCHIVE_CLICKHOUSE_GRAPH_ENABLED,
+  })
+  if (corpusConfigError) {
+    logger.error(corpusConfigError)
+    process.exit(1)
+  }
+
 
   // Enable garbage collection if available
   if (typeof global.gc === 'function') {
@@ -1536,6 +1638,9 @@ async function main() {
 
   try {
     logger.debug(`Starting optimized batch processing with ${getMemoryUsageMB()}MB memory usage`)
+    logger.info(
+      `PostgreSQL corpus writes ${CONFIG.ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED ? 'enabled' : 'disabled'} (ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED)`,
+    )
 
     let clickHouseSink: ArchiveClickHouseSink | null = null
     if (CONFIG.ARCHIVE_CLICKHOUSE_SINK_ENABLED) {
@@ -1719,7 +1824,12 @@ async function main() {
     logger.info(`Final memory usage: ${getMemoryUsageMB()}MB`)
 
 
-    if(CONFIG.PROCESS_RETWEETS && archives_processed > 0) {
+    // Fills public.retweets targets from public.tweets text: corpus only.
+    if (
+      CONFIG.ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED &&
+      CONFIG.PROCESS_RETWEETS &&
+      archives_processed > 0
+    ) {
 
       let startTimeRetweet = new Date()
       logger.debug(`Starting retweet processing at: ${startTimeRetweet.toISOString()}`)

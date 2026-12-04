@@ -32,15 +32,23 @@ import {
   type ArchiveClickHouseDelivery,
   type ArchiveGraphPurgeRequest,
   type ArchivePolicyCandidate,
+  type ArchiveTweetPurgeRequest,
   type ArchivePolicyDecisions,
   type TweetAuthorLookup,
   attemptArchiveClickHouseDelivery,
   attemptArchiveGraphPurge,
+  attemptArchiveTweetPurge,
+  scraperAttributionPurgerFromEnv,
+  attributionTargetsForPurges,
   buildArchiveClickHouseBatches,
   buildArchiveTombstoneBatch,
   collectArchivePolicyCandidates,
   createArchiveClickHouseManifest,
 } from './archive_clickhouse'
+import {
+  recordTweetPurgeFailure,
+  selectDuePurgeRequests,
+} from './archive_purge_queue'
 import {
   CanonicalArchivePublisherError,
   canonicalArchiveObservedAt,
@@ -89,6 +97,9 @@ export function corpusWritesConfigError(config: {
 }
 
 // Configuration
+// Scraper attribution extension point: a no-op until its flag is enabled.
+const purgeScraperAttribution = scraperAttributionPurgerFromEnv()
+
 const CONFIG = {
   ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED: parseCorpusWritesFlag(
     process.env.ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED,
@@ -120,6 +131,14 @@ const CONFIG = {
     Math.min(
       100,
       parseInt(process.env.ARCHIVE_CLICKHOUSE_GRAPH_PURGE_BATCH || '20', 10),
+    ),
+  ),
+  // Member tweet deletions, limited separately so they never starve opt-outs.
+  ARCHIVE_CLICKHOUSE_TWEET_PURGE_BATCH: Math.max(
+    1,
+    Math.min(
+      100,
+      parseInt(process.env.ARCHIVE_CLICKHOUSE_TWEET_PURGE_BATCH || '10', 10),
     ),
   ),
   CLICKHOUSE_URL: process.env.CLICKHOUSE_URL,
@@ -1496,6 +1515,7 @@ async function attemptClickHouseGraphPurge(
   const result = await attemptArchiveGraphPurge({
     request,
     sink,
+    purgeScraperAttribution,
     readStateUnderPolicyLock: async (accountId) =>
       sql.begin(async (transaction) => {
         const trx = transaction as unknown as Sql
@@ -1584,23 +1604,87 @@ async function attemptClickHouseGraphPurge(
   }
 }
 
-async function retryPendingClickHouseGraphPurges(
+async function attemptClickHouseTweetPurge(
   sql: Sql,
   sink: ArchiveClickHouseSink,
+  request: ArchiveTweetPurgeRequest & { attempt_count?: number },
 ): Promise<void> {
-  const pending = await sql`
-    SELECT id, purge_scope, account_id, archive_upload_id, reason
-    FROM private.archive_clickhouse_graph_purge
-    WHERE purge_state = 'pending'
-      AND next_attempt_at <= now()
-    ORDER BY next_attempt_at, id
-    LIMIT ${CONFIG.ARCHIVE_CLICKHOUSE_GRAPH_PURGE_BATCH}
-  `
-  for (const request of pending) {
+  // No policy lock: the purge only appends tombstones newer than every
+  // existing version, and this single-instance processor never delivers an
+  // archive while a purge runs.
+  let finalState = 'pending' as 'pending' | 'failed'
+  const result = await attemptArchiveTweetPurge({
+    request,
+    sink,
+    purgeScraperAttribution,
+    markCompleted: async () => {
+      await sql`
+        UPDATE private.archive_clickhouse_graph_purge
+        SET
+          purge_state = 'completed',
+          attempt_count = attempt_count + 1,
+          last_error_code = NULL,
+          completed_at = now()
+        WHERE id = ${request.id}
+          AND purge_state = 'pending'
+      `
+    },
+    markPending: async (errorCode) => {
+      finalState = await recordTweetPurgeFailure(sql, request, errorCode)
+    },
+  })
+
+  if (result.status === 'pending' && finalState === 'failed') {
+    logger.error(
+      `ClickHouse tweet purge failed after its retry limit; operator action needed (purge_id=${request.id}, code=${result.errorCode})`,
+    )
+  } else if (result.status === 'completed') {
+    logger.info(
+      `ClickHouse tweet purge completed (purge_id=${request.id}, reason=${request.reason}, tombstoned=${result.tombstoned})`,
+    )
+  } else {
+    logger.warn(
+      `ClickHouse tweet purge remains pending (purge_id=${request.id}, code=${result.errorCode})`,
+    )
+  }
+}
+
+/**
+ * Drain private.archive_clickhouse_graph_purge. Likes/follows requests need
+ * the graph schema; member tweet deletions ('tweets') need only the tweet
+ * tables, so they drain whenever the sink is up. The two lists have separate
+ * per-run limits and graph requests (opt-outs) run first.
+ */
+async function retryPendingClickHousePurges(
+  sql: Sql,
+  sink: ArchiveClickHouseSink,
+  graphEnabled: boolean,
+): Promise<void> {
+  const due = await selectDuePurgeRequests(sql, {
+    graphEnabled,
+    graphLimit: CONFIG.ARCHIVE_CLICKHOUSE_GRAPH_PURGE_BATCH,
+    tweetLimit: CONFIG.ARCHIVE_CLICKHOUSE_TWEET_PURGE_BATCH,
+  })
+  // Scraper attribution (no-op unless enabled): write the purge markers for
+  // the whole batch and wait once (90 seconds) before any attribution delete.
+  // Nothing is held during the wait: the due rows were read in autocommit,
+  // each request takes its policy lock in its own short transaction later,
+  // and no upload has been claimed yet, so no commit lease is open.
+  await purgeScraperAttribution.prepare(
+    attributionTargetsForPurges([...due.graph, ...due.tweets]),
+  )
+  for (const request of due.graph) {
     await attemptClickHouseGraphPurge(
       sql,
       sink,
       request as unknown as ArchiveGraphPurgeRequest,
+    )
+  }
+  for (const request of due.tweets) {
+    await attemptClickHouseTweetPurge(
+      sql,
+      sink,
+      request as unknown as ArchiveTweetPurgeRequest & { attempt_count: number },
     )
   }
 }
@@ -1693,9 +1777,11 @@ async function main() {
           await clickHouseSink.tweetAuthorLookupHealthCheck()
         }
         await retryPendingClickHouseDeliveries(sql, clickHouseSink)
-        if (CONFIG.ARCHIVE_CLICKHOUSE_GRAPH_ENABLED) {
-          await retryPendingClickHouseGraphPurges(sql, clickHouseSink)
-        }
+        await retryPendingClickHousePurges(
+          sql,
+          clickHouseSink,
+          CONFIG.ARCHIVE_CLICKHOUSE_GRAPH_ENABLED,
+        )
       } catch (error) {
         const code =
           error instanceof ArchiveClickHouseError

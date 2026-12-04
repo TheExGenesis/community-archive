@@ -9,15 +9,23 @@ import {
   type ArchiveGraphPurgePlan,
   type ArchiveGraphPurgeRequest,
   type ArchivePolicyDecisions,
+  type ArchiveTweetPurgeRequest,
   ArchiveClickHouseSink,
   attemptArchiveClickHouseDelivery,
   attemptArchiveGraphPurge,
+  attemptArchiveTweetPurge,
+  ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS,
+  attributionTargetsForPurges,
+  nextTweetPurgeRetry,
+  scraperAttributionPurgerFromEnv,
+  type ScraperAttributionPurgeTarget,
   buildArchiveClickHouseBatch,
   buildArchiveGraphBatch,
   buildArchiveTombstoneBatch,
   collectArchivePolicyCandidates,
   createArchiveClickHouseManifest,
   planArchiveGraphPurge,
+  planArchiveTweetPurge,
 } from './archive_clickhouse'
 
 const archive = {
@@ -663,6 +671,379 @@ test('a purge completes its duplicates and runs no ClickHouse work under the loc
   assert.equal(pendingCode, 'archive_clickhouse_graph_purge_failed')
 })
 
+const tweetPurge = (
+  overrides: Partial<ArchiveTweetPurgeRequest> = {},
+): ArchiveTweetPurgeRequest => ({
+  id: '7',
+  purge_scope: 'tweets',
+  account_id: '111',
+  reason: 'delete_own_tweets',
+  tweet_ids: ['30', '20', '30'],
+  ...overrides,
+})
+
+test('a tweet purge plan keeps only valid, de-duplicated tweet IDs', () => {
+  assert.deepEqual(planArchiveTweetPurge(tweetPurge()), {
+    accountId: '111',
+    tweetIds: ['20', '30'],
+    requestId: '7',
+  })
+  assert.deepEqual(
+    planArchiveTweetPurge(tweetPurge({ reason: 'operator_backfill' })).tweetIds,
+    ['20', '30'],
+  )
+  for (const invalid of [
+    tweetPurge({ tweet_ids: [] }),
+    tweetPurge({ tweet_ids: null }),
+    tweetPurge({ tweet_ids: ['20', 'abc'] }),
+    tweetPurge({ tweet_ids: ['18446744073709551616'] }),
+    tweetPurge({ tweet_ids: Array.from({ length: 101 }, (_, i) => String(i + 1)) }),
+    tweetPurge({ account_id: 'policy_unknown:1' }),
+    tweetPurge({ reason: 'policy_tombstone' as never }),
+    tweetPurge({ purge_scope: 'account' as never }),
+  ]) {
+    assert.throws(() => planArchiveTweetPurge(invalid), /invalid_tweet_purge_request/)
+  }
+})
+
+test('tweet purges back off exponentially and stop failed after the attempt cap', () => {
+  assert.deepEqual(nextTweetPurgeRetry(0), { state: 'pending', delaySeconds: 300 })
+  assert.deepEqual(nextTweetPurgeRetry(1), { state: 'pending', delaySeconds: 600 })
+  assert.deepEqual(nextTweetPurgeRetry(3), { state: 'pending', delaySeconds: 2400 })
+  // Capped at six hours.
+  assert.deepEqual(nextTweetPurgeRetry(7), { state: 'pending', delaySeconds: 21600 })
+  assert.deepEqual(
+    nextTweetPurgeRetry(ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS - 2),
+    { state: 'pending', delaySeconds: 21600 },
+  )
+  assert.deepEqual(nextTweetPurgeRetry(ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS - 1), { state: 'failed' })
+  assert.deepEqual(nextTweetPurgeRetry(99), { state: 'failed' })
+  // Garbage attempt counts never shorten the delay below the first step.
+  assert.deepEqual(nextTweetPurgeRetry(Number.NaN), { state: 'pending', delaySeconds: 300 })
+})
+
+const NO_WAIT = { markerWaitMs: 0 }
+const ATTRIBUTION_ENV = {
+  ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED: 'true',
+  ATTRIBUTION_PURGE_CLICKHOUSE_URL: 'http://clickhouse.invalid:8123',
+  ATTRIBUTION_PURGE_CLICKHOUSE_USER: 'ca_attribution_purger',
+  ATTRIBUTION_PURGE_CLICKHOUSE_PASSWORD: 'secret',
+}
+
+/** A fake ClickHouse: answers counts from a script, records every statement. */
+function fakeAttributionClickHouse(counts: string[], failWith?: { status: number; code: string }) {
+  const calls: Array<{ query: string; params: Record<string, string>; user: string }> = []
+  const fetchImpl = (async (input: URL, init: RequestInit) => {
+    const params = Object.fromEntries(
+      [...input.searchParams].filter(([key]) => key.startsWith('param_')),
+    )
+    const auth = Buffer.from(String((init.headers as Record<string, string>).Authorization).slice(6), 'base64')
+      .toString()
+    calls.push({ query: String(init.body), params, user: auth.split(':')[0] })
+    if (failWith) {
+      return new Response('Code: 81. DB::Exception: echoes 123456', {
+        status: failWith.status,
+        headers: { 'X-ClickHouse-Exception-Code': failWith.code },
+      })
+    }
+    const body = String(init.body).startsWith('SELECT') ? `${counts.shift() ?? '0'}\n` : ''
+    return new Response(body, { status: 200 })
+  }) as unknown as typeof fetch
+  return { calls, fetchImpl }
+}
+
+test('scraper attribution purge is a no-op unless its flag is on', async () => {
+  const { calls, fetchImpl } = fakeAttributionClickHouse([])
+  await scraperAttributionPurgerFromEnv({}, fetchImpl)({ kind: 'account', requestId: '1', accountId: '2' })
+  assert.equal(calls.length, 0)
+})
+
+test('scraper attribution purge fails closed without credentials or the private database', async () => {
+  await assert.rejects(
+    scraperAttributionPurgerFromEnv({ ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED: 'true' })({
+      kind: 'account',
+      requestId: '1',
+      accountId: '2',
+    }),
+    { code: 'attribution_purge_unconfigured' },
+  )
+  for (const [code, expected] of [
+    ['81', 'attribution_database_missing'],
+    ['60', 'attribution_table_missing'],
+    ['497', 'attribution_access_denied'],
+    // Any other marker failure has its own code.
+    ['999', 'attribution_marker_insert_failed'],
+  ]) {
+    const { fetchImpl } = fakeAttributionClickHouse([], { status: code === '999' ? 500 : 404, code })
+    await assert.rejects(
+      scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, fetchImpl, NO_WAIT)({
+        kind: 'account',
+        requestId: '1',
+        accountId: '2',
+      }),
+      (error: { code: string; message: string }) => {
+        assert.equal(error.code, expected)
+        // The response body (which can echo ids) never reaches the error.
+        assert.doesNotMatch(error.message, /123456/)
+        return true
+      },
+    )
+  }
+})
+
+test('an opt-out deletes attribution of the account\'s tweets and of its captures', async () => {
+  // account: 3 rows then 0; scraper: 2 rows then 0.
+  const { calls, fetchImpl } = fakeAttributionClickHouse(['3', '0', '2', '0'])
+  await scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, fetchImpl, NO_WAIT)({
+    kind: 'account',
+    requestId: '9',
+    accountId: '111',
+  })
+  assert.ok(calls.every((call) => call.user === 'ca_attribution_purger'))
+  // Markers first: the account and the scraper, before any count or delete.
+  assert.equal(
+    calls[0].query,
+    "INSERT INTO community_archive_private.tweet_scraper_attribution_purges (kind, value, reason) VALUES ('account', toString({account:UInt64}), 'policy_tombstone'), ('scraper', toString({account:UInt64}), 'policy_tombstone')",
+  )
+  assert.deepEqual(calls[0].params, { param_account: '111' })
+  const deletes = calls.filter((call) => call.query.startsWith('ALTER'))
+  assert.equal(deletes.length, 2)
+  assert.match(
+    deletes[0].query,
+    /^ALTER TABLE community_archive_private\.tweet_scraper_attribution DELETE WHERE tweet_id IN \(SELECT tweet_id FROM community_archive\.tweet_analytics_versions WHERE account_id = \{account:UInt64\}\)\s+SETTINGS mutations_sync = 2$/,
+  )
+  assert.deepEqual(deletes[0].params, { param_account: '111' })
+  assert.match(deletes[1].query, /DELETE WHERE scraper_user_id = \{scraper:String\}/)
+  assert.deepEqual(deletes[1].params, { param_scraper: '111' })
+})
+
+test('a tweet purge deletes attribution only for tweets the requester authored', async () => {
+  const { calls, fetchImpl } = fakeAttributionClickHouse(['1', '0'])
+  await scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, fetchImpl, NO_WAIT)({
+    kind: 'tweets',
+    requestId: '9',
+    accountId: '111',
+    tweetIds: ['20', '30'],
+  })
+  const [marker, , del] = calls
+  // One marker per requested tweet the requester authored.
+  assert.equal(
+    marker.query,
+    "INSERT INTO community_archive_private.tweet_scraper_attribution_purges (kind, value, reason) SELECT DISTINCT 'tweet', toString(tweet_id), {reason:String} FROM community_archive.tweet_analytics_versions WHERE account_id = {account:UInt64} AND tweet_id IN {tweets:Array(UInt64)}",
+  )
+  assert.deepEqual(marker.params, {
+    param_account: '111',
+    param_tweets: '[20,30]',
+    param_reason: 'delete_own_tweets',
+  })
+  assert.match(
+    del.query,
+    /DELETE WHERE tweet_id IN \{tweets:Array\(UInt64\)\} AND tweet_id IN \(SELECT tweet_id FROM community_archive\.tweet_analytics_versions WHERE account_id = \{account:UInt64\} AND tweet_id IN \{tweets:Array\(UInt64\)\}\)/,
+  )
+  assert.deepEqual(del.params, { param_account: '111', param_tweets: '[20,30]' })
+
+  // Nothing matches: markers are still written, but no mutation runs.
+  const quiet = fakeAttributionClickHouse(['0'])
+  await scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, quiet.fetchImpl, NO_WAIT)({
+    kind: 'tweets',
+    requestId: '9',
+    accountId: '111',
+    tweetIds: ['20'],
+  })
+  assert.deepEqual(quiet.calls.map((call) => call.query.split(' ')[0]), ['INSERT', 'SELECT'])
+
+  // Rows left after the delete: the request stays pending.
+  const stuck = fakeAttributionClickHouse(['1', '1'])
+  await assert.rejects(
+    scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, stuck.fetchImpl, NO_WAIT)({
+      kind: 'tweets',
+      requestId: '9',
+      accountId: '111',
+      tweetIds: ['20'],
+    }),
+    { code: 'attribution_purge_incomplete' },
+  )
+  await assert.rejects(
+    scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, stuck.fetchImpl, NO_WAIT)({
+      kind: 'tweets',
+      requestId: '9',
+      accountId: '111',
+      tweetIds: ['20 OR 1=1'],
+    }),
+    { code: 'invalid_attribution_purge_request' },
+  )
+})
+
+test('a batch writes every marker, waits once, then purges without waiting again', async () => {
+  const { calls, fetchImpl } = fakeAttributionClickHouse([])
+  const sleeps: number[] = []
+  let clock = 1_000
+  const purger = scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, fetchImpl, {
+    sleep: async (ms) => {
+      sleeps.push(ms)
+      clock += ms
+    },
+    now: () => clock,
+  })
+  const targets = attributionTargetsForPurges([
+    { id: '1', purge_scope: 'account', account_id: '111', reason: 'policy_tombstone' },
+    // An archive deletion leaves attribution alone: no marker.
+    { id: '2', purge_scope: 'account', account_id: '222', reason: 'delete_user_archive' },
+    { id: '3', purge_scope: 'tweets', account_id: '333', reason: 'operator_backfill', tweet_ids: ['9', '8', '9'] },
+  ])
+  assert.deepEqual(targets, [
+    { kind: 'account', requestId: '1', accountId: '111' },
+    { kind: 'tweets', requestId: '3', accountId: '333', tweetIds: ['8', '9'], reason: 'operator_backfill' },
+  ])
+  await purger.prepare(targets)
+  assert.deepEqual(sleeps, [90_000])
+  assert.deepEqual(calls.map((call) => call.query.split(' ')[0]), ['INSERT', 'INSERT'])
+  assert.equal(calls[1].params.param_reason, 'operator_backfill')
+
+  calls.length = 0
+  await purger({ kind: 'account', requestId: '1', accountId: '111' })
+  await purger({ kind: 'tweets', requestId: '3', accountId: '333', tweetIds: ['8', '9'] })
+  // No second wait and no second marker: counts only (nothing matches).
+  assert.deepEqual(sleeps, [90_000])
+  assert.deepEqual(calls.map((call) => call.query.split(' ')[0]), ['SELECT', 'SELECT', 'SELECT'])
+
+  // A request the batch did not prepare writes its own markers and waits.
+  calls.length = 0
+  await purger({ kind: 'account', requestId: '4', accountId: '444' })
+  assert.deepEqual(sleeps, [90_000, 90_000])
+  assert.equal(calls[0].query.split(' ')[0], 'INSERT')
+})
+
+test('a failed marker insert keeps that request pending and deletes nothing', async () => {
+  const failing = fakeAttributionClickHouse([], { status: 500, code: '999' })
+  const sleeps: number[] = []
+  const purger = scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, failing.fetchImpl, {
+    sleep: async (ms) => void sleeps.push(ms),
+  })
+  await purger.prepare([{ kind: 'account', requestId: '1', accountId: '111' }])
+  // Nothing was marked, so there is nothing to wait for.
+  assert.deepEqual(sleeps, [])
+  failing.calls.length = 0
+  await assert.rejects(purger({ kind: 'account', requestId: '1', accountId: '111' }), {
+    code: 'attribution_marker_insert_failed',
+  })
+  assert.equal(failing.calls.length, 0)
+})
+
+test('the scraper attribution hook runs after a successful purge and before completion', async () => {
+  const events: string[] = []
+  const targets: ScraperAttributionPurgeTarget[] = []
+  const hook = async (target: ScraperAttributionPurgeTarget) => {
+    events.push(`attribution:${target.kind}`)
+    targets.push(target)
+  }
+  await attemptArchiveTweetPurge({
+    request: tweetPurge(),
+    sink: { tombstoneTweets: async () => (events.push('tombstone'), { tombstoned: 1 }) },
+    purgeScraperAttribution: hook,
+    markCompleted: async () => {
+      events.push('complete')
+    },
+    markPending: async () => assert.fail('must not remain pending'),
+  })
+  assert.deepEqual(events, ['tombstone', 'attribution:tweets', 'complete'])
+  assert.deepEqual(targets[0], {
+    kind: 'tweets',
+    requestId: '7',
+    accountId: '111',
+    tweetIds: ['20', '30'],
+    reason: 'delete_own_tweets',
+  })
+
+  // An opt-out removes the account's attribution; an archive deletion does not.
+  const graphState = {
+    requestPending: true,
+    existingUploadIds: [],
+    ownerBlocked: true,
+    maxUploadId: '12',
+    coveredRequestIds: [],
+  }
+  for (const reason of ['policy_tombstone', 'delete_user_archive'] as const) {
+    events.length = 0
+    await attemptArchiveGraphPurge({
+      request: { id: '42', purge_scope: 'account', account_id: '111', archive_upload_id: null, reason },
+      readStateUnderPolicyLock: async () => graphState,
+      sink: { purgeGraph: async () => void events.push('purge') },
+      purgeScraperAttribution: hook,
+      markCompleted: async () => void events.push('complete'),
+      markPending: async () => assert.fail('must not remain pending'),
+    })
+    assert.deepEqual(
+      events,
+      reason === 'policy_tombstone'
+        ? ['purge', 'attribution:account', 'complete']
+        : ['purge', 'complete'],
+    )
+  }
+
+  // A failing hook keeps the request pending.
+  let pending = ''
+  const failed = await attemptArchiveTweetPurge({
+    request: tweetPurge(),
+    sink: { tombstoneTweets: async () => ({ tombstoned: 1 }) },
+    purgeScraperAttribution: scraperAttributionPurgerFromEnv({
+      ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED: 'true',
+    }),  // enabled without credentials
+    markCompleted: async () => assert.fail('must not complete'),
+    markPending: async (code) => {
+      pending = code
+    },
+  })
+  assert.equal(failed.status, 'pending')
+  assert.equal(pending, 'attribution_purge_unconfigured')
+})
+
+test('a tweet purge completes after the sink tombstones, and stays pending on failure', async () => {
+  const events: string[] = []
+  const ok = await attemptArchiveTweetPurge({
+    request: tweetPurge(),
+    sink: {
+      tombstoneTweets: async (plan) => {
+        events.push(`tombstone:${plan.accountId}:${plan.tweetIds.join(',')}`)
+        return { tombstoned: 2 }
+      },
+    },
+    markCompleted: async () => {
+      events.push('complete')
+    },
+    markPending: async () => assert.fail('must not remain pending'),
+  })
+  assert.deepEqual(ok, { status: 'completed', tombstoned: 2 })
+  assert.deepEqual(events, ['tombstone:111:20,30', 'complete'])
+
+  let pendingCode = ''
+  const invalid = await attemptArchiveTweetPurge({
+    request: tweetPurge({ tweet_ids: [] }),
+    sink: { tombstoneTweets: async () => assert.fail('must not reach ClickHouse') },
+    markCompleted: async () => assert.fail('must not complete'),
+    markPending: async (code) => {
+      pendingCode = code
+    },
+  })
+  assert.deepEqual(invalid, { status: 'pending', errorCode: 'invalid_tweet_purge_request' })
+  assert.equal(pendingCode, 'invalid_tweet_purge_request')
+
+  const failed = await attemptArchiveTweetPurge({
+    request: tweetPurge(),
+    sink: {
+      tombstoneTweets: async () => {
+        throw new Error('ClickHouse said SENTINEL')
+      },
+    },
+    markCompleted: async () => assert.fail('must not complete'),
+    markPending: async (code) => {
+      pendingCode = code
+    },
+  })
+  // Error text can echo tweet content; only a fixed code is recorded.
+  assert.deepEqual(failed, { status: 'pending', errorCode: 'archive_clickhouse_tweet_purge_failed' })
+})
+
 // Opt-in: CLICKHOUSE_TEST_URL=http://127.0.0.1:8123 CLICKHOUSE_TEST_USER=...
 // CLICKHOUSE_TEST_PASSWORD=... against a scratch server with
 // ops/clickhouse-likes-follows/schema.sql applied. Never point it at production.
@@ -746,5 +1127,186 @@ test(
 
     // Purges are idempotent once nothing remains.
     await sink.purgeGraph({ accountId: owner, archiveUploadId: null, keepUploadIds: [], maxUploadId: '9004', purgeLikedTweetAuthor: true, requestId: '3' })
+  },
+)
+
+// Opt-in, same scratch server as above with ops/clickhouse-test/analytics-schema.sql
+// (tweet tables) applied. Never point it at production.
+test(
+  'ClickHouse tweet purge tombstones only the requesting account\'s live tweets',
+  { skip: !integrationUrl && 'CLICKHOUSE_TEST_URL is not set' },
+  async () => {
+    const database = process.env.CLICKHOUSE_TEST_DATABASE || 'community_archive'
+    const sink = new ArchiveClickHouseSink(
+      integrationUrl!,
+      database,
+      process.env.CLICKHOUSE_TEST_USER || 'default',
+      process.env.CLICKHOUSE_TEST_PASSWORD || '',
+    )
+    await sink.healthCheck()
+    const execute = async (sql: string) => {
+      const response = await fetch(integrationUrl!, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${process.env.CLICKHOUSE_TEST_USER || 'default'}:${process.env.CLICKHOUSE_TEST_PASSWORD || ''}`).toString('base64')}`,
+        },
+        body: sql,
+      })
+      assert.equal(response.ok, true, await response.clone().text())
+      return (await response.text()).trim()
+    }
+    const rows = (sql: string) => execute(`${sql} FORMAT TSV`)
+    const owner = '98765432100000002'
+    const other = '98765432100000003'
+    const [mine, mineOld, theirs, absent] = [
+      '1900000000000000001',
+      '1900000000000000002',
+      '1900000000000000003',
+      '1900000000000000004',
+    ]
+    const ids = [mine, mineOld, theirs, absent]
+    for (const table of [
+      'tweet_content_versions',
+      'tweet_engagement_observations',
+      'tweet_analytics_versions',
+    ]) {
+      await execute(`ALTER TABLE ${database}.${table} DELETE WHERE tweet_id IN (${ids.join(',')}) SETTINGS mutations_sync = 2`)
+    }
+    // Two live tweets of the owner (one with a future-dated version, as a
+    // clock-skewed writer could leave), one of another account.
+    const version = (tweetId: string, accountId: string, observed: string) => `
+      (${tweetId}, ${accountId}, '2021-03-04 05:06:07.000', 'text ${tweetId}', NULL, NULL, NULL, 5, 1, 0, 'archive_upload', 'archive:1:tweet:${tweetId}', ${observed})`
+    await execute(`INSERT INTO ${database}.tweet_analytics_versions
+      (tweet_id, account_id, created_at, full_text, reply_to_tweet_id, reply_to_user_id, reply_to_username, favorite_count, retweet_count, is_tombstone, source, event_id, observed_at)
+      VALUES ${version(mine, owner, 'now64(3) - 60')}, ${version(mineOld, owner, "now64(3) + toIntervalHour(1)")}, ${version(theirs, other, 'now64(3) - 60')}`)
+    await execute(`INSERT INTO ${database}.tweet_content_versions
+      (tweet_id, account_id, created_at, full_text, reply_to_tweet_id, reply_to_user_id, reply_to_username, is_tombstone, source, event_id, observed_at)
+      VALUES (${mine}, ${owner}, '2021-03-04 05:06:07.000', 'text', NULL, NULL, NULL, 0, 'archive_upload', 'archive:1:tweet:${mine}', now64(3) - 60)`)
+
+    const liveFinal = (accountId: string) => rows(`
+      SELECT arrayStringConcat(arraySort(groupArray(toString(tweet_id))), ',')
+      FROM ${database}.tweet_analytics_versions FINAL
+      WHERE account_id = ${accountId} AND is_tombstone = 0 AND tweet_id IN (${ids.join(',')})`)
+    assert.equal(await liveFinal(owner), [mine, mineOld].join(','))
+
+    // The request names another account's tweet and an unknown ID too.
+    const result = await sink.tombstoneTweets({ accountId: owner, tweetIds: ids, requestId: '91' })
+    assert.deepEqual(result, { tombstoned: 2 })
+    assert.equal(await liveFinal(owner), '')
+    assert.equal(await liveFinal(other), theirs)
+
+    // Latest-version readers see a content-free tombstone that keeps the
+    // account and created_at, and the content table agrees.
+    assert.equal(await rows(`
+      SELECT concat(toString(t.1), ':', toString(t.2), ':', toString(t.3), ':', t.4)
+      FROM (SELECT argMax(tuple(is_tombstone, account_id, created_at, full_text), tuple(observed_at, source, event_id)) AS t
+            FROM ${database}.tweet_analytics_versions WHERE tweet_id = ${mineOld})`),
+      `1:${owner}:2021-03-04 05:06:07.000:`)
+    assert.equal(await rows(`
+      SELECT argMax(is_tombstone, tuple(observed_at, source, event_id))
+      FROM ${database}.tweet_content_versions WHERE tweet_id = ${mine}`), '1')
+    assert.equal(await rows(`
+      SELECT argMax(favorite_count, tuple(observed_at, source, event_id))
+      FROM ${database}.tweet_engagement_observations WHERE tweet_id = ${mine}`), '0')
+
+    // Idempotent: nothing left to tombstone, nothing written.
+    const before = await rows(`SELECT count() FROM ${database}.tweet_analytics_versions WHERE tweet_id IN (${ids.join(',')})`)
+    assert.deepEqual(
+      await sink.tombstoneTweets({ accountId: owner, tweetIds: ids, requestId: '91' }),
+      { tombstoned: 0 },
+    )
+    assert.equal(
+      await rows(`SELECT count() FROM ${database}.tweet_analytics_versions WHERE tweet_id IN (${ids.join(',')})`),
+      before,
+    )
+  },
+)
+
+// Opt-in: the CLICKHOUSE_TEST_* administrator plus ATTRIBUTION_PURGE_TEST_USER
+// and _PASSWORD for a ca_attribution_purger created by the control-panel
+// ops/clickhouse-tweet-attribution schema.sql, access.sql and views.sql on the
+// same scratch server. Never point it at production.
+const attributionUser = process.env.ATTRIBUTION_PURGE_TEST_USER
+test(
+  'attribution purge deletes as ca_attribution_purger with its column-limited grants',
+  {
+    skip:
+      !(integrationUrl && attributionUser) &&
+      'CLICKHOUSE_TEST_URL and ATTRIBUTION_PURGE_TEST_USER are not set',
+  },
+  async () => {
+    const admin = async (query: string) => {
+      const response = await fetch(integrationUrl!, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${process.env.CLICKHOUSE_TEST_USER || 'default'}:${process.env.CLICKHOUSE_TEST_PASSWORD || ''}`).toString('base64')}`,
+        },
+        body: query,
+      })
+      const text = await response.text()
+      assert.ok(response.ok, text)
+      return text.trim()
+    }
+    const base = 8_800_000_000_000 + Math.floor(Math.random() * 1_000_000) * 10
+    const [owner, other, scraper] = [String(base + 1), String(base + 2), String(base + 3)]
+    const [t1, t2, t3, t4] = [base + 11, base + 12, base + 13, base + 14]
+    await admin(`INSERT INTO community_archive.tweet_analytics_versions
+      (tweet_id, account_id, created_at, full_text, favorite_count, retweet_count, is_tombstone, source, event_id, observed_at)
+      VALUES (${t1}, ${owner}, now64(3), 'x', 0, 0, 0, 'test', 'a', now64(3)),
+             (${t2}, ${owner}, now64(3), 'x', 0, 0, 1, 'test', 'b', now64(3)),
+             (${t3}, ${other}, now64(3), 'x', 0, 0, 0, 'test', 'c', now64(3)),
+             (${t4}, ${owner}, now64(3), 'x', 0, 0, 0, 'test', 'd', now64(3))`)
+    const table = 'community_archive_private.tweet_scraper_attribution'
+    await admin(`INSERT INTO ${table} (tweet_id, scraper_user_id, captured_at, source) VALUES
+      (${t1}, '${scraper}', now64(3), 'test'), (${t2}, '${scraper}', now64(3), 'test'),
+      (${t2}, 'system', now64(3), 'test'), (${t3}, '${scraper}', now64(3), 'test'),
+      (${t3}, '${owner}', now64(3), 'test')`)
+    const left = () =>
+      admin(`SELECT arrayStringConcat(arraySort(groupArray(concat(toString(tweet_id), ':', scraper_user_id))), ',')
+             FROM ${table} WHERE tweet_id IN (${t1}, ${t2}, ${t3})`)
+    const purge = scraperAttributionPurgerFromEnv({
+      ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED: 'true',
+      ATTRIBUTION_PURGE_CLICKHOUSE_URL: integrationUrl,
+      ATTRIBUTION_PURGE_CLICKHOUSE_USER: attributionUser,
+      ATTRIBUTION_PURGE_CLICKHOUSE_PASSWORD: process.env.ATTRIBUTION_PURGE_TEST_PASSWORD,
+    }, fetch, { markerWaitMs: 0 })
+    const markerTable = 'community_archive_private.tweet_scraper_attribution_purges'
+    const markers = () =>
+      admin(`SELECT arrayStringConcat(arraySort(groupArray(concat(kind, ':', value, ':', reason))), ',')
+             FROM ${markerTable}
+             WHERE value IN ('${owner}', '${t1}', '${t2}', '${t3}', '${t4}')`)
+
+    try {
+      // Markers are written even when no attribution row matches (rows may
+      // sit in the writer's spool): t4 has none.
+      await purge({ kind: 'tweets', requestId: '0', accountId: owner, tweetIds: [String(t4)] })
+      assert.equal(await markers(), `tweet:${t4}:delete_own_tweets`)
+
+      // (b) The member asks for t1 and someone else's t3: only t1 goes, and
+      // only t1 gets a marker.
+      await purge({ kind: 'tweets', requestId: '1', accountId: owner, tweetIds: [String(t1), String(t3)] })
+      assert.equal(
+        await left(),
+        [`${t2}:${scraper}`, `${t2}:system`, `${t3}:${owner}`, `${t3}:${scraper}`].sort().join(','),
+      )
+      assert.equal(
+        await markers(),
+        [`tweet:${t1}:delete_own_tweets`, `tweet:${t4}:delete_own_tweets`].sort().join(','),
+      )
+      // A retry finds nothing and issues no mutation.
+      await purge({ kind: 'tweets', requestId: '1', accountId: owner, tweetIds: [String(t1), String(t3)] })
+
+      // (a) + (c) The owner opts out: every tweet they authored (t2 is
+      // tombstoned in ClickHouse and still counts) and everything they captured.
+      await purge({ kind: 'account', requestId: '2', accountId: owner })
+      assert.equal(await left(), `${t3}:${scraper}`)
+      assert.match(await markers(), new RegExp(`account:${owner}:policy_tombstone`))
+      assert.match(await markers(), new RegExp(`scraper:${owner}:policy_tombstone`))
+      await purge({ kind: 'account', requestId: '2', accountId: owner })
+    } finally {
+      await admin(`ALTER TABLE ${table} DELETE WHERE tweet_id IN (${t1}, ${t2}, ${t3}) SETTINGS mutations_sync = 2`)
+      await admin(`ALTER TABLE community_archive.tweet_analytics_versions DELETE WHERE tweet_id IN (${t1}, ${t2}, ${t3}, ${t4}) SETTINGS mutations_sync = 2`)
+      await admin(`ALTER TABLE ${markerTable} DELETE WHERE value IN ('${owner}', '${t1}', '${t2}', '${t3}', '${t4}') SETTINGS mutations_sync = 2`)
+    }
   },
 )

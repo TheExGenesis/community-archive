@@ -138,7 +138,15 @@ export function analyticsGatewayRequestUrl(
     /^\d{1,20}$/.test(cleanPath[1]) &&
     cleanPath[2] === 'own-tweets'
   ) {
-    allowedParams = new Set(['kind', 'sort', 'limit', 'offset'])
+    // q and older_than_years: the settings cleanup list (src/lib/ownTweetsList.ts).
+    allowedParams = new Set([
+      'q',
+      'kind',
+      'older_than_years',
+      'sort',
+      'limit',
+      'offset',
+    ])
   } else if (
     cleanPath.length === 3 &&
     cleanPath[0] === 'user' &&

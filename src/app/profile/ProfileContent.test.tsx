@@ -400,6 +400,51 @@ test('searches with a cleanup pattern and bulk-deletes the selected matches', as
   expect(screen.queryByText('damn tweet 1')).not.toBeInTheDocument()
 })
 
+test('pages by the gateway offset, steps back after a deletion and drops overlap', async () => {
+  const interaction = userEvent.setup()
+  jest.spyOn(window, 'confirm').mockReturnValue(true)
+  const row = (id: string) => ({
+    tweet_id: id,
+    created_at: '2016-01-01T00:00:00Z',
+    full_text: `paged tweet ${id}`,
+    favorite_count: 0,
+    retweet_count: 0,
+  })
+  // Page one read 3 rows but one was hidden as already deleted.
+  mockSearchOwnTweets
+    .mockResolvedValueOnce({
+      tweets: [row('9'), row('8')],
+      hasMore: true,
+      nextOffset: 3,
+    })
+    .mockResolvedValueOnce({
+      tweets: [row('8'), row('6')],
+      hasMore: false,
+      nextOffset: 5,
+    })
+  mockRpc.mockResolvedValue({ data: [{ deleted_tweets: 1 }], error: null })
+  render(<ProfileContent user={user} initialOptInData={null} archives={[]} />)
+  await interaction.click(screen.getByRole('tab', { name: 'My Tweets' }))
+  expect(await screen.findByText('paged tweet 9')).toBeVisible()
+
+  await interaction.click(screen.getByRole('button', { name: 'Delete tweet 9' }))
+  await waitFor(() =>
+    expect(mockRpc).toHaveBeenCalledWith('delete_own_tweets', {
+      p_tweet_ids: ['9'],
+    }),
+  )
+  await waitFor(() =>
+    expect(screen.queryByText('paged tweet 9')).not.toBeInTheDocument(),
+  )
+
+  await interaction.click(screen.getByRole('button', { name: 'Load more' }))
+  expect(mockSearchOwnTweets).toHaveBeenLastCalledWith(
+    expect.objectContaining({ offset: 2 }),
+  )
+  expect(await screen.findByText('paged tweet 6')).toBeVisible()
+  expect(screen.getAllByText('paged tweet 8')).toHaveLength(1)
+})
+
 test('free-text search sends the query with the chosen filters', async () => {
   mockSearchOwnTweets.mockResolvedValue({ tweets: [], hasMore: false })
   render(<ProfileContent user={user} initialOptInData={null} archives={[]} />)

@@ -10,6 +10,9 @@ export const ARCHIVE_CLICKHOUSE_TOMBSTONE_SOURCE =
   'archive_upload_policy_tombstone'
 export const ARCHIVE_CLICKHOUSE_GRAPH_PURGE_SOURCE =
   'archive_graph_policy_purge'
+export const ARCHIVE_CLICKHOUSE_TWEET_PURGE_SOURCE = 'member_tweet_deletion'
+/** private.archive_clickhouse_graph_purge carries at most this many tweet IDs. */
+export const ARCHIVE_TWEET_PURGE_MAX_IDS = 100
 export const ARCHIVE_CLICKHOUSE_GRAPH_TABLES = [
   'account_likes',
   'liked_tweet_versions',
@@ -108,7 +111,9 @@ export type ArchiveGraphPurgeReason =
   | 'delete_single_archive'
   | 'policy_tombstone'
 
-/** A row of private.archive_clickhouse_graph_purge. */
+export type ArchiveTweetPurgeReason = 'delete_own_tweets' | 'operator_backfill'
+
+/** A likes/follows row of private.archive_clickhouse_graph_purge. */
 export interface ArchiveGraphPurgeRequest {
   id: string | number
   purge_scope: 'account' | 'archive_upload'
@@ -116,6 +121,423 @@ export interface ArchiveGraphPurgeRequest {
   archive_upload_id: string | number | null
   reason: ArchiveGraphPurgeReason
 }
+
+/** A 'tweets' row of private.archive_clickhouse_graph_purge. */
+export interface ArchiveTweetPurgeRequest {
+  id: string | number
+  purge_scope: 'tweets'
+  account_id: string
+  reason: ArchiveTweetPurgeReason
+  /** text[] in PostgreSQL; read as JSON so older schemas still parse. */
+  tweet_ids: unknown
+}
+
+/**
+ * Tombstone these tweets in ClickHouse, but only where the tweet's current
+ * owner there is `accountId`: the request is the member's own deletion, and
+ * PostgreSQL no longer holds the corpus that could prove ownership.
+ */
+export interface ArchiveTweetPurgePlan {
+  accountId: string
+  tweetIds: string[]
+  requestId: string
+}
+
+export interface ArchiveTweetPurgeResult {
+  /** Tweets that were live and owned by the account before this run. */
+  tombstoned: number
+}
+
+/**
+ * Scraper attribution (tweet ID -> scraper ID) lives in the private ClickHouse
+ * database `community_archive_private` (control-panel
+ * ops/clickhouse-tweet-attribution). Its rows must go when a member deletes
+ * tweets or an account opts out. The purge handlers call this after ClickHouse
+ * confirmed the tweet or account purge and before the request is marked
+ * completed, so a failure here keeps the request pending and retried.
+ */
+export type ScraperAttributionPurgeTarget =
+  | {
+      kind: 'tweets'
+      requestId: string
+      accountId: string
+      tweetIds: string[]
+      /** Recorded on the marker; defaults to delete_own_tweets. */
+      reason?: ArchiveTweetPurgeReason
+    }
+  | { kind: 'account'; requestId: string; accountId: string }
+
+/**
+ * Call it per request to purge; call prepare() first with every target of a
+ * batch to write all purge markers and wait once (see ArchiveAttributionPurger).
+ */
+export interface ScraperAttributionPurger {
+  (target: ScraperAttributionPurgeTarget): Promise<void>
+  prepare(targets: ScraperAttributionPurgeTarget[]): Promise<void>
+}
+
+function attributionPurger(
+  purge: (target: ScraperAttributionPurgeTarget) => Promise<void>,
+  prepare: (targets: ScraperAttributionPurgeTarget[]) => Promise<void> = async () => {},
+): ScraperAttributionPurger {
+  return Object.assign(purge, { prepare })
+}
+
+/** The attribution targets of a batch of due purge requests. */
+export function attributionTargetsForPurges(
+  requests: Array<{
+    id: string | number
+    purge_scope: string
+    account_id: string
+    reason: string
+    tweet_ids?: unknown
+  }>,
+): ScraperAttributionPurgeTarget[] {
+  const targets: ScraperAttributionPurgeTarget[] = []
+  for (const request of requests) {
+    if (request.purge_scope === 'account' && request.reason === 'policy_tombstone') {
+      const accountId = asUInt64(request.account_id)
+      if (accountId) targets.push({ kind: 'account', requestId: String(request.id), accountId })
+    } else if (request.purge_scope === 'tweets') {
+      try {
+        const plan = planArchiveTweetPurge(request as unknown as ArchiveTweetPurgeRequest)
+        targets.push({
+          kind: 'tweets',
+          requestId: plan.requestId,
+          accountId: plan.accountId,
+          tweetIds: plan.tweetIds,
+          reason: request.reason as ArchiveTweetPurgeReason,
+        })
+      } catch {
+        // An invalid request fails in its own attempt.
+      }
+    }
+  }
+  return targets
+}
+
+export const SCRAPER_ATTRIBUTION_PURGE_FLAG =
+  'ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED'
+
+const ATTRIBUTION_DATABASE = 'community_archive_private'
+const ATTRIBUTION_TABLE = `${ATTRIBUTION_DATABASE}.tweet_scraper_attribution`
+const ATTRIBUTION_MARKER_TABLE = `${ATTRIBUTION_DATABASE}.tweet_scraper_attribution_purges`
+/**
+ * Between writing purge markers and deleting: one 30-second marker refresh in
+ * the firehose worker, the writer's 30-second max_execution_time for an
+ * insert already in flight, and a margin (control-panel README "Removal").
+ */
+export const ATTRIBUTION_MARKER_WAIT_MS = 90_000
+const ATTRIBUTION_PURGE_TIMEOUT_MS = 300_000
+
+// ClickHouse exception codes that mean the private database is not set up
+// (or not granted) rather than a transient failure.
+const ATTRIBUTION_SETUP_ERRORS: Record<string, string> = {
+  '81': 'attribution_database_missing',
+  '60': 'attribution_table_missing',
+  '497': 'attribution_access_denied',
+  '516': 'attribution_authentication_failed',
+}
+
+export interface ArchiveAttributionPurgerOptions {
+  analyticsDatabase?: string
+  fetchImpl?: typeof fetch
+  /** Injectable for tests; production waits ATTRIBUTION_MARKER_WAIT_MS. */
+  markerWaitMs?: number
+  sleep?: (ms: number) => Promise<void>
+  now?: () => number
+}
+
+type MarkerState = { writtenAt: number } | { errorCode: string }
+
+/**
+ * Deletes attribution rows as `ca_attribution_purger`, which may only insert
+ * purge markers, ALTER DELETE the attribution table and read its two id
+ * columns plus (tweet_id, account_id) of
+ * community_archive.tweet_analytics_versions.
+ *
+ * Order (control-panel README "Removal"): write markers, wait
+ * markerWaitMs, then per case count, one synchronous ALTER TABLE ... DELETE
+ * (the parts are rewritten, so the bytes are gone when it returns) and a
+ * count that must be 0. Markers are written even when nothing matches yet:
+ * rows can sit in the firehose worker's KeyDB spool, which a delete cannot
+ * reach; the worker drops spooled and live rows a marker covers.
+ */
+export class ArchiveAttributionPurger {
+  private readonly analyticsDatabase: string
+  private readonly fetchImpl: typeof fetch
+  private readonly markerWaitMs: number
+  private readonly sleep: (ms: number) => Promise<void>
+  private readonly now: () => number
+  private readonly markers = new Map<string, MarkerState>()
+
+  constructor(
+    private readonly url: string,
+    private readonly user: string,
+    private readonly password: string,
+    options: ArchiveAttributionPurgerOptions = {},
+  ) {
+    this.analyticsDatabase = options.analyticsDatabase ?? 'community_archive'
+    this.fetchImpl = options.fetchImpl ?? fetch
+    this.markerWaitMs = Math.max(0, options.markerWaitMs ?? ATTRIBUTION_MARKER_WAIT_MS)
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
+    this.now = options.now ?? (() => Date.now())
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(this.analyticsDatabase)) {
+      throw new ArchiveClickHouseError('invalid_clickhouse_database')
+    }
+  }
+
+  private static key(target: ScraperAttributionPurgeTarget): string {
+    return target.kind === 'tweets'
+      ? `tweets:${target.accountId}:${[...target.tweetIds].sort().join(',')}`
+      : `account:${target.accountId}`
+  }
+
+  /** The marker insert, exactly as the control-panel README "Removal" gives it. */
+  static markerStatement(
+    target: ScraperAttributionPurgeTarget,
+    analyticsDatabase = 'community_archive',
+  ): { query: string; params: Record<string, string> } {
+    if (target.kind === 'account') {
+      return {
+        query: `INSERT INTO ${ATTRIBUTION_MARKER_TABLE} (kind, value, reason) VALUES ('account', toString({account:UInt64}), 'policy_tombstone'), ('scraper', toString({account:UInt64}), 'policy_tombstone')`,
+        params: { account: target.accountId },
+      }
+    }
+    // One marker per requested tweet the account authored, so a request
+    // cannot mark someone else's tweet.
+    return {
+      query: `INSERT INTO ${ATTRIBUTION_MARKER_TABLE} (kind, value, reason) SELECT DISTINCT 'tweet', toString(tweet_id), {reason:String} FROM ${analyticsDatabase}.tweet_analytics_versions WHERE account_id = {account:UInt64} AND tweet_id IN {tweets:Array(UInt64)}`,
+      params: {
+        account: target.accountId,
+        tweets: `[${target.tweetIds.join(',')}]`,
+        reason: target.reason === 'operator_backfill' ? 'operator_backfill' : 'delete_own_tweets',
+      },
+    }
+  }
+
+  private validate(target: ScraperAttributionPurgeTarget): void {
+    if (
+      !asUInt64(target.accountId) ||
+      (target.kind === 'tweets' && target.tweetIds.some((id) => !asUInt64(id)))
+    ) {
+      throw new ArchiveClickHouseError('invalid_attribution_purge_request')
+    }
+  }
+
+  private async writeMarkers(target: ScraperAttributionPurgeTarget): Promise<void> {
+    const { query, params } = ArchiveAttributionPurger.markerStatement(target, this.analyticsDatabase)
+    try {
+      await this.command(query, params)
+    } catch (error) {
+      const code = error instanceof ArchiveClickHouseError ? error.code : ''
+      // A missing database, table, user or grant keeps its own code.
+      if (Object.values(ATTRIBUTION_SETUP_ERRORS).includes(code)) throw error
+      throw new ArchiveClickHouseError('attribution_marker_insert_failed')
+    }
+  }
+
+  /**
+   * Write markers for every target of a batch, then wait once. Per-target
+   * failures are remembered and returned by purge() for that target, which
+   * then stays pending; the others proceed. Holds no PostgreSQL transaction
+   * or lock: callers run it before any per-request work.
+   */
+  async prepare(targets: ScraperAttributionPurgeTarget[]): Promise<void> {
+    let written = 0
+    for (const target of targets) {
+      if (target.kind === 'tweets' && target.tweetIds.length === 0) continue
+      const key = ArchiveAttributionPurger.key(target)
+      if (this.markers.has(key)) continue
+      try {
+        this.validate(target)
+        await this.writeMarkers(target)
+        this.markers.set(key, { writtenAt: this.now() })
+        written += 1
+      } catch (error) {
+        this.markers.set(key, {
+          errorCode: error instanceof ArchiveClickHouseError
+            ? error.code
+            : 'attribution_marker_insert_failed',
+        })
+      }
+    }
+    if (written > 0) await this.sleep(this.markerWaitMs)
+  }
+
+  /** The predicates, exactly as the control-panel README "Removal" lists them. */
+  static predicates(
+    target: ScraperAttributionPurgeTarget,
+    analyticsDatabase = 'community_archive',
+  ): Array<{ name: string; predicate: string; params: Record<string, string> }> {
+    const authored = (extra: string) =>
+      `tweet_id IN (SELECT tweet_id FROM ${analyticsDatabase}.tweet_analytics_versions WHERE account_id = {account:UInt64}${extra})`
+    if (target.kind === 'tweets') {
+      // (b) only tweets the requesting account authored, so a request cannot
+      // remove attribution of someone else's tweets. Independent of the
+      // tombstone step's owned set, which is empty on a retry.
+      return [{
+        name: 'tweets',
+        predicate:
+          `tweet_id IN {tweets:Array(UInt64)} AND ${authored(' AND tweet_id IN {tweets:Array(UInt64)}')}`,
+        params: { account: target.accountId, tweets: `[${target.tweetIds.join(',')}]` },
+      }]
+    }
+    return [
+      // (a) every tweet the opted-out account authored.
+      { name: 'account', predicate: authored(''), params: { account: target.accountId } },
+      // (c) everything the account captured as a scraper (same X account id).
+      { name: 'scraper', predicate: 'scraper_user_id = {scraper:String}', params: { scraper: target.accountId } },
+    ]
+  }
+
+  async purge(target: ScraperAttributionPurgeTarget): Promise<void> {
+    this.validate(target)
+    if (target.kind === 'tweets' && target.tweetIds.length === 0) return
+
+    // Markers first, unconditionally (rows may be spooled even when the table
+    // has none), then wait. A batch prepared them already; otherwise this
+    // request writes its own and waits alone.
+    const key = ArchiveAttributionPurger.key(target)
+    const state = this.markers.get(key)
+    this.markers.delete(key)
+    if (state && 'errorCode' in state) {
+      throw new ArchiveClickHouseError(state.errorCode)
+    }
+    let writtenAt = state?.writtenAt
+    if (writtenAt === undefined) {
+      await this.writeMarkers(target)
+      writtenAt = this.now()
+    }
+    const remainingWait = this.markerWaitMs - (this.now() - writtenAt)
+    if (remainingWait > 0) await this.sleep(remainingWait)
+
+    for (const step of ArchiveAttributionPurger.predicates(target, this.analyticsDatabase)) {
+      const remaining = async () =>
+        (await this.command(
+          `SELECT count() FROM ${ATTRIBUTION_TABLE} WHERE ${step.predicate}`,
+          step.params,
+        )).trim()
+      if ((await remaining()) === '0') continue
+      await this.command(
+        `ALTER TABLE ${ATTRIBUTION_TABLE} DELETE WHERE ${step.predicate}
+         SETTINGS mutations_sync = 2`,
+        step.params,
+        ATTRIBUTION_PURGE_TIMEOUT_MS,
+      )
+      if ((await remaining()) !== '0') {
+        throw new ArchiveClickHouseError('attribution_purge_incomplete')
+      }
+    }
+  }
+
+  private async command(
+    query: string,
+    params: Record<string, string>,
+    timeoutMs = 30_000,
+  ): Promise<string> {
+    const endpoint = new URL(this.url)
+    endpoint.searchParams.set('max_execution_time', String(Math.ceil(timeoutMs / 1000)))
+    for (const [key, value] of Object.entries(params)) {
+      endpoint.searchParams.set(`param_${key}`, value)
+    }
+    let response: Response
+    try {
+      response = await this.fetchImpl(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${this.user}:${this.password}`).toString('base64')}`,
+          'Content-Type': 'text/plain; charset=utf-8',
+        },
+        body: query,
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+    } catch {
+      throw new ArchiveClickHouseError('attribution_purge_unreachable')
+    }
+    if (!response.ok) {
+      // Never the body: it can echo ids. The exception code says enough.
+      const code = response.headers.get('x-clickhouse-exception-code') ?? ''
+      throw new ArchiveClickHouseError(
+        ATTRIBUTION_SETUP_ERRORS[code] ?? `attribution_purge_http_${response.status}`,
+      )
+    }
+    return response.text()
+  }
+}
+
+/**
+ * The attribution step for the purge handlers. Off (a no-op) unless
+ * ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED=true. When on it uses its own
+ * ClickHouse credentials, ATTRIBUTION_PURGE_CLICKHOUSE_URL, _USER and
+ * _PASSWORD (the ca_attribution_purger user; never the processor's sink
+ * user). It fails closed: missing credentials, a missing private database or
+ * grant, or rows left after the delete keep the request pending.
+ */
+export function scraperAttributionPurgerFromEnv(
+  env: Record<string, string | undefined> = process.env,
+  fetchImpl: typeof fetch = fetch,
+  options: Pick<ArchiveAttributionPurgerOptions, 'markerWaitMs' | 'sleep' | 'now'> = {},
+): ScraperAttributionPurger {
+  if (env[SCRAPER_ATTRIBUTION_PURGE_FLAG] !== 'true') {
+    return attributionPurger(async () => {})
+  }
+  const url = env.ATTRIBUTION_PURGE_CLICKHOUSE_URL
+  const user = env.ATTRIBUTION_PURGE_CLICKHOUSE_USER
+  const password = env.ATTRIBUTION_PURGE_CLICKHOUSE_PASSWORD
+  if (!url || !user || !password) {
+    return attributionPurger(async () => {
+      throw new ArchiveClickHouseError('attribution_purge_unconfigured')
+    })
+  }
+  const purger = new ArchiveAttributionPurger(url, user, password, {
+    ...options,
+    analyticsDatabase: env.CLICKHOUSE_DATABASE || 'community_archive',
+    fetchImpl,
+  })
+  return attributionPurger(
+    (target) => purger.purge(target),
+    (targets) => purger.prepare(targets),
+  )
+}
+
+/**
+ * Tweet purges back off exponentially (5 minutes doubling, capped at 6 hours)
+ * and stop after ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS, about a day of retries,
+ * in the 'failed' state. Failed rows stay counted by
+ * private.community_archive_monitoring_graph_purge(), so the purge-age alert
+ * keeps firing until an operator requeues or resolves them.
+ */
+export const ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS = 10
+const TWEET_PURGE_BASE_DELAY_SECONDS = 300
+const TWEET_PURGE_MAX_DELAY_SECONDS = 6 * 60 * 60
+
+export function nextTweetPurgeRetry(
+  previousAttempts: number,
+): { state: 'pending'; delaySeconds: number } | { state: 'failed' } {
+  const attempts = Math.max(0, Math.floor(previousAttempts || 0)) + 1
+  if (attempts >= ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS) return { state: 'failed' }
+  return {
+    state: 'pending',
+    delaySeconds: Math.min(
+      TWEET_PURGE_MAX_DELAY_SECONDS,
+      TWEET_PURGE_BASE_DELAY_SECONDS * 2 ** (attempts - 1),
+    ),
+  }
+}
+
+export interface ArchiveTweetPurgeAttemptOptions {
+  request: ArchiveTweetPurgeRequest
+  sink: Pick<ArchiveClickHouseSink, 'tombstoneTweets'>
+  /** See ScraperAttributionPurger. Omitted: nothing to remove. */
+  purgeScraperAttribution?: (target: ScraperAttributionPurgeTarget) => Promise<void>
+  markCompleted(): Promise<void>
+  markPending(errorCode: string): Promise<void>
+}
+
+export type ArchiveTweetPurgeAttemptResult =
+  | { status: 'completed'; tombstoned: number }
+  | { status: 'pending'; errorCode: string }
 
 /** What one purge removes from ClickHouse, resolved from current state. */
 export interface ArchiveGraphPurgePlan {
@@ -161,6 +583,8 @@ export interface ArchiveGraphPurgeAttemptOptions {
   request: ArchiveGraphPurgeRequest
   readStateUnderPolicyLock(accountId: string): Promise<ArchiveGraphPurgeState>
   sink: Pick<ArchiveClickHouseSink, 'purgeGraph'>
+  /** See ScraperAttributionPurger; called for opt-outs only. */
+  purgeScraperAttribution?: (target: ScraperAttributionPurgeTarget) => Promise<void>
   markCompleted(requestIds: string[]): Promise<void>
   markPending(errorCode: string): Promise<void>
 }
@@ -929,12 +1353,73 @@ export async function attemptArchiveGraphPurge(
     if (!state.requestPending) return { status: 'completed' }
     const plan = planArchiveGraphPurge(options.request, state)
     await options.sink.purgeGraph(plan)
+    if (plan.purgeLikedTweetAuthor && options.purgeScraperAttribution) {
+      // An opt-out: the account's attribution rows go too.
+      await options.purgeScraperAttribution({
+        kind: 'account',
+        requestId: plan.requestId,
+        accountId: plan.accountId,
+      })
+    }
     await options.markCompleted([plan.requestId, ...state.coveredRequestIds])
     return { status: 'completed' }
   } catch (error) {
     const errorCode = error instanceof ArchiveClickHouseError
       ? error.code
       : 'archive_clickhouse_graph_purge_failed'
+    await options.markPending(errorCode)
+    return { status: 'pending', errorCode }
+  }
+}
+
+/** Validate a queued tweet purge; never trust the row's shape. */
+export function planArchiveTweetPurge(
+  request: ArchiveTweetPurgeRequest,
+): ArchiveTweetPurgePlan {
+  const accountId = asUInt64(request.account_id)
+  const requestId = asUInt64(request.id)
+  const rawIds = Array.isArray(request.tweet_ids) ? request.tweet_ids : []
+  const tweetIds = rawIds.map(asUInt64)
+  if (
+    !accountId ||
+    !requestId ||
+    request.purge_scope !== 'tweets' ||
+    (request.reason !== 'delete_own_tweets' &&
+      request.reason !== 'operator_backfill') ||
+    tweetIds.length === 0 ||
+    tweetIds.length > ARCHIVE_TWEET_PURGE_MAX_IDS ||
+    tweetIds.some((value) => value === null)
+  ) {
+    throw new ArchiveClickHouseError('invalid_tweet_purge_request')
+  }
+  return {
+    accountId,
+    tweetIds: Array.from(new Set(tweetIds as string[])).sort(),
+    requestId,
+  }
+}
+
+export async function attemptArchiveTweetPurge(
+  options: ArchiveTweetPurgeAttemptOptions,
+): Promise<ArchiveTweetPurgeAttemptResult> {
+  try {
+    const plan = planArchiveTweetPurge(options.request)
+    const result = await options.sink.tombstoneTweets(plan)
+    if (options.purgeScraperAttribution) {
+      await options.purgeScraperAttribution({
+        kind: 'tweets',
+        requestId: plan.requestId,
+        accountId: plan.accountId,
+        tweetIds: plan.tweetIds,
+        reason: options.request.reason,
+      })
+    }
+    await options.markCompleted()
+    return { status: 'completed', tombstoned: result.tombstoned }
+  } catch (error) {
+    const errorCode = error instanceof ArchiveClickHouseError
+      ? error.code
+      : 'archive_clickhouse_tweet_purge_failed'
     await options.markPending(errorCode)
     return { status: 'pending', errorCode }
   }
@@ -1220,6 +1705,108 @@ export class ArchiveClickHouseSink {
         params,
       )
     }
+  }
+
+  /**
+   * Make each requested tweet unservable: write a content-free tombstone as
+   * its newest version, the same row shape the canonical writer and the
+   * corpus carry-over use, so every latest-version reader (tweet_latest,
+   * tweet_analytics_versions FINAL, argMax readers) drops it. Only tweets
+   * whose current owner is the requesting account are touched. The account
+   * and created_at are preserved so FINAL on tweet_analytics_versions
+   * (ORDER BY account_id, tweet_id) replaces the live row, and observed_at
+   * beats every existing version. Content and engagement go first and the
+   * analytics row last, so a retry after a partial failure finds the same
+   * tweets still live and finishes them. Superseded versions stay physically
+   * present until a separate historical purge.
+   */
+  async tombstoneTweets(plan: ArchiveTweetPurgePlan): Promise<ArchiveTweetPurgeResult> {
+    if (plan.tweetIds.length === 0) return { tombstoned: 0 }
+    const db = this.database
+    const params: Record<string, string> = {
+      account_id: plan.accountId,
+      tweet_ids: `[${plan.tweetIds.join(',')}]`,
+      source: ARCHIVE_CLICKHOUSE_TWEET_PURGE_SOURCE,
+      event_prefix: `tweet_purge:${plan.requestId}:tweet:`,
+    }
+    // Tweets whose latest analytics version is live and owned by the account.
+    // The account_id predicate uses the table's (account_id, tweet_id) sort
+    // key; without it every count and insert below scans the whole table.
+    // Each tweet ID has one author, so the account's own versions decide.
+    const owned = `
+      SELECT
+        tweet_id,
+        tupleElement(latest, 1) AS created_at,
+        max_observed
+      FROM (
+        SELECT
+          tweet_id,
+          argMax(tuple(created_at, account_id, is_tombstone),
+                 tuple(observed_at, source, event_id)) AS latest,
+          max(observed_at) AS max_observed
+        FROM ${db}.tweet_analytics_versions
+        WHERE account_id = {account_id:UInt64}
+          AND tweet_id IN {tweet_ids:Array(UInt64)}
+        GROUP BY tweet_id
+      )
+      WHERE tupleElement(latest, 2) = {account_id:UInt64}
+        AND tupleElement(latest, 3) = 0`
+    const countOwned = async () =>
+      Number((await this.command(`SELECT count() FROM (${owned})`, params)).trim())
+
+    const before = await countOwned()
+    if (before === 0) return { tombstoned: 0 }
+
+    await this.command(
+      `INSERT INTO ${db}.tweet_content_versions
+         (tweet_id, account_id, created_at, full_text, reply_to_tweet_id,
+          reply_to_user_id, reply_to_username, is_tombstone, source, event_id,
+          observed_at)
+       SELECT o.tweet_id, {account_id:UInt64}, o.created_at, '', NULL, NULL,
+              NULL, 1, {source:String},
+              concat({event_prefix:String}, toString(o.tweet_id)),
+              greatest(now64(3, 'UTC'), c.max_observed + toIntervalMillisecond(1))
+       FROM (${owned}) AS o
+       LEFT JOIN (
+         SELECT tweet_id, max(observed_at) AS max_observed
+         FROM ${db}.tweet_content_versions
+         WHERE tweet_id IN {tweet_ids:Array(UInt64)}
+         GROUP BY tweet_id
+       ) AS c ON c.tweet_id = o.tweet_id`,
+      params,
+    )
+    await this.command(
+      `INSERT INTO ${db}.tweet_engagement_observations
+         (tweet_id, favorite_count, retweet_count, source, event_id, observed_at)
+       SELECT o.tweet_id, 0, 0, {source:String},
+              concat({event_prefix:String}, toString(o.tweet_id)),
+              greatest(now64(3, 'UTC'), e.max_observed + toIntervalMillisecond(1))
+       FROM (${owned}) AS o
+       LEFT JOIN (
+         SELECT tweet_id, max(observed_at) AS max_observed
+         FROM ${db}.tweet_engagement_observations
+         WHERE tweet_id IN {tweet_ids:Array(UInt64)}
+         GROUP BY tweet_id
+       ) AS e ON e.tweet_id = o.tweet_id`,
+      params,
+    )
+    await this.command(
+      `INSERT INTO ${db}.tweet_analytics_versions
+         (tweet_id, account_id, created_at, full_text, reply_to_tweet_id,
+          reply_to_user_id, reply_to_username, favorite_count, retweet_count,
+          is_tombstone, source, event_id, observed_at)
+       SELECT tweet_id, {account_id:UInt64}, created_at, '', NULL, NULL, NULL,
+              0, 0, 1, {source:String},
+              concat({event_prefix:String}, toString(tweet_id)),
+              greatest(now64(3, 'UTC'), max_observed + toIntervalMillisecond(1))
+       FROM (${owned})`,
+      params,
+    )
+
+    if ((await countOwned()) !== 0) {
+      throw new ArchiveClickHouseError('clickhouse_tweet_purge_incomplete')
+    }
+    return { tombstoned: before }
   }
 
   private async deleteUntilAbsent(

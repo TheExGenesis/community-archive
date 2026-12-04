@@ -253,6 +253,106 @@ replaying an old request is always safe: a re-upload after the deletion, or
 after an opt-in, keeps its rows. Monitoring reads the backlog through
 `private.community_archive_monitoring_graph_purge()`.
 
+`delete_own_tweets` queues requests with `purge_scope = 'tweets'` (at most 100
+tweet IDs each, recorded in `private.member_tweet_deletions`). These run on
+every pass, whether or not the likes/follows flag is enabled: the processor
+writes a content-free tombstone version (same `account_id` and `created_at`,
+a later `observed_at`) to `tweet_content_versions`,
+`tweet_engagement_observations` and `tweet_analytics_versions` for each listed
+tweet that the account still owns and has not tombstoned, then checks that no
+such tweet remains live. Tweets owned by another account are never touched.
+The processor's ClickHouse user needs SELECT and INSERT on those three tables.
+
+Each run reads graph requests (opt-outs and archive deletions, at most
+`ARCHIVE_CLICKHOUSE_GRAPH_PURGE_BATCH`, default 20) and tweet requests (at most
+`ARCHIVE_CLICKHOUSE_TWEET_PURGE_BATCH`, default 10) as two separately limited
+lists, graph first, so a backlog of tweet deletions cannot delay an opt-out.
+A failing tweet request backs off (5 minutes, doubling, capped at 6 hours) and
+after 10 attempts, about a day, stops in `purge_state = 'failed'` with its
+`last_error_code`. Failed rows stay counted by
+`private.community_archive_monitoring_graph_purge()`, so the purge-age alert
+keeps firing until an operator fixes the cause and requeues them
+(`UPDATE ... SET purge_state = 'pending', attempt_count = 0, next_attempt_at = now()`).
+
+**Hard rollout gate: deploy this release before the migration
+`20261204150000_corpus_free_consent_functions`.** If the migration is applied
+first, the old processor reads every due `tweets` row in its single queue,
+fails it with `invalid_graph_purge_request` (it knows only the account and
+archive_upload scopes), and reschedules it 5 minutes later, forever. That is
+not a tight loop, but those rows keep sorting ahead of newer requests in the
+old release's shared 20-row batch, so 20 or more of them (about 2,000 deleted
+tweets) starve opt-out likes/follows purges indefinitely.
+
+Scraper attribution (tweet ID to scraper ID in
+`community_archive_private.tweet_scraper_attribution`, control-panel
+`ops/clickhouse-tweet-attribution`) is purged in the same handlers when
+`ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED=true` (default off):
+
+| Purge | Attribution rows deleted |
+|---|---|
+| `tweets` (`delete_own_tweets`, `operator_backfill`) | the listed tweets whose author in `community_archive.tweet_analytics_versions` is the requesting account |
+| `account` with reason `policy_tombstone` (opt-out or block) | every tweet the account authored there, and every row the account captured as a scraper (`scraper_user_id` = the account id) |
+| `delete_user_archive`, `delete_single_archive` | none |
+
+The attribution writer (firehose persistence worker) spools rows in KeyDB
+while ClickHouse is slow, and a delete cannot reach the spool. So every
+attribution purge runs in this order (control-panel README "Removal"):
+
+1. Write purge markers to
+   `community_archive_private.tweet_scraper_attribution_purges`, always, even
+   when no attribution row matches yet: `('account', id)` and
+   `('scraper', id)` for an opt-out; one `('tweet', id)` per requested tweet
+   the requesting account authored in `tweet_analytics_versions` for a tweet
+   purge. The worker re-reads markers every 30 seconds and drops live or
+   spooled rows they cover.
+2. Wait 90 seconds (`ATTRIBUTION_MARKER_WAIT_MS`).
+3. Per case: count; if anything matches, one
+   `ALTER TABLE ... DELETE ... SETTINGS mutations_sync = 2`; count again,
+   which must be 0.
+
+The wait is once per run, not per request: after reading the due purge
+requests, the processor writes the markers for every request in the batch,
+waits once, then runs each request's purge (tweets or likes/follows first,
+then the attribution delete, then completion). A run with attribution work
+therefore takes about 90 seconds longer. Nothing is held during the wait:
+the due rows were read in autocommit, each request takes its policy lock in
+its own short transaction afterwards, and the purge phase runs before any
+upload is claimed, so no commit lease (`ARCHIVE_COMMIT_LEASE_SECONDS`,
+default 900, renewed by the heartbeat) is open. Production runs the processor
+from root cron every 10 minutes (`*/10`, `docker compose ... run --rm
+process-archive`) with no lock or timeout around it; the 90 seconds fit well
+inside that interval, and an overlapping run would only repeat idempotent
+purges (markers, counts and deletes). A request whose marker insert failed
+is not deleted and stays pending; a request the batch did not prepare (for
+example a direct call) writes its own markers and waits on its own.
+
+Any failure keeps the request pending: tweet requests then back off and stop
+`failed` as above; account requests retry every 5 minutes. Error codes are
+content-free: `attribution_purge_unconfigured` (flag on, credentials
+missing), `attribution_database_missing`, `attribution_table_missing`,
+`attribution_access_denied`, `attribution_authentication_failed` (purger user
+missing), `attribution_marker_insert_failed` (any other marker insert
+failure), `attribution_purge_incomplete`, `attribution_purge_unreachable`,
+`attribution_purge_http_<status>`.
+
+Credentials are the purger's own, never `CLICKHOUSE_USER`:
+
+| Variable | Value |
+|---|---|
+| `ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED` | `true` to enable; anything else is off |
+| `ATTRIBUTION_PURGE_CLICKHOUSE_URL` | ClickHouse HTTP endpoint (loopback on the host) |
+| `ATTRIBUTION_PURGE_CLICKHOUSE_USER` | `ca_attribution_purger` |
+| `ATTRIBUTION_PURGE_CLICKHOUSE_PASSWORD` | written by the control-panel `apply.sh` |
+
+`apply.sh` writes the three `ATTRIBUTION_PURGE_CLICKHOUSE_*` values to
+`/etc/community-archive-tweet-attribution/purger.env` on prod-firehose. Add
+that file as a second `env_file` of the `process-archive` service in the
+host's compose override, and set the flag in the processor's `.env` only
+after the control-panel rollout step that creates the private database
+(its README, rollout step 9). The purger also reads
+`CLICKHOUSE_DATABASE` (default `community_archive`) to find
+`tweet_analytics_versions`.
+
 The flag fails closed: when enabled, a missing likes/follows schema makes the
 whole ClickHouse sink unavailable for that run, so no delivery is marked done
 without its edges. Requests accumulate while the flag is off and drain once it

@@ -71,6 +71,10 @@ export function OwnTweetsPanel({
   const [success, setSuccess] = useState<string | null>(null)
   // Ignores responses from searches the user has since replaced.
   const requestId = useRef(0)
+  // Gateway offset of the next page. It counts rows the server hid (tweets
+  // already deleted but not yet tombstoned in ClickHouse) and steps back
+  // after each deletion, so a later page may overlap but never skips a row.
+  const nextOffset = useRef(0)
 
   const runSearch = async (next: Filters, append = false) => {
     const id = ++requestId.current
@@ -78,14 +82,19 @@ export function OwnTweetsPanel({
     setLoadError(null)
     if (!append) setSelected(new Set())
     try {
-      const page = await searchOwnTweets({
-        ...next,
-        offset: append ? tweets.length : 0,
-      })
+      const offset = append ? nextOffset.current : 0
+      const page = await searchOwnTweets({ ...next, offset })
       if (id !== requestId.current) return
-      setTweets((current) =>
-        append ? [...current, ...page.tweets] : page.tweets,
-      )
+      nextOffset.current =
+        page.nextOffset ?? offset + page.tweets.length
+      setTweets((current) => {
+        if (!append) return page.tweets
+        const shown = new Set(current.map(({ tweet_id }) => tweet_id))
+        return [
+          ...current,
+          ...page.tweets.filter(({ tweet_id }) => !shown.has(tweet_id)),
+        ]
+      })
       setHasMore(page.hasMore)
     } catch {
       if (id !== requestId.current) return
@@ -186,6 +195,7 @@ export function OwnTweetsPanel({
       setError(err.message || 'Failed to delete tweets')
     } finally {
       const gone = new Set(deleted)
+      nextOffset.current = Math.max(0, nextOffset.current - deleted.length)
       setTweets((current) =>
         current.filter(({ tweet_id }) => !gone.has(tweet_id)),
       )

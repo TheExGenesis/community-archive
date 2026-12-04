@@ -322,6 +322,20 @@ describe('ClickHouse analytics gateway requests', () => {
     ).toThrow('Unsupported ClickHouse analytics endpoint')
   })
 
+  test('forwards the settings cleanup search to own-tweets', () => {
+    expect(
+      analyticsGatewayRequestUrl(
+        ['user', '42', 'own-tweets'],
+        new URLSearchParams(
+          'q=damn or "hot take"&kind=replies&older_than_years=5&sort=least_liked&limit=50&offset=50&account_id=7',
+        ),
+        'https://stream.example/analytics',
+      ).toString(),
+    ).toBe(
+      'https://stream.example/analytics/user/42/own-tweets?q=damn+or+%22hot+take%22&kind=replies&older_than_years=5&sort=least_liked&limit=50&offset=50',
+    )
+  })
+
   test('allows a core user read to omit interactions', () => {
     const target = analyticsGatewayRequestUrl(
       ['user', 'alice'],

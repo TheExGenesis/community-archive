@@ -1586,11 +1586,19 @@ isOneToOne: false
 "lock_policy_account":
 { Args: { "p_account_id": string }; Returns: undefined
                            },
+"own_tweet_deletion_ids":
+{ Args: { "p_tweet_ids": (string)[] }; Returns: (string)[]
+                           },
 "policy_account_is_blocked":
 { Args: { "p_account_id"?: string,"p_username"?: string }; Returns: boolean
                            },
 "policy_blocked_account_id":
 { Args: { "p_username": string }; Returns: string
+                           },
+"policy_deleted_tweet_ids":
+{ Args: { "p_tweet_ids": (string)[] }; Returns: {
+              "account_id": string,"tweet_id": string
+            }[]
                            },
 "policy_json_contains_blocked_author":
 { Args: { "p_payload": Json }; Returns: boolean

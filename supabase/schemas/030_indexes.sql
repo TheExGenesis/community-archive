@@ -215,6 +215,13 @@ WHERE ("delivery_state" = 'pending'::"text");
 CREATE INDEX IF NOT EXISTS "archive_clickhouse_graph_purge_pending_idx"
 ON "private"."archive_clickhouse_graph_purge" ("next_attempt_at", "id")
 WHERE ("purge_state" = 'pending'::"text");
+
+CREATE INDEX IF NOT EXISTS "archive_clickhouse_graph_purge_tweet_requests_idx"
+ON "private"."archive_clickhouse_graph_purge" ("account_id", "queued_at")
+WHERE ("purge_scope" = 'tweets'::"text");
+
+CREATE INDEX IF NOT EXISTS "member_tweet_deletions_tweet_id_idx"
+ON "private"."member_tweet_deletions" ("tweet_id");
 CREATE INDEX IF NOT EXISTS "community_projects_status_submitted_at_idx"
   ON "public"."community_projects" ("status", "submitted_at" DESC);
 CREATE INDEX IF NOT EXISTS "community_project_likes_project_id_idx"

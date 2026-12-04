@@ -281,12 +281,46 @@ not a tight loop, but those rows keep sorting ahead of newer requests in the
 old release's shared 20-row batch, so 20 or more of them (about 2,000 deleted
 tweets) starve opt-out likes/follows purges indefinitely.
 
-Scraper attribution (tweet ID to scraper ID in `community_archive_private`)
-is not purged yet. `scraperAttributionPurgerFromEnv` in `archive_clickhouse.ts`
-is the extension point: it runs after a successful tweet purge or opt-out
-purge and before the request is marked completed. It does nothing unless
-`ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED=true`; until the statement is wired,
-enabling it keeps those requests pending (fail closed).
+Scraper attribution (tweet ID to scraper ID in
+`community_archive_private.tweet_scraper_attribution`, control-panel
+`ops/clickhouse-tweet-attribution`) is purged in the same handlers when
+`ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED=true` (default off):
+
+| Purge | Attribution rows deleted |
+|---|---|
+| `tweets` (`delete_own_tweets`, `operator_backfill`) | the listed tweets whose author in `community_archive.tweet_analytics_versions` is the requesting account |
+| `account` with reason `policy_tombstone` (opt-out or block) | every tweet the account authored there, and every row the account captured as a scraper (`scraper_user_id` = the account id) |
+| `delete_user_archive`, `delete_single_archive` | none |
+
+Each case is one `ALTER TABLE ... DELETE ... SETTINGS mutations_sync = 2`,
+skipped when a count finds nothing and followed by a count that must be 0. It
+runs after the tweet or likes/follows purge succeeded and before the request
+is marked completed, so any failure keeps the request pending: tweet requests
+then back off and stop `failed` as above; account requests retry every 5
+minutes. Error codes are content-free: `attribution_purge_unconfigured` (flag
+on, credentials missing), `attribution_database_missing`,
+`attribution_table_missing`, `attribution_access_denied`,
+`attribution_authentication_failed` (purger user missing),
+`attribution_purge_incomplete`, `attribution_purge_unreachable`,
+`attribution_purge_http_<status>`.
+
+Credentials are the purger's own, never `CLICKHOUSE_USER`:
+
+| Variable | Value |
+|---|---|
+| `ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED` | `true` to enable; anything else is off |
+| `ATTRIBUTION_PURGE_CLICKHOUSE_URL` | ClickHouse HTTP endpoint (loopback on the host) |
+| `ATTRIBUTION_PURGE_CLICKHOUSE_USER` | `ca_attribution_purger` |
+| `ATTRIBUTION_PURGE_CLICKHOUSE_PASSWORD` | written by the control-panel `apply.sh` |
+
+`apply.sh` writes the three `ATTRIBUTION_PURGE_CLICKHOUSE_*` values to
+`/etc/community-archive-tweet-attribution/purger.env` on prod-firehose. Add
+that file as a second `env_file` of the `process-archive` service in the
+host's compose override, and set the flag in the processor's `.env` only
+after the control-panel rollout step that creates the private database
+(its README, rollout step 9). The purger also reads
+`CLICKHOUSE_DATABASE` (default `community_archive`) to find
+`tweet_analytics_versions`.
 
 The flag fails closed: when enabled, a missing likes/follows schema makes the
 whole ClickHouse sink unavailable for that run, so no delivery is marked done

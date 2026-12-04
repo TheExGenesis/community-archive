@@ -142,12 +142,12 @@ export interface ArchiveTweetPurgeResult {
 }
 
 /**
- * EXTENSION POINT: scraper attribution (tweet id -> scraper id) lives in the
- * private ClickHouse database `community_archive_private` (control-panel PR
- * 380). Its rows must go when a member deletes tweets or an account opts out.
- * The purge handlers call this after ClickHouse confirmed the tweet or account
- * purge and before the request is marked completed, so a failure here keeps
- * the request pending and retried.
+ * Scraper attribution (tweet ID -> scraper ID) lives in the private ClickHouse
+ * database `community_archive_private` (control-panel
+ * ops/clickhouse-tweet-attribution). Its rows must go when a member deletes
+ * tweets or an account opts out. The purge handlers call this after ClickHouse
+ * confirmed the tweet or account purge and before the request is marked
+ * completed, so a failure here keeps the request pending and retried.
  */
 export type ScraperAttributionPurgeTarget =
   | { kind: 'tweets'; requestId: string; accountId: string; tweetIds: string[] }
@@ -160,20 +160,159 @@ export type ScraperAttributionPurger = (
 export const SCRAPER_ATTRIBUTION_PURGE_FLAG =
   'ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED'
 
+const ATTRIBUTION_DATABASE = 'community_archive_private'
+const ATTRIBUTION_TABLE = `${ATTRIBUTION_DATABASE}.tweet_scraper_attribution`
+const ATTRIBUTION_PURGE_TIMEOUT_MS = 300_000
+
+// ClickHouse exception codes that mean the private database is not set up
+// (or not granted) rather than a transient failure.
+const ATTRIBUTION_SETUP_ERRORS: Record<string, string> = {
+  '81': 'attribution_database_missing',
+  '60': 'attribution_table_missing',
+  '497': 'attribution_access_denied',
+  '516': 'attribution_authentication_failed',
+}
+
 /**
- * A no-op unless ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED=true. The
- * statement and grants are not wired yet: enabling the flag before they are
- * makes every affected purge stay pending (fail closed) rather than complete
- * while attribution rows remain.
+ * Deletes attribution rows as `ca_attribution_purger`, which may only
+ * ALTER DELETE the attribution table and read its two id columns plus
+ * (tweet_id, account_id) of community_archive.tweet_analytics_versions.
+ * Each case is one synchronous ALTER TABLE ... DELETE (the parts are
+ * rewritten, so the bytes are gone when it returns), skipped when nothing
+ * matches and followed by a count that must be 0.
+ */
+export class ArchiveAttributionPurger {
+  constructor(
+    private readonly url: string,
+    private readonly user: string,
+    private readonly password: string,
+    private readonly analyticsDatabase = 'community_archive',
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(analyticsDatabase)) {
+      throw new ArchiveClickHouseError('invalid_clickhouse_database')
+    }
+  }
+
+  /** The predicates, exactly as the control-panel README "Removal" lists them. */
+  static predicates(
+    target: ScraperAttributionPurgeTarget,
+    analyticsDatabase = 'community_archive',
+  ): Array<{ name: string; predicate: string; params: Record<string, string> }> {
+    const authored = (extra: string) =>
+      `tweet_id IN (SELECT tweet_id FROM ${analyticsDatabase}.tweet_analytics_versions WHERE account_id = {account:UInt64}${extra})`
+    if (target.kind === 'tweets') {
+      // (b) only tweets the requesting account authored, so a request cannot
+      // remove attribution of someone else's tweets. Independent of the
+      // tombstone step's owned set, which is empty on a retry.
+      return [{
+        name: 'tweets',
+        predicate:
+          `tweet_id IN {tweets:Array(UInt64)} AND ${authored(' AND tweet_id IN {tweets:Array(UInt64)}')}`,
+        params: { account: target.accountId, tweets: `[${target.tweetIds.join(',')}]` },
+      }]
+    }
+    return [
+      // (a) every tweet the opted-out account authored.
+      { name: 'account', predicate: authored(''), params: { account: target.accountId } },
+      // (c) everything the account captured as a scraper (same X account id).
+      { name: 'scraper', predicate: 'scraper_user_id = {scraper:String}', params: { scraper: target.accountId } },
+    ]
+  }
+
+  async purge(target: ScraperAttributionPurgeTarget): Promise<void> {
+    if (!asUInt64(target.accountId)) {
+      throw new ArchiveClickHouseError('invalid_attribution_purge_request')
+    }
+    if (target.kind === 'tweets') {
+      if (target.tweetIds.length === 0) return
+      if (target.tweetIds.some((id) => !asUInt64(id))) {
+        throw new ArchiveClickHouseError('invalid_attribution_purge_request')
+      }
+    }
+    for (const step of ArchiveAttributionPurger.predicates(target, this.analyticsDatabase)) {
+      const remaining = async () =>
+        (await this.command(
+          `SELECT count() FROM ${ATTRIBUTION_TABLE} WHERE ${step.predicate}`,
+          step.params,
+        )).trim()
+      if ((await remaining()) === '0') continue
+      await this.command(
+        `ALTER TABLE ${ATTRIBUTION_TABLE} DELETE WHERE ${step.predicate}
+         SETTINGS mutations_sync = 2`,
+        step.params,
+        ATTRIBUTION_PURGE_TIMEOUT_MS,
+      )
+      if ((await remaining()) !== '0') {
+        throw new ArchiveClickHouseError('attribution_purge_incomplete')
+      }
+    }
+  }
+
+  private async command(
+    query: string,
+    params: Record<string, string>,
+    timeoutMs = 30_000,
+  ): Promise<string> {
+    const endpoint = new URL(this.url)
+    endpoint.searchParams.set('max_execution_time', String(Math.ceil(timeoutMs / 1000)))
+    for (const [key, value] of Object.entries(params)) {
+      endpoint.searchParams.set(`param_${key}`, value)
+    }
+    let response: Response
+    try {
+      response = await this.fetchImpl(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${this.user}:${this.password}`).toString('base64')}`,
+          'Content-Type': 'text/plain; charset=utf-8',
+        },
+        body: query,
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+    } catch {
+      throw new ArchiveClickHouseError('attribution_purge_unreachable')
+    }
+    if (!response.ok) {
+      // Never the body: it can echo ids. The exception code says enough.
+      const code = response.headers.get('x-clickhouse-exception-code') ?? ''
+      throw new ArchiveClickHouseError(
+        ATTRIBUTION_SETUP_ERRORS[code] ?? `attribution_purge_http_${response.status}`,
+      )
+    }
+    return response.text()
+  }
+}
+
+/**
+ * The attribution step for the purge handlers. Off (a no-op) unless
+ * ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED=true. When on it uses its own
+ * ClickHouse credentials, ATTRIBUTION_PURGE_CLICKHOUSE_URL, _USER and
+ * _PASSWORD (the ca_attribution_purger user; never the processor's sink
+ * user). It fails closed: missing credentials, a missing private database or
+ * grant, or rows left after the delete keep the request pending.
  */
 export function scraperAttributionPurgerFromEnv(
   env: Record<string, string | undefined> = process.env,
+  fetchImpl: typeof fetch = fetch,
 ): ScraperAttributionPurger {
   if (env[SCRAPER_ATTRIBUTION_PURGE_FLAG] !== 'true') return async () => {}
-  return async () => {
-    // TODO(scraper attribution): delete from community_archive_private here.
-    throw new ArchiveClickHouseError('scraper_attribution_purge_not_wired')
+  const url = env.ATTRIBUTION_PURGE_CLICKHOUSE_URL
+  const user = env.ATTRIBUTION_PURGE_CLICKHOUSE_USER
+  const password = env.ATTRIBUTION_PURGE_CLICKHOUSE_PASSWORD
+  if (!url || !user || !password) {
+    return async () => {
+      throw new ArchiveClickHouseError('attribution_purge_unconfigured')
+    }
   }
+  const purger = new ArchiveAttributionPurger(
+    url,
+    user,
+    password,
+    env.CLICKHOUSE_DATABASE || 'community_archive',
+    fetchImpl,
+  )
+  return (target) => purger.purge(target)
 }
 
 /**

@@ -311,6 +311,9 @@ VALUES
   (201, 'mock_giant', '2024-12-01T00:00:00Z', '2024-12-01T00:00:00Z', 'completed')
 ON CONFLICT ("id") DO NOTHING;
 
+-- Keep the identity sequence ahead of the explicit id above.
+SELECT setval(pg_get_serial_sequence('public.archive_upload', 'id'), GREATEST(201, (SELECT MAX(id) FROM public.archive_upload)));
+
 INSERT INTO "public"."all_profile" ("account_id", "bio", "website", "location", "avatar_media_url", "header_media_url", "archive_upload_id")
 VALUES
   ('mock_giant', 'Synthetic 100k-tweet test account', NULL, NULL, 'https://api.dicebear.com/7.x/avataaars/svg?seed=giant_test', NULL, 201)

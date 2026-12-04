@@ -4217,6 +4217,45 @@ $$;
 
 ALTER FUNCTION private.community_archive_monitoring_graph_purge() OWNER TO postgres;
 
+CREATE OR REPLACE FUNCTION private.community_archive_monitoring_tweet_hold_purge()
+RETURNS TABLE (
+  awaiting_purge_requests double precision,
+  oldest_unserved_age_seconds double precision,
+  max_purge_attempts double precision,
+  last_purge_started_age_seconds double precision
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF session_user <> 'archive_metrics_exporter' THEN
+    RAISE EXCEPTION 'monitoring function is restricted'
+      USING ERRCODE = '42501';
+  END IF;
+
+  -- Requests unserved and waiting for the daily purge. With a purge every
+  -- day, oldest_unserved_age_seconds stays under about 24 hours plus the
+  -- 15-minute settle time; above two days the purge is not completing.
+  -- last_purge_started_age_seconds is -1 before the first purge.
+  RETURN QUERY
+  SELECT
+    COUNT(*)::double precision,
+    COALESCE(EXTRACT(EPOCH FROM (now() - MIN(purge.unserved_at))), 0)::double precision,
+    COALESCE(MAX(purge.attempt_count), 0)::double precision,
+    COALESCE(
+      (SELECT EXTRACT(EPOCH FROM (now() - MAX(run.started_at)))
+       FROM private.archive_tweet_hold_purge_run AS run),
+      -1
+    )::double precision
+  FROM private.archive_clickhouse_graph_purge AS purge
+  WHERE purge.purge_state = 'unserved';
+END;
+$$;
+
+ALTER FUNCTION private.community_archive_monitoring_tweet_hold_purge() OWNER TO postgres;
+
 -- Aggregate-only counts of public API consumers and keys for the Grafana
 -- exporter role. No key ID, consumer ID, label, or owner leaves the database.
 CREATE OR REPLACE FUNCTION private.community_archive_monitoring_public_api_keys()
@@ -4380,6 +4419,8 @@ REVOKE ALL ON FUNCTION private.community_archive_monitoring_graph_purge()
   FROM PUBLIC, anon, authenticated, readclient, service_role;
 REVOKE ALL ON FUNCTION private.community_archive_monitoring_public_api_keys()
   FROM PUBLIC, anon, authenticated, readclient, service_role;
+REVOKE ALL ON FUNCTION private.community_archive_monitoring_tweet_hold_purge()
+  FROM PUBLIC, anon, authenticated, readclient, service_role;
 
 DO $$
 BEGIN
@@ -4400,6 +4441,9 @@ BEGIN
       TO archive_metrics_exporter;
     GRANT EXECUTE
       ON FUNCTION private.community_archive_monitoring_public_api_keys()
+      TO archive_metrics_exporter;
+    GRANT EXECUTE
+      ON FUNCTION private.community_archive_monitoring_tweet_hold_purge()
       TO archive_metrics_exporter;
   END IF;
 END;

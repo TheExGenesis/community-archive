@@ -216,6 +216,10 @@ CREATE INDEX IF NOT EXISTS "archive_clickhouse_graph_purge_pending_idx"
 ON "private"."archive_clickhouse_graph_purge" ("next_attempt_at", "id")
 WHERE ("purge_state" = 'pending'::"text");
 
+CREATE INDEX IF NOT EXISTS "archive_clickhouse_graph_purge_unserved_idx"
+ON "private"."archive_clickhouse_graph_purge" ("unserved_at", "id")
+WHERE ("purge_state" = 'unserved'::"text");
+
 CREATE INDEX IF NOT EXISTS "archive_clickhouse_graph_purge_tweet_requests_idx"
 ON "private"."archive_clickhouse_graph_purge" ("account_id", "queued_at")
 WHERE ("purge_scope" = 'tweets'::"text");

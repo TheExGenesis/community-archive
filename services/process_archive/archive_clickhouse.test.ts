@@ -1222,8 +1222,9 @@ test(
     assert.equal(await liveFinal(owner), '')
     assert.equal(await liveFinal(other), theirs)
     if (likedTable) {
-      // Newer than the future-dated copy, author kept, text gone.
-      assert.equal(await likedLatest(mine), `1:${owner}:`)
+      // Newer than the future-dated copy: the hold contract's tombstone row
+      // (no author, no text).
+      assert.equal(await likedLatest(mine), '1:null:')
       assert.equal(await likedLatest(theirs), `0:${other}:their copy`)
       assert.equal(await likedLatest(mineOld), '1:null:')
     }
@@ -1257,8 +1258,37 @@ test(
         await sink.tombstoneTweets({ accountId: owner, tweetIds: ids, requestId: '91' }),
         { tombstoned: 0, likedTombstoned: 1 },
       )
-      assert.equal(await likedLatest(mine), `1:${owner}:`)
+      assert.equal(await likedLatest(mine), '1:null:')
     }
+
+    // Content live again while the analytics row is already a tombstone (a
+    // re-ingest, or a partial earlier run): tombstoned again, not stalled.
+    await execute(`INSERT INTO ${database}.tweet_content_versions
+      (tweet_id, account_id, created_at, full_text, reply_to_tweet_id, reply_to_user_id, reply_to_username, is_tombstone, source, event_id, observed_at)
+      VALUES (${mine}, ${owner}, '2021-03-04 05:06:07.000', 'back again', NULL, NULL, NULL, 0, 'firehose', 'reingest:${mine}', now64(3) + toIntervalHour(3))`)
+    assert.equal(
+      (await sink.tombstoneTweets({ accountId: owner, tweetIds: ids, requestId: '92' })).tombstoned,
+      1,
+    )
+    for (const table of ['tweet_content_versions', 'tweet_analytics_versions']) {
+      assert.equal(await rows(`
+        SELECT argMax(is_tombstone, tuple(observed_at, source, event_id))
+        FROM ${database}.${table} WHERE tweet_id = ${mine}`), '1', table)
+    }
+    assert.equal(await rows(`
+      SELECT argMax(created_at, tuple(observed_at, source, event_id))
+      FROM ${database}.tweet_content_versions WHERE tweet_id = ${mine}`), '2021-03-04 05:06:07.000')
+    // And another author's live content is never tombstoned for this account.
+    await execute(`INSERT INTO ${database}.tweet_content_versions
+      (tweet_id, account_id, created_at, full_text, reply_to_tweet_id, reply_to_user_id, reply_to_username, is_tombstone, source, event_id, observed_at)
+      VALUES (${theirs}, ${other}, '2021-03-04 05:06:07.000', 'theirs', NULL, NULL, NULL, 0, 'firehose', 'c:${theirs}', now64(3))`)
+    assert.equal(
+      (await sink.tombstoneTweets({ accountId: owner, tweetIds: [theirs], requestId: '93' })).tombstoned,
+      0,
+    )
+    // The processor's ownership check: only the other author's tweet is excluded.
+    assert.deepEqual(await sink.tweetsWithoutOtherAuthors(owner, ids), [mine, mineOld, absent])
+    assert.deepEqual(await sink.tweetsWithoutOtherAuthors(other, ids), [theirs, absent])
     assert.equal(
       await rows(`SELECT count() FROM ${database}.tweet_analytics_versions WHERE tweet_id IN (${ids.join(',')})`),
       before,

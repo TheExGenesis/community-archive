@@ -3,7 +3,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = public, extensions;
 
-SELECT plan(13);
+SELECT plan(16);
 
 INSERT INTO public.all_account (
   account_id, created_via, username, created_at, account_display_name
@@ -118,9 +118,38 @@ SELECT is(
   ARRAY[
     'account_id', 'archive_upload_id', 'attempt_count', 'completed_at',
     'created_at', 'id', 'last_error_code', 'next_attempt_at', 'purge_scope',
-    'purge_state', 'queued_at', 'reason', 'updated_at'
+    'purge_state', 'queued_at', 'reason', 'tweet_ids', 'unserved_at',
+    'updated_at'
   ],
   'the outbox stays content-free'
+);
+
+-- Deleted-tweet hold: 'unserved' (waiting for the daily purge) exists only
+-- for tweets requests, and always with unserved_at.
+SELECT throws_ok(
+  $$UPDATE private.archive_clickhouse_graph_purge
+    SET purge_state = 'unserved', unserved_at = now()
+    WHERE purge_scope <> 'tweets'$$,
+  '23514',
+  NULL,
+  'only tweets requests can be unserved'
+);
+
+SELECT throws_ok(
+  $$INSERT INTO private.archive_clickhouse_graph_purge
+      (purge_scope, account_id, reason, tweet_ids, purge_state)
+    VALUES ('tweets', '990000000000000101', 'delete_own_tweets', ARRAY['1'], 'unserved')$$,
+  '23514',
+  NULL,
+  'an unserved request records when it was unserved'
+);
+
+SELECT ok(
+  NOT has_table_privilege('service_role', 'private.archive_tweet_hold_purge_run', 'SELECT')
+  AND NOT has_table_privilege('authenticated', 'private.archive_tweet_hold_purge_run', 'SELECT')
+  AND NOT has_table_privilege('anon', 'private.archive_tweet_hold_purge_run', 'SELECT')
+  AND NOT has_function_privilege('authenticated', 'private.community_archive_monitoring_tweet_hold_purge()', 'EXECUTE'),
+  'API roles cannot read the daily purge runs or their aggregates'
 );
 
 SELECT ok(

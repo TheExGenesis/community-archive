@@ -162,11 +162,13 @@ CREATE TABLE IF NOT EXISTS "private"."archive_clickhouse_graph_purge" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "tweet_ids" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    "unserved_at" timestamp with time zone,
     CONSTRAINT "archive_clickhouse_graph_purge_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "archive_clickhouse_graph_purge_account_id_check" CHECK (("account_id" ~ '^(0|[1-9][0-9]*)$'::"text")),
     CONSTRAINT "archive_clickhouse_graph_purge_scope_check" CHECK (((("purge_scope" = 'account'::"text") AND ("archive_upload_id" IS NULL) AND ("reason" = ANY (ARRAY['delete_user_archive'::"text", 'policy_tombstone'::"text"])) AND (cardinality("tweet_ids") = 0)) OR (("purge_scope" = 'archive_upload'::"text") AND ("archive_upload_id" IS NOT NULL) AND ("reason" = 'delete_single_archive'::"text") AND (cardinality("tweet_ids") = 0)) OR (("purge_scope" = 'tweets'::"text") AND ("archive_upload_id" IS NULL) AND ("reason" = ANY (ARRAY['delete_own_tweets'::"text", 'operator_backfill'::"text"])) AND (cardinality("tweet_ids") >= 1) AND (cardinality("tweet_ids") <= 100)))),
     CONSTRAINT "archive_clickhouse_graph_purge_tweet_ids_check" CHECK (((array_position("tweet_ids", NULL::"text") IS NULL) AND ((cardinality("tweet_ids") = 0) OR (array_to_string("tweet_ids", ','::"text") ~ '^((0|[1-9][0-9]{0,19}),)*(0|[1-9][0-9]{0,19})$'::"text")))),
-    CONSTRAINT "archive_clickhouse_graph_purge_state_check" CHECK ((("purge_state" = ANY (ARRAY['pending'::"text", 'completed'::"text"])) OR (("purge_state" = 'failed'::"text") AND ("purge_scope" = 'tweets'::"text")))),
+    CONSTRAINT "archive_clickhouse_graph_purge_state_check" CHECK ((("purge_state" = ANY (ARRAY['pending'::"text", 'completed'::"text"])) OR (("purge_state" = ANY (ARRAY['failed'::"text", 'unserved'::"text"])) AND ("purge_scope" = 'tweets'::"text")))),
+    CONSTRAINT "archive_clickhouse_graph_purge_unserved_check" CHECK ((("purge_state" <> 'unserved'::"text") OR ("unserved_at" IS NOT NULL))),
     CONSTRAINT "archive_clickhouse_graph_purge_attempt_count_check" CHECK (("attempt_count" >= 0)),
     CONSTRAINT "archive_clickhouse_graph_purge_error_code_check" CHECK ((("last_error_code" IS NULL) OR ("last_error_code" ~ '^[a-z0-9_]{1,80}$'::"text")))
 );
@@ -174,6 +176,30 @@ ALTER TABLE "private"."archive_clickhouse_graph_purge" OWNER TO "postgres";
 ALTER TABLE "private"."archive_clickhouse_graph_purge" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE "private"."archive_clickhouse_graph_purge" FROM PUBLIC, "anon", "authenticated", "readclient", "service_role";
 COMMENT ON TABLE "private"."archive_clickhouse_graph_purge" IS 'Content-free outbox of ClickHouse deletions: archive likes/follows (account and archive_upload scopes) and member tweet deletions (tweets scope, tweet IDs only); drained by the archive processor.';
+
+COMMENT ON COLUMN "private"."archive_clickhouse_graph_purge"."unserved_at" IS 'Tweets scope with the deleted-tweet hold on: when the tweets stopped being served (purge_state ''unserved''); the daily purge then moves them into the hold and completes the request.';
+
+CREATE TABLE IF NOT EXISTS "private"."archive_tweet_hold_purge_run" (
+    "run_date" date NOT NULL,
+    "started_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "finished_at" timestamp with time zone,
+    "requests" integer,
+    "outcome" "text",
+    CONSTRAINT "archive_tweet_hold_purge_run_pkey" PRIMARY KEY ("run_date"),
+    CONSTRAINT "archive_tweet_hold_purge_run_requests_check" CHECK ((("requests" IS NULL) OR ("requests" >= 0))),
+    CONSTRAINT "archive_tweet_hold_purge_run_outcome_check" CHECK ((("outcome" IS NULL) OR ("outcome" ~ '^[a-z0-9_]{1,80}$'::"text")))
+);
+ALTER TABLE "private"."archive_tweet_hold_purge_run" OWNER TO "postgres";
+ALTER TABLE "private"."archive_tweet_hold_purge_run" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE "private"."archive_tweet_hold_purge_run" FROM PUBLIC, "anon", "authenticated", "service_role";
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'readclient') THEN
+    REVOKE ALL ON TABLE "private"."archive_tweet_hold_purge_run" FROM "readclient";
+  END IF;
+END;
+$$;
+COMMENT ON TABLE "private"."archive_tweet_hold_purge_run" IS 'One row per UTC day on which the archive processor started the deleted-tweet hold purge (content-free); claiming the day first keeps the purge to at most once a day.';
 
 -- Content-free record of member tweet deletion requests; the per-tweet
 -- deletion policy that outlives the corpus and the ClickHouse purge.

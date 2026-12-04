@@ -379,91 +379,158 @@ after the control-panel rollout step that creates the private database
 
 #### Deleted-tweet private hold
 
-`tombstoneTweets` stops a deleted tweet being served, but its older,
-content-bearing versions stay in the version tables. With
-`ARCHIVE_TWEET_HOLD_ENABLED=true` (default off) each run moves them into
-`community_archive_private.deleted_tweet_hold`, which deletes them 90 days
-later (control-panel `ops/clickhouse-deleted-tweet-hold`, its README
-"Processor contract"). The statements are `deleted_tweet_hold_move.sql`, a
-verbatim copy of that directory's `move.sql`; the processor reads the step
-names, order, kinds (`a_` report, `b_`/`d_` write, `c_`/`e_` check) and the
-number of rows each check must return from the file, and refuses to run a
-file whose shape it cannot run safely (`tweet_hold_contract_mismatch`). To
-take a contract change, copy the new `move.sql` over the vendored file and run
-the tests with `TWEET_HOLD_CONTRACT_MOVE_SQL=<control-panel>/ops/clickhouse-deleted-tweet-hold/move.sql`,
+`tombstoneTweets` stops a deleted tweet being served from the version tables,
+but older content-bearing versions, liked-tweet copies, banger rankings and
+the derived copies keep the text. With `ARCHIVE_TWEET_HOLD_ENABLED=true`
+(default off) the processor runs the control panel's hold
+(`ops/clickhouse-deleted-tweet-hold`, README "Processor contract") as
+`ca_tweet_hold_mover`, in two phases:
+
+1. **Unserve**, per `tweets` request, right after its tombstones and the
+   scraper-attribution delete: `a_ownership`, `a_not_tombstoned`,
+   `u_liked_tombstone`, `u_bangers_blank`, `s_served`. Inserts only; seconds.
+   When `s_served` is clean the request moves to `purge_state = 'unserved'`
+   (`unserved_at` set, `attempt_count` back to 0): nothing is served any
+   more, which is what the member asked for, and the settings page already
+   hides the tweets through `private.member_tweet_deletions`.
+2. **Purge**, at most once per UTC day, from `ARCHIVE_TWEET_HOLD_PURGE_HOUR_UTC`
+   (default 3, clear of the 05:30 backup and the 07:00 export), over every
+   request unserved at least 15 minutes earlier (up to
+   `ARCHIVE_TWEET_HOLD_PURGE_BATCH` requests, default 50): `p_preflight`,
+   the `a_` reports, `b_` copies into the hold, `c_unheld`, the `d_` deletes
+   with `p_preflight` before each, the `r_` rebuilds, `e_remaining`. Requests
+   complete only after `e_remaining` is clean.
+
+   Liked copies and analytics rows reach the hold only if no background
+   merge collapsed them first: both tables are `ReplacingMergeTree` keyed
+   without the version, so a merge between the unserve tombstone and the
+   daily copy drops the old text version. The text is gone from serving
+   either way; only the 90-day hold copy is best-effort for these two tables.
+
+The statements are `deleted_tweet_hold_move.sql`, a verbatim copy of the
+control panel's `move.sql`. The processor derives both phases, each step's
+kind and the number of rows each check must return from the file (step-name
+prefixes: `a_` report, `u_`/`b_`/`r_` insert, `s_`/`c_`/`e_` check, `p_`
+preflight, `d_` `ALTER ... DELETE`) and refuses a file whose shape it cannot
+run safely (`tweet_hold_contract_mismatch`). To take a contract change, copy
+the new `move.sql` over the vendored file and run the tests with
+`TWEET_HOLD_CONTRACT_MOVE_SQL=<control-panel>/ops/clickhouse-deleted-tweet-hold/move.sql`,
 which also checks the two files are identical.
 
+Ownership: the processor passes the hold only tweets no other account is
+seen as the author of (`tweetsWithoutOtherAuthors`: content or analytics rows
+of another account, or a liked copy naming another author), and `move.sql`
+decides ownership again in SQL. A request whose tweets are all not owned or
+absent completes at once without action, never a retry loop.
+
 Order within a run, after the likes/follows (opt-out) purges, which keep
-their own batch limit and are never delayed by the move:
+their own batch limit and never wait for the hold:
 
 1. Scraper-attribution markers for the batch, one 90-second wait (above).
-2. Per tweet request: `tombstoneTweets` (also blanks other accounts'
-   liked-tweet copies of the requester's tweets in `liked_tweet_versions`),
-   the scraper-attribution delete, then an ownership check: only tweets with
-   a content version by the requester and none by any other account go to the
-   move. A request with no such tweet completes without a move.
-3. One move for every remaining request of the run (at most
-   `ARCHIVE_CLICKHOUSE_TWEET_PURGE_BATCH` × 100 pairs), statement by
-   statement from the top of the file.
-4. Each request completes only if the move's final check passed. A pair the
-   first step reports as not tombstoned keeps only its own request pending
-   (`tweet_hold_not_tombstoned`); any other failure keeps every request of
-   the move pending, with the existing backoff and `failed` cap.
+2. Unserve each due `tweets` request (tombstone, attribution delete,
+   ownership, unserve steps).
+3. The daily purge, if due today and not yet started today.
 
-The move comes after the attribution delete because both are per-tweet
-cleanups and the attribution delete's authorship check reads
-`tweet_analytics_versions`, which the move rewrites; doing the cheap,
-per-request steps first means only requests that can complete in this run
-enter the move. Every step is safe to repeat after a crash, and no
-PostgreSQL transaction, lock or lease is held during the move: the due rows
-are read in autocommit, completion is a separate short statement, and the
-purge phase runs before any upload is claimed. A move is bounded by
-`ARCHIVE_TWEET_HOLD_MAX_SECONDS` (default 900) in total; each statement gets
-`max_execution_time` 600 (reads) or 1800 (`ALTER ... DELETE` and the other
-`d_` steps), capped by what is left of the budget, and a matching client
-timeout.
+All before any upload is claimed. No PostgreSQL transaction, lock or lease is
+held while ClickHouse works: every state change is its own autocommit
+statement, and the day is claimed with an autocommit
+`INSERT ... ON CONFLICT DO NOTHING` into `private.archive_tweet_hold_purge_run`
+before the purge starts, so the 10-minute cron runs it once even when it
+fails or crashes (every step is idempotent; the next day's purge resumes).
+The container run lock (`process_archive.lock`) keeps cron runs from
+overlapping while a purge takes several minutes.
+
+Mutations: before every `d_` step `p_preflight` must report no unfinished
+mutation on the eight tables (polled every 30 s within the budget). A `d_`
+step whose HTTP request times out or drops is never re-sent: the processor
+polls `p_preflight` until the server has finished it, then reruns the purge
+from the start (up to two reruns). A purge is bounded by
+`ARCHIVE_TWEET_HOLD_MAX_SECONDS` (default 1800) in total; `d_` steps send
+`max_execution_time=1800` with a 1,900 s client timeout, other steps 600 s.
+
+Request states and retries:
+
+| Outcome | Request |
+|---|---|
+| unserve passed, something owned | `unserved`, waits for the purge |
+| nothing owned (not owned or absent) | `completed` |
+| unserve failed (`tweet_hold_not_tombstoned`, `tweet_hold_still_served`, HTTP, missing credentials) | stays `pending`, existing backoff and `failed` cap |
+| purge skipped: `tweet_hold_mutation_pending`, `tweet_hold_low_disk`, `tweet_hold_mutation_failing` | stays `unserved`, no attempt counted; `mutation_failing` needs the operator (`KILL MUTATION`) |
+| purge failed otherwise (`tweet_hold_copy_incomplete`, `tweet_hold_incomplete`, HTTP, budget) | stays `unserved`, one attempt counted; `failed` at the cap (10 daily purges) |
+| a tweet is live again at purge (`tweet_hold_not_tombstoned`) | back to `pending`; the next run tombstones and unserves it |
+| purge passed | `completed` |
+
+Monitoring: `private.community_archive_monitoring_graph_purge()` still
+counts only `pending` and `failed`, so its age alert now measures time to
+unserve and is unaffected by the daily wait. Requests waiting on the purge
+are in `private.community_archive_monitoring_tweet_hold_purge()`
+(`awaiting_purge_requests`, `oldest_unserved_age_seconds`,
+`max_purge_attempts`, `last_purge_started_age_seconds`); alert on
+`oldest_unserved_age_seconds` above two days (172,800 s), which a skipped or
+failing purge reaches and a normal day never does. The exporter and alert
+live in the control panel and are not wired yet.
 
 Error codes, all content-free (response bodies are never logged):
 `tweet_hold_unconfigured` (flag on, credentials missing),
-`tweet_hold_budget_invalid`, `tweet_hold_contract_mismatch`,
-`tweet_hold_not_tombstoned`, `tweet_hold_copy_incomplete` (`c_` check),
-`tweet_hold_incomplete` (`e_` check), `tweet_hold_time_budget_exceeded`,
+`tweet_hold_setting_invalid`, `tweet_hold_contract_mismatch`,
+`tweet_hold_not_tombstoned`, `tweet_hold_still_served` (`s_`),
+`tweet_hold_copy_incomplete` (`c_`), `tweet_hold_incomplete` (`e_`),
+`tweet_hold_mutation_pending`, `tweet_hold_low_disk`,
+`tweet_hold_mutation_failing`, `tweet_hold_ownership_changed`,
+`tweet_hold_unexpected_output`, `tweet_hold_time_budget_exceeded`,
 `tweet_hold_timeout`, `tweet_hold_unreachable`,
 `tweet_hold_database_missing`, `tweet_hold_table_missing`,
 `tweet_hold_access_denied`, `tweet_hold_authentication_failed`,
-`clickhouse_http_<status>`, `clickhouse_liked_tweet_purge_incomplete`.
+`clickhouse_http_<status>`. Not-owned pairs are logged as counts
+(`not_owned_pairs=`), not as a code, since they complete.
+
+With the flag off, purges run exactly as before; `tombstoneTweets` then also
+blanks liked-tweet copies attributed to the requester (the same row
+`u_liked_tombstone` writes), so liked text stops serving even without the
+hold. With the flag on that is left to `u_liked_tombstone`.
 
 | Variable | Value |
 |---|---|
-| `ARCHIVE_TWEET_HOLD_ENABLED` | `true` to enable; anything else is off, and purges run exactly as before |
+| `ARCHIVE_TWEET_HOLD_ENABLED` | `true` to enable; anything else is off |
 | `TWEET_HOLD_CLICKHOUSE_URL` | ClickHouse HTTP endpoint (loopback on the host) |
 | `TWEET_HOLD_CLICKHOUSE_USER` | `ca_tweet_hold_mover` |
 | `TWEET_HOLD_CLICKHOUSE_PASSWORD` | written by the control-panel `apply.sh` |
-| `ARCHIVE_TWEET_HOLD_MAX_SECONDS` | optional, default 900 |
+| `ARCHIVE_TWEET_HOLD_PURGE_HOUR_UTC` | optional, 0-23, default 3 |
+| `ARCHIVE_TWEET_HOLD_PURGE_BATCH` | optional, requests per purge, 1-100, default 50 |
+| `ARCHIVE_TWEET_HOLD_MAX_SECONDS` | optional, purge budget, default 1800 |
 
 Rollout:
 
-1. Control panel: run `ops/clickhouse-deleted-tweet-hold/apply.sh` and its
+1. Database: migration `20261204200000_tweet_purge_unserved_state`
+   (`unserved` state, `unserved_at`, `private.archive_tweet_hold_purge_run`,
+   the monitoring function). Additive; nothing writes the new state until
+   the flag is on.
+2. Control panel: `ops/clickhouse-deleted-tweet-hold/apply.sh` and its
    `verify.sh`. It writes the three `TWEET_HOLD_CLICKHOUSE_*` values to
    `/etc/community-archive-deleted-tweet-hold/mover.env` on prod-firehose.
-2. Add that file as another `env_file` of `process-archive` in
-   `ca-archive-canonical.compose.yml` (next to the attribution purger's
-   file), and deploy this release with the flag still off.
-3. Set `ARCHIVE_TWEET_HOLD_ENABLED=true` in the processor's `.env`. The next
-   run moves every pending and newly due tweet request. Test with a
-   disposable account's tweet: the request completes, the run's log shows
-   `held_pairs=`, and the control panel's `verify.sh` passes.
-4. Deletions completed before the flag was on are moved by the control
+3. Add that file as another `env_file` of `process-archive` in
+   `ca-archive-canonical.compose.yml` (next to the attribution purger's), and
+   deploy this release with the flag still off.
+4. Set `ARCHIVE_TWEET_HOLD_ENABLED=true`. Test with a disposable account's
+   tweet and with a request naming another account's tweet: the first is
+   `unserved` within one run (`s_served` clean), the second `completed`
+   without action. After the next 03:00 UTC purge the first is `completed`,
+   the log shows `held_pairs=`, and the control panel's `verify.sh` passes.
+5. Deletions completed before the flag was on are moved by the control
    panel's rollout step 5 (`operator_backfill` requests through this same
    path).
+6. Control panel: export `community_archive_monitoring_tweet_hold_purge()`
+   and add the "unserved over two days" alert.
 
-Turning the flag off again leaves held content in the hold (it still
-expires) and new deletions only tombstoned until it is back on.
+Turning the flag off again leaves `unserved` requests waiting (nothing serves
+them; they drain when it is back on) and held content in the hold (it still
+expires).
 
 Scratch test (never production): start `clickhouse/clickhouse-server:26.6.1.1193`,
-apply the control panel's `scratch-schema.sql`, `schema.sql`, `access.sql`
-and `views.sql` as `scratch-test.sh` does, plus
-`ops/clickhouse-likes-follows/schema.sql` for the liked-tweet step, then:
+apply the control panel's `scratch-schema.sql`, the
+`ops/clickhouse-tweet-current` access and capture views, then `schema.sql`,
+`access.sql` and `views.sql` as `scratch-test.sh` does; apply the migrations
+to a local Supabase; then:
 
 ```bash
 TWEET_HOLD_TEST_URL=http://127.0.0.1:<port> \

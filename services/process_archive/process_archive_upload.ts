@@ -47,13 +47,23 @@ import {
   withoutMemberDeletedTweets,
 } from './archive_clickhouse'
 import {
+  claimTweetHoldPurgeDay,
+  finishTweetHoldPurgeDay,
+  markTweetPurgeCompleted,
+  markTweetPurgeRepending,
+  markTweetPurgeUnserved,
+  recordTweetHoldPurgeFailure,
   recordTweetPurgeFailure,
   selectDuePurgeRequests,
+  selectUnservedTweetPurges,
 } from './archive_purge_queue'
 import {
+  TWEET_HOLD_SKIP_CODES,
   type TweetHoldMover,
-  attemptArchiveTweetPurgesWithHold,
-  tweetHoldMoverFromEnv,
+  type TweetHoldPurgeSchedule,
+  attemptArchiveTweetUnserve,
+  runArchiveTweetHoldPurge,
+  tweetHoldFromEnv,
 } from './archive_tweet_hold'
 import {
   CanonicalArchivePublisherError,
@@ -107,7 +117,7 @@ export function corpusWritesConfigError(config: {
 const purgeScraperAttribution = scraperAttributionPurgerFromEnv()
 // Deleted-tweet private hold: null (tweet purges exactly as before) until
 // ARCHIVE_TWEET_HOLD_ENABLED=true; then fails closed without its credentials.
-const tweetHoldMover = tweetHoldMoverFromEnv()
+const tweetHold = tweetHoldFromEnv()
 
 const CONFIG = {
   ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED: parseCorpusWritesFlag(
@@ -1756,61 +1766,54 @@ async function retryPendingClickHousePurges(
   const tweetRequests = due.tweets as unknown as Array<
     ArchiveTweetPurgeRequest & { attempt_count: number }
   >
-  if (!tweetHoldMover) {
+  if (!tweetHold) {
     for (const request of tweetRequests) {
       await attemptClickHouseTweetPurge(sql, sink, request)
     }
     return
   }
-  // Hold on: after the graph purges above (opt-outs never wait for it), one
-  // bounded move (ARCHIVE_TWEET_HOLD_MAX_SECONDS) for every tweet request of
-  // this pass. No PostgreSQL transaction, lock or lease is open meanwhile.
-  await attemptClickHouseTweetPurgesWithHold(sql, sink, tweetHoldMover, tweetRequests)
+  // Hold on, after the graph purges above (opt-outs never wait for it):
+  // unserve each due request (seconds), then, at most once a day, the purge
+  // (minutes). No PostgreSQL transaction, lock or lease is open meanwhile, and
+  // no upload has been claimed yet.
+  await attemptClickHouseTweetUnserve(sql, sink, tweetHold.mover, tweetRequests)
+  await runDailyTweetHoldPurge(sql, sink, tweetHold.mover, tweetHold.schedule)
 }
 
 /**
- * The tweet purge pass with the deleted-tweet hold on (see
- * attemptArchiveTweetPurgesWithHold): a request is completed only after its
- * tombstones, its scraper attribution and the hold move all succeeded.
- * Failures use the same backoff and 'failed' limit as attemptClickHouseTweetPurge.
+ * The unserve phase with the deleted-tweet hold on (attemptArchiveTweetUnserve):
+ * a request whose tweets are all not the requester's (or not in ClickHouse)
+ * completes; one with owned tweets becomes 'unserved' and waits for the daily
+ * purge; failures use the same backoff and 'failed' limit as before.
  */
-export async function attemptClickHouseTweetPurgesWithHold(
+export async function attemptClickHouseTweetUnserve(
   sql: Sql,
-  sink: Pick<ArchiveClickHouseSink, 'tombstoneTweets' | 'tweetsAuthoredOnlyBy'>,
+  sink: Pick<ArchiveClickHouseSink, 'tombstoneTweets' | 'tweetsWithoutOtherAuthors'>,
   mover: TweetHoldMover,
   requests: Array<ArchiveTweetPurgeRequest & { attempt_count?: number }>,
   attribution: typeof purgeScraperAttribution = purgeScraperAttribution,
 ): Promise<void> {
   if (requests.length === 0) return
   const finalStates = new Map<string, 'pending' | 'failed'>()
-  const results = await attemptArchiveTweetPurgesWithHold({
+  const results = await attemptArchiveTweetUnserve({
     requests,
     sink,
     mover,
     purgeScraperAttribution: attribution,
-    markCompleted: async (request) => {
-      await sql`
-        UPDATE private.archive_clickhouse_graph_purge
-        SET
-          purge_state = 'completed',
-          attempt_count = attempt_count + 1,
-          last_error_code = NULL,
-          completed_at = now()
-        WHERE id = ${request.id}
-          AND purge_state = 'pending'
-      `
-    },
+    markUnserved: (request) => markTweetPurgeUnserved(sql, request.id),
+    markCompleted: (request) => markTweetPurgeCompleted(sql, request.id, 'pending'),
     markPending: async (request, errorCode) => {
-      finalStates.set(
-        String(request.id),
-        await recordTweetPurgeFailure(sql, request, errorCode),
-      )
+      finalStates.set(String(request.id), await recordTweetPurgeFailure(sql, request, errorCode))
     },
   })
   for (const [request, result] of results) {
-    if (result.status === 'completed') {
+    if (result.status === 'unserved') {
       logger.info(
-        `ClickHouse tweet purge completed (purge_id=${request.id}, reason=${request.reason}, tombstoned=${result.tombstoned}, held_pairs=${result.held})`,
+        `ClickHouse tweet purge unserved; waiting for the daily hold purge (purge_id=${request.id}, tombstoned=${result.tombstoned}, owned_pairs=${result.owned}, not_owned_pairs=${result.notOwned})`,
+      )
+    } else if (result.status === 'completed') {
+      logger.info(
+        `ClickHouse tweet purge completed without a hold move (purge_id=${request.id}, tombstoned=${result.tombstoned}, not_owned_pairs=${result.notOwned}, absent_pairs=${result.absent})`,
       )
     } else if (finalStates.get(String(request.id)) === 'failed') {
       logger.error(
@@ -1822,6 +1825,72 @@ export async function attemptClickHouseTweetPurgesWithHold(
       )
     }
   }
+}
+
+/**
+ * The daily deleted-tweet hold purge. Runs only from schedule.hourUtc on,
+ * only when a request has waited at least schedule.minUnservedMinutes, and
+ * at most once per UTC day: the day is claimed in its own autocommit INSERT
+ * before the purge starts. Returns what happened, for logs and tests.
+ */
+export async function runDailyTweetHoldPurge(
+  sql: Sql,
+  sink: Pick<ArchiveClickHouseSink, 'tweetsWithoutOtherAuthors'>,
+  mover: TweetHoldMover,
+  schedule: TweetHoldPurgeSchedule,
+  now: Date = new Date(),
+): Promise<string> {
+  if (now.getUTCHours() < schedule.hourUtc) return 'not_due'
+  const requests = await selectUnservedTweetPurges(
+    sql,
+    now,
+    schedule.minUnservedMinutes,
+    schedule.batchRequests,
+  )
+  if (requests.length === 0) return 'nothing_waiting'
+  const day = await claimTweetHoldPurgeDay(sql, now)
+  if (!day) return 'already_ran_today'
+
+  logger.info(`Deleted-tweet hold purge starting (day=${day}, requests=${requests.length})`)
+  const finalStates = new Map<string, 'unserved' | 'failed'>()
+  const typed = requests as unknown as Array<ArchiveTweetPurgeRequest & { attempt_count: number }>
+  const { outcome, results } = await runArchiveTweetHoldPurge({
+    requests: typed,
+    sink,
+    mover,
+    markCompleted: (request) => markTweetPurgeCompleted(sql, request.id, 'unserved'),
+    markRepending: (request, errorCode) => markTweetPurgeRepending(sql, request.id, errorCode),
+    markWaiting: async (request, errorCode) => {
+      finalStates.set(
+        String(request.id),
+        await recordTweetHoldPurgeFailure(sql, request, errorCode, !TWEET_HOLD_SKIP_CODES.has(errorCode)),
+      )
+    },
+  })
+  for (const [request, result] of results) {
+    if (result.status === 'completed') {
+      logger.info(
+        `ClickHouse tweet purge completed (purge_id=${request.id}, held_pairs=${result.held}, not_owned_pairs=${result.notOwned})`,
+      )
+    } else if (result.status === 'repending') {
+      logger.warn(
+        `ClickHouse tweet purge back to pending; a tweet is live again (purge_id=${request.id}, code=${result.errorCode})`,
+      )
+    } else if (finalStates.get(String(request.id)) === 'failed') {
+      logger.error(
+        `Deleted-tweet hold purge failed after its retry limit; operator action needed (purge_id=${request.id}, code=${result.errorCode})`,
+      )
+    } else {
+      logger.warn(
+        `ClickHouse tweet purge waits for the next daily hold purge (purge_id=${request.id}, code=${result.errorCode})`,
+      )
+    }
+  }
+  if (outcome === 'tweet_hold_mutation_failing') {
+    logger.error('Deleted-tweet hold purge stopped: a ClickHouse mutation is failing; operator action needed (KILL MUTATION is an operator decision)')
+  }
+  await finishTweetHoldPurgeDay(sql, day, requests.length, outcome)
+  return outcome
 }
 
 async function retryPendingClickHouseDeliveries(

@@ -1744,22 +1744,33 @@ export class ArchiveClickHouseSink {
    * its newest version, the same row shape the canonical writer and the
    * corpus carry-over use, so every latest-version reader (tweet_latest,
    * tweet_analytics_versions FINAL, argMax readers) drops it. Only tweets
-   * whose current owner is the requesting account are touched. The account
-   * and created_at are preserved so FINAL on tweet_analytics_versions
-   * (ORDER BY account_id, tweet_id) replaces the live row, and observed_at
-   * beats every existing version. Content and engagement go first and the
-   * analytics row last, so a retry after a partial failure finds the same
-   * tweets still live and finishes them. Superseded versions stay physically
-   * present until a separate historical purge.
+   * whose current owner is the requesting account are touched: the latest
+   * analytics version (read through the account's (account_id, tweet_id)
+   * sort-key prefix) or the latest content version is live and names the
+   * account. Either one being live is enough, so a tweet whose analytics row
+   * was already tombstoned but whose content is live again (a re-ingest, or
+   * a partial earlier run) is tombstoned again instead of stalling until the
+   * request fails. Every live tweet gets a tombstone in all three tables;
+   * the account and created_at are preserved so FINAL on
+   * tweet_analytics_versions (ORDER BY account_id, tweet_id) replaces the
+   * live row, and each table's observed_at beats every existing version
+   * there. Superseded versions stay physically present until the deleted
+   * tweet hold moves them.
    *
    * Other accounts' likes carry a copy of the tweet's text in
-   * liked_tweet_versions. Those copies whose latest version is live and
-   * attributed to this account get a content-free tombstone first, on every
-   * run, so a retry after the analytics tombstone still finishes them.
+   * liked_tweet_versions. Unless options.likedCopies is false (the hold's
+   * unserve step does it instead, with ownership decided in SQL), copies
+   * whose latest version is live or has text and names this account as
+   * author get the hold contract's content-free tombstone, on every run.
    */
-  async tombstoneTweets(plan: ArchiveTweetPurgePlan): Promise<ArchiveTweetPurgeResult> {
+  async tombstoneTweets(
+    plan: ArchiveTweetPurgePlan,
+    options: { likedCopies?: boolean } = {},
+  ): Promise<ArchiveTweetPurgeResult> {
     if (plan.tweetIds.length === 0) return { tombstoned: 0 }
-    const likedTombstoned = await this.tombstoneLikedTweetCopies(plan)
+    const likedTombstoned = options.likedCopies === false
+      ? 0
+      : await this.tombstoneLikedTweetCopies(plan)
     const db = this.database
     const params: Record<string, string> = {
       account_id: plan.accountId,
@@ -1767,32 +1778,43 @@ export class ArchiveClickHouseSink {
       source: ARCHIVE_CLICKHOUSE_TWEET_PURGE_SOURCE,
       event_prefix: `tweet_purge:${plan.requestId}:tweet:`,
     }
-    // Tweets whose latest analytics version is live and owned by the account.
-    // The account_id predicate uses the table's (account_id, tweet_id) sort
-    // key; without it every count and insert below scans the whole table.
-    // Each tweet ID has one author, so the account's own versions decide.
-    const owned = `
-      SELECT
-        tweet_id,
-        tupleElement(latest, 1) AS created_at,
-        max_observed
+    // Tweets whose latest analytics or latest content version is live and
+    // owned by the account, with the created_at to keep.
+    const live = `
+      SELECT tweet_id, any(tupleElement(latest, 1)) AS created_at
       FROM (
-        SELECT
-          tweet_id,
-          argMax(tuple(created_at, account_id, is_tombstone),
-                 tuple(observed_at, source, event_id)) AS latest,
-          max(observed_at) AS max_observed
+        SELECT tweet_id,
+               argMax(tuple(created_at, account_id, is_tombstone),
+                      tuple(observed_at, source, event_id)) AS latest
         FROM ${db}.tweet_analytics_versions
         WHERE account_id = {account_id:UInt64}
           AND tweet_id IN {tweet_ids:Array(UInt64)}
         GROUP BY tweet_id
+        UNION ALL
+        SELECT tweet_id,
+               argMax(tuple(created_at, account_id, is_tombstone),
+                      tuple(observed_at, source, event_id))
+        FROM ${db}.tweet_content_versions
+        WHERE tweet_id IN {tweet_ids:Array(UInt64)}
+        GROUP BY tweet_id
       )
       WHERE tupleElement(latest, 2) = {account_id:UInt64}
-        AND tupleElement(latest, 3) = 0`
-    const countOwned = async () =>
-      Number((await this.command(`SELECT count() FROM (${owned})`, params)).trim())
+        AND tupleElement(latest, 3) = 0
+      GROUP BY tweet_id`
+    const countLive = async () =>
+      Number((await this.command(`SELECT count() FROM (${live})`, params)).trim())
+    // observed_at above every existing version of the tweet in that table.
+    const newest = (table: string, accountScoped: boolean) => `
+      LEFT JOIN (
+        SELECT tweet_id, max(observed_at) AS max_observed
+        FROM ${db}.${table}
+        WHERE ${accountScoped ? 'account_id = {account_id:UInt64} AND ' : ''}tweet_id IN {tweet_ids:Array(UInt64)}
+        GROUP BY tweet_id
+      ) AS m ON m.tweet_id = o.tweet_id`
+    const observedAt =
+      "greatest(now64(3, 'UTC'), m.max_observed + toIntervalMillisecond(1))"
 
-    const before = await countOwned()
+    const before = await countLive()
     if (before === 0) return { tombstoned: 0, likedTombstoned }
 
     await this.command(
@@ -1802,30 +1824,16 @@ export class ArchiveClickHouseSink {
           observed_at)
        SELECT o.tweet_id, {account_id:UInt64}, o.created_at, '', NULL, NULL,
               NULL, 1, {source:String},
-              concat({event_prefix:String}, toString(o.tweet_id)),
-              greatest(now64(3, 'UTC'), c.max_observed + toIntervalMillisecond(1))
-       FROM (${owned}) AS o
-       LEFT JOIN (
-         SELECT tweet_id, max(observed_at) AS max_observed
-         FROM ${db}.tweet_content_versions
-         WHERE tweet_id IN {tweet_ids:Array(UInt64)}
-         GROUP BY tweet_id
-       ) AS c ON c.tweet_id = o.tweet_id`,
+              concat({event_prefix:String}, toString(o.tweet_id)), ${observedAt}
+       FROM (${live}) AS o ${newest('tweet_content_versions', false)}`,
       params,
     )
     await this.command(
       `INSERT INTO ${db}.tweet_engagement_observations
          (tweet_id, favorite_count, retweet_count, source, event_id, observed_at)
        SELECT o.tweet_id, 0, 0, {source:String},
-              concat({event_prefix:String}, toString(o.tweet_id)),
-              greatest(now64(3, 'UTC'), e.max_observed + toIntervalMillisecond(1))
-       FROM (${owned}) AS o
-       LEFT JOIN (
-         SELECT tweet_id, max(observed_at) AS max_observed
-         FROM ${db}.tweet_engagement_observations
-         WHERE tweet_id IN {tweet_ids:Array(UInt64)}
-         GROUP BY tweet_id
-       ) AS e ON e.tweet_id = o.tweet_id`,
+              concat({event_prefix:String}, toString(o.tweet_id)), ${observedAt}
+       FROM (${live}) AS o ${newest('tweet_engagement_observations', false)}`,
       params,
     )
     await this.command(
@@ -1833,28 +1841,29 @@ export class ArchiveClickHouseSink {
          (tweet_id, account_id, created_at, full_text, reply_to_tweet_id,
           reply_to_user_id, reply_to_username, favorite_count, retweet_count,
           is_tombstone, source, event_id, observed_at)
-       SELECT tweet_id, {account_id:UInt64}, created_at, '', NULL, NULL, NULL,
+       SELECT o.tweet_id, {account_id:UInt64}, o.created_at, '', NULL, NULL, NULL,
               0, 0, 1, {source:String},
-              concat({event_prefix:String}, toString(tweet_id)),
-              greatest(now64(3, 'UTC'), max_observed + toIntervalMillisecond(1))
-       FROM (${owned})`,
+              concat({event_prefix:String}, toString(o.tweet_id)), ${observedAt}
+       FROM (${live}) AS o ${newest('tweet_analytics_versions', true)}`,
       params,
     )
 
-    if ((await countOwned()) !== 0) {
+    if ((await countLive()) !== 0) {
       throw new ArchiveClickHouseError('clickhouse_tweet_purge_incomplete')
     }
     return { tombstoned: before, likedTombstoned }
   }
 
   /**
-   * Blank the liked-tweet text of the account's deleted tweets: a tombstone
-   * version (author kept, text empty) newer than every existing version, for
-   * each tweet whose latest version is live and attributed to the account,
-   * the same latest-version rule the gateway serves by. Then verify none is
-   * left. Skipped when the likes/follows schema is absent (the purge then
-   * has nothing to blank). Copies with no author recorded cannot be matched
-   * to the account and are left for the hold's historical purge.
+   * Blank the liked-tweet text of the account's deleted tweets with the hold
+   * contract's row (move.sql u_liked_tombstone): author NULL, text empty,
+   * source member_tweet_deletion, event id
+   * tweet_purge:<request_id>:liked_tweet:<tweet_id>, newer than every existing
+   * version. For each tweet whose latest version is live or has text and
+   * names the account as author, the same latest-version rule the gateway
+   * serves by. Then verify none is left. Skipped when the likes/follows
+   * schema is absent. Copies with no author recorded cannot be matched to the
+   * account here; the hold's unserve step decides ownership in SQL.
    */
   private async tombstoneLikedTweetCopies(plan: ArchiveTweetPurgePlan): Promise<number> {
     const db = this.database
@@ -1875,15 +1884,15 @@ export class ArchiveClickHouseSink {
       FROM (
         SELECT
           tweet_id,
-          argMax(tuple(is_tombstone, author_account_id),
+          argMax(tuple(is_tombstone, full_text, author_account_id),
                  tuple(observed_at, source, event_id)) AS latest,
           max(observed_at) AS max_observed
         FROM ${db}.liked_tweet_versions
         WHERE tweet_id IN {tweet_ids:Array(UInt64)}
         GROUP BY tweet_id
       )
-      WHERE tupleElement(latest, 1) = 0
-        AND tupleElement(latest, 2) = {account_id:UInt64}`
+      WHERE (tupleElement(latest, 1) = 0 OR tupleElement(latest, 2) != '')
+        AND tupleElement(latest, 3) = {account_id:UInt64}`
     const countLive = async () =>
       Number((await this.command(`SELECT count() FROM (${live})`, params)).trim())
 
@@ -1892,7 +1901,7 @@ export class ArchiveClickHouseSink {
     await this.command(
       `INSERT INTO ${db}.liked_tweet_versions
          (tweet_id, author_account_id, full_text, is_tombstone, source, event_id, observed_at)
-       SELECT tweet_id, {account_id:UInt64}, '', 1, {source:String},
+       SELECT tweet_id, NULL, '', 1, {source:String},
               concat({event_prefix:String}, toString(tweet_id)),
               greatest(now64(3, 'UTC'), max_observed + toIntervalMillisecond(1))
        FROM (${live})`,
@@ -1905,43 +1914,48 @@ export class ArchiveClickHouseSink {
   }
 
   /**
-   * Of these tweet IDs, those the account authored and no other account has
-   * a content version of: the only pairs the deleted-tweet hold may move.
-   * The hold's engagement and derived-copy steps match on tweet_id alone,
-   * and delete_own_tweets accepts IDs PostgreSQL does not hold, so the
-   * author check must happen here. Reads tweet_content_versions by its
-   * tweet_id sort key, and tweet_analytics_versions by (account_id, tweet_id)
-   * for tweets with analytics rows only.
+   * Of these tweet IDs, those no other account is seen as the author of:
+   * no tweet_content_versions or tweet_analytics_versions row of another
+   * account (live or tombstone), and no liked_tweet_versions copy naming
+   * another author. The deleted-tweet hold decides ownership itself in SQL
+   * (move.sql a_ownership), but the processor passes it only pairs that pass
+   * this check too, because delete_own_tweets accepts IDs PostgreSQL cannot
+   * check. A tweet with no rows at all passes (the hold reports it absent).
+   * Never changed by the hold: rows of other authors are not moved.
    */
-  async tweetsAuthoredOnlyBy(accountId: string, tweetIds: string[]): Promise<string[]> {
+  async tweetsWithoutOtherAuthors(accountId: string, tweetIds: string[]): Promise<string[]> {
     if (tweetIds.length === 0) return []
-    const params = {
-      account_id: accountId,
-      tweet_ids: `[${tweetIds.join(',')}]`,
-    }
+    const ids = [...new Set(tweetIds.map(asUInt64).filter((id): id is string => Boolean(id)))]
+    if (ids.length === 0) return []
+    const db = this.database
+    const params = { account_id: accountId, tweet_ids: `[${ids.join(',')}]` }
+    const likedExists = (await this.command(
+      `SELECT count() FROM system.tables
+       WHERE database = {database:String} AND name = 'liked_tweet_versions'`,
+      { database: db },
+    )).trim() !== '0'
     const output = await this.command(
-      `SELECT toString(tweet_id)
+      `SELECT DISTINCT toString(tweet_id)
        FROM (
-         SELECT tweet_id, account_id
-         FROM ${this.database}.tweet_content_versions
-         WHERE tweet_id IN {tweet_ids:Array(UInt64)}
+         SELECT tweet_id FROM ${db}.tweet_content_versions
+         WHERE tweet_id IN {tweet_ids:Array(UInt64)} AND account_id != {account_id:UInt64}
          UNION ALL
-         SELECT tweet_id, account_id
-         FROM ${this.database}.tweet_analytics_versions
-         WHERE account_id = {account_id:UInt64}
-           AND tweet_id IN {tweet_ids:Array(UInt64)}
+         SELECT tweet_id FROM ${db}.tweet_analytics_versions
+         WHERE tweet_id IN {tweet_ids:Array(UInt64)} AND account_id != {account_id:UInt64}
+         ${likedExists ? `UNION ALL
+         SELECT tweet_id FROM ${db}.liked_tweet_versions
+         WHERE tweet_id IN {tweet_ids:Array(UInt64)}
+           AND author_account_id IS NOT NULL
+           AND author_account_id != {account_id:UInt64}` : ''}
        )
-       GROUP BY tweet_id
-       HAVING countIf(account_id != {account_id:UInt64}) = 0
-       ORDER BY tweet_id
        FORMAT TSV`,
       params,
     )
-    const owned = output.split('\n').map((line) => line.trim()).filter(Boolean)
-    if (owned.some((id) => !asUInt64(id))) {
+    const foreign = new Set(output.split('\n').map((line) => line.trim()).filter(Boolean))
+    if ([...foreign].some((id) => !asUInt64(id))) {
       throw new ArchiveClickHouseError('tweet_hold_ownership_unexpected_output')
     }
-    return owned
+    return ids.filter((id) => !foreign.has(id))
   }
 
   private async deleteUntilAbsent(

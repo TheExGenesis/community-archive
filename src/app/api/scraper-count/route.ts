@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerServiceRoleClient } from '@/utils/supabase'
-import { fetchScraperCount } from '@/lib/scraperCount'
+import { fetchScraperCount, roundScraperCountRange } from '@/lib/scraperCount'
 import {
   MAX_AGGREGATE_RANGE_MS,
   validateDateRange,
@@ -51,15 +51,18 @@ export async function GET(request: NextRequest) {
     // (control panel ops/clickhouse-tweet-attribution, steps 8 and 10): it is
     // removed once this route has served from the gateway for 7 days, before
     // private.tweet_user is dropped.
+    // Same 5-minute bounds for the gateway and the fallback, so both answer
+    // the same question.
+    const window = roundScraperCountRange(range)
     let count: number
     try {
-      count = await fetchScraperCount(range)
+      count = await fetchScraperCount(window)
     } catch (gatewayError) {
       console.warn(
         'scraper_count_fallback: gateway scraper count failed, using PostgreSQL',
         gatewayError instanceof Error ? gatewayError.message : gatewayError,
       )
-      const fallback = await countFromPostgres(range)
+      const fallback = await countFromPostgres(window)
       if (fallback === null) {
         return NextResponse.json(
           { error: 'Failed to fetch scraper count' },

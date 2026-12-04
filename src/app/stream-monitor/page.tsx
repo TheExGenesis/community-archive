@@ -26,6 +26,7 @@ import {
   type StreamTweetsCursor,
 } from '@/lib/queries/getLatestStreamTweets'
 import UnifiedTweetList from '@/components/UnifiedTweetList'
+import { roundScraperCountRange } from '@/lib/scraperCountRange'
 import ExtensionInstallPrompt from '@/components/ExtensionInstallPrompt'
 
 type Tweet = StreamMonitorTweet
@@ -124,10 +125,16 @@ const StreamMonitor = () => {
   } = useQuery({
     queryKey: ['streamContributorCount', viewMode, timeOffset],
     queryFn: async () => {
+      // Rounded to 5 minutes so every visitor in the same 5 minutes asks for
+      // the same URL and the CDN cache answers.
       const { startDate, endDate } = getStatsRange(viewMode, timeOffset)
+      const { start, end } = roundScraperCountRange({
+        start: startDate,
+        end: endDate,
+      })
       const params = new URLSearchParams({
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
+        startDate: start.toISOString(),
+        endDate: end.toISOString(),
       })
       const response = await fetch(`/api/scraper-count?${params}`)
       const body = (await response.json().catch(() => null)) as {

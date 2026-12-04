@@ -2,6 +2,9 @@ import {
   fetchAnalyticsGatewayJson,
   type AnalyticsGatewayFetcher,
 } from '@/lib/clickhouseGateway'
+import { roundScraperCountRange } from '@/lib/scraperCountRange'
+
+export { roundScraperCountRange }
 
 type ScraperCountResponse = { data?: { count?: unknown } }
 
@@ -15,11 +18,12 @@ export async function fetchScraperCount(
   range: { start: Date; end: Date },
   fetcher: AnalyticsGatewayFetcher = fetchAnalyticsGatewayJson,
 ): Promise<number> {
+  const rounded = roundScraperCountRange(range)
   const response = await fetcher<ScraperCountResponse>(
     ['scraper-count'],
     new URLSearchParams({
-      start: range.start.toISOString(),
-      end: range.end.toISOString(),
+      start: rounded.start.toISOString(),
+      end: rounded.end.toISOString(),
     }),
     { timeoutMs: 10_000 },
   )

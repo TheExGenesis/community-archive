@@ -385,7 +385,7 @@ test('delivery manifest is content-free and historical uploads are not seeded', 
       completion > compatibilityWrite && directSink > completion &&
       canonicalShadow > directSink,
   )
-  assert.match(processor, /jsonb_array_elements\(\$\{trx\.json\(candidates as never\)\}::jsonb\)/)
+  assert.match(processor, /jsonb_array_elements\(\$\{trx\.json\(items as never\)\}::jsonb\)/)
   assert.doesNotMatch(processor, /JSON\.stringify\(candidates\)/)
 })
 

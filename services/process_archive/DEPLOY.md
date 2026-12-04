@@ -126,6 +126,8 @@ ARCHIVE_CLICKHOUSE_RETRY_BATCH=5
 # Likes/follows delivery and deletion purges (see "ClickHouse likes and follows").
 ARCHIVE_CLICKHOUSE_GRAPH_ENABLED=false
 ARCHIVE_CLICKHOUSE_GRAPH_PURGE_BATCH=20
+# PostgreSQL tweet corpus writes (see "PostgreSQL corpus writes"). Default true.
+ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED=true
 CLICKHOUSE_URL=http://clickhouse-host:8123
 CLICKHOUSE_DATABASE=community_archive
 CLICKHOUSE_USER=archive_ingestor
@@ -367,6 +369,69 @@ docker compose run --rm --no-deps --entrypoint "" process-archive \
 
 It downloads each selected account's retained archives and prints counts only
 (`--account-ids a,b` selects accounts explicitly).
+
+### PostgreSQL corpus writes
+
+The tweet corpus is served from ClickHouse, and the ClickHouse delivery
+re-reads the archive file from Storage, so it does not need the PostgreSQL
+corpus rows. `ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED=false` stops the worker
+from writing or reading them. Unset or `true` keeps today's behaviour; any
+other value stops the run with a configuration error.
+
+With the flag `false`, each upload still:
+
+- takes the owner's policy lock and checks `policy_account_is_blocked` before
+  writing anything;
+- upserts `all_account` and `all_profile` with the same values as before
+  (`num_tweets`, `num_following`, `num_followers` and `num_likes` are the
+  lengths of the archive's `tweets`, `following`, `follower` and `like`
+  sections, as they always were); a blocked owner still gets the
+  content-free `policy_tombstone` account row;
+- queues `private.archive_clickhouse_delivery` with every tweet ID, moves
+  `archive_upload` through `committing` to `completed`, and delivers to
+  ClickHouse (tweets, mentions, URLs, media, quotes, retweets, likes and
+  follows).
+
+It no longer writes `tweets`, `mentioned_users`, `user_mentions`, `tweet_urls`,
+`tweet_media`, `quote_tweets`, `retweets`, `liked_tweets`, `likes`,
+`followers` or `following`, the blocked owner's content-free tweet
+tombstones, or the quote/retweet target placeholders (and their
+`policy_unknown:` / `policy_tombstone` parent `all_account` rows). It skips
+the `public.tweets` lookups for those placeholders, the end-of-run
+`public.retweets` target backfill, and the `public.tweets` join that policy
+resolution uses to find a quote or retweet target's author. Instead, the
+target author's account ID is read from ClickHouse
+`community_archive.tweet_content_versions` (tweet ID → `account_id`, in chunks
+of 1,000 point lookups) and goes through the same `policy_account_is_blocked`
+check, so a blocked account that has changed its handle is still caught. A
+failed lookup fails closed like a failed policy query: the ClickHouse delivery
+stays pending and a queue-first upload stays `ready_for_commit`. The worker's
+ClickHouse user therefore needs `SELECT (tweet_id, account_id, observed_at)` on
+`tweet_content_versions`; with the flag `false` the startup readiness check
+runs one lookup and logs `clickhouse_tweet_author_lookup_failed` if it cannot.
+
+Because ClickHouse is then the only store for an upload's corpus, the worker
+refuses to start with the flag `false` unless `ARCHIVE_CLICKHOUSE_SINK_ENABLED`
+and `ARCHIVE_CLICKHOUSE_GRAPH_ENABLED` are both `true`; uploads stay
+`ready_for_commit` until the configuration is fixed. A ClickHouse outage
+during a run behaves as before: the upload completes, the delivery stays
+pending, and a later run reloads the archive from Storage.
+
+Set the flag per release, in the Compose overlay of the release directory the
+cron points at (`ca-archive-canonical.compose.yml` next to the release's
+`services/process_archive/docker-compose.yml`), the same way
+`ARCHIVE_CLICKHOUSE_GRAPH_ENABLED` is set. Do not set it in a shared `.env`:
+then switching releases does not switch the flag. To roll back, repoint the
+cron to the previous release directory. Uploads processed while the flag was
+`false` have no PostgreSQL corpus rows; replay them from Storage only if the
+PostgreSQL corpus is still needed.
+
+Rollout: release with the flag `false` in a staging release first and run one
+upload end to end (`archive_upload` reaches `completed`, the
+`archive_clickhouse_delivery` row is `delivered`, likes and follows are in
+ClickHouse, no new rows in the corpus tables). Then repoint the production
+cron and check the next production upload the same way. The flag needs no
+database migration.
 
 Repeat with an account present only in `tes.blocked_scraping_users`. Also verify
 an allowed outer tweet keeps its quote/retweet relationship to a blocked target

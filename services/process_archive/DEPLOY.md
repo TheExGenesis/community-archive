@@ -292,16 +292,45 @@ Scraper attribution (tweet ID to scraper ID in
 | `account` with reason `policy_tombstone` (opt-out or block) | every tweet the account authored there, and every row the account captured as a scraper (`scraper_user_id` = the account id) |
 | `delete_user_archive`, `delete_single_archive` | none |
 
-Each case is one `ALTER TABLE ... DELETE ... SETTINGS mutations_sync = 2`,
-skipped when a count finds nothing and followed by a count that must be 0. It
-runs after the tweet or likes/follows purge succeeded and before the request
-is marked completed, so any failure keeps the request pending: tweet requests
-then back off and stop `failed` as above; account requests retry every 5
-minutes. Error codes are content-free: `attribution_purge_unconfigured` (flag
-on, credentials missing), `attribution_database_missing`,
-`attribution_table_missing`, `attribution_access_denied`,
-`attribution_authentication_failed` (purger user missing),
-`attribution_purge_incomplete`, `attribution_purge_unreachable`,
+The attribution writer (firehose persistence worker) spools rows in KeyDB
+while ClickHouse is slow, and a delete cannot reach the spool. So every
+attribution purge runs in this order (control-panel README "Removal"):
+
+1. Write purge markers to
+   `community_archive_private.tweet_scraper_attribution_purges`, always, even
+   when no attribution row matches yet: `('account', id)` and
+   `('scraper', id)` for an opt-out; one `('tweet', id)` per requested tweet
+   the requesting account authored in `tweet_analytics_versions` for a tweet
+   purge. The worker re-reads markers every 30 seconds and drops live or
+   spooled rows they cover.
+2. Wait 90 seconds (`ATTRIBUTION_MARKER_WAIT_MS`).
+3. Per case: count; if anything matches, one
+   `ALTER TABLE ... DELETE ... SETTINGS mutations_sync = 2`; count again,
+   which must be 0.
+
+The wait is once per run, not per request: after reading the due purge
+requests, the processor writes the markers for every request in the batch,
+waits once, then runs each request's purge (tweets or likes/follows first,
+then the attribution delete, then completion). A run with attribution work
+therefore takes about 90 seconds longer. Nothing is held during the wait:
+the due rows were read in autocommit, each request takes its policy lock in
+its own short transaction afterwards, and the purge phase runs before any
+upload is claimed, so no commit lease (`ARCHIVE_COMMIT_LEASE_SECONDS`,
+default 900, renewed by the heartbeat) is open. Production runs the processor
+from root cron every 10 minutes (`*/10`, `docker compose ... run --rm
+process-archive`) with no lock or timeout around it; the 90 seconds fit well
+inside that interval, and an overlapping run would only repeat idempotent
+purges (markers, counts and deletes). A request whose marker insert failed
+is not deleted and stays pending; a request the batch did not prepare (for
+example a direct call) writes its own markers and waits on its own.
+
+Any failure keeps the request pending: tweet requests then back off and stop
+`failed` as above; account requests retry every 5 minutes. Error codes are
+content-free: `attribution_purge_unconfigured` (flag on, credentials
+missing), `attribution_database_missing`, `attribution_table_missing`,
+`attribution_access_denied`, `attribution_authentication_failed` (purger user
+missing), `attribution_marker_insert_failed` (any other marker insert
+failure), `attribution_purge_incomplete`, `attribution_purge_unreachable`,
 `attribution_purge_http_<status>`.
 
 Credentials are the purger's own, never `CLICKHOUSE_USER`:

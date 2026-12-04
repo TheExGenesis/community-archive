@@ -38,6 +38,7 @@ import {
   attemptArchiveGraphPurge,
   attemptArchiveTweetPurge,
   scraperAttributionPurgerFromEnv,
+  attributionTargetsForPurges,
   buildArchiveClickHouseBatches,
   buildArchiveTombstoneBatch,
   collectArchivePolicyCandidates,
@@ -1535,6 +1536,14 @@ async function retryPendingClickHousePurges(
     graphLimit: CONFIG.ARCHIVE_CLICKHOUSE_GRAPH_PURGE_BATCH,
     tweetLimit: CONFIG.ARCHIVE_CLICKHOUSE_TWEET_PURGE_BATCH,
   })
+  // Scraper attribution (no-op unless enabled): write the purge markers for
+  // the whole batch and wait once (90 seconds) before any attribution delete.
+  // Nothing is held during the wait: the due rows were read in autocommit,
+  // each request takes its policy lock in its own short transaction later,
+  // and no upload has been claimed yet, so no commit lease is open.
+  await purgeScraperAttribution.prepare(
+    attributionTargetsForPurges([...due.graph, ...due.tweets]),
+  )
   for (const request of due.graph) {
     await attemptClickHouseGraphPurge(
       sql,

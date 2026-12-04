@@ -15,6 +15,7 @@ import {
   attemptArchiveGraphPurge,
   attemptArchiveTweetPurge,
   ARCHIVE_TWEET_PURGE_MAX_ATTEMPTS,
+  attributionTargetsForPurges,
   nextTweetPurgeRetry,
   scraperAttributionPurgerFromEnv,
   type ScraperAttributionPurgeTarget,
@@ -721,6 +722,7 @@ test('tweet purges back off exponentially and stop failed after the attempt cap'
   assert.deepEqual(nextTweetPurgeRetry(Number.NaN), { state: 'pending', delaySeconds: 300 })
 })
 
+const NO_WAIT = { markerWaitMs: 0 }
 const ATTRIBUTION_ENV = {
   ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED: 'true',
   ATTRIBUTION_PURGE_CLICKHOUSE_URL: 'http://clickhouse.invalid:8123',
@@ -769,11 +771,12 @@ test('scraper attribution purge fails closed without credentials or the private 
     ['81', 'attribution_database_missing'],
     ['60', 'attribution_table_missing'],
     ['497', 'attribution_access_denied'],
-    ['999', 'attribution_purge_http_500'],
+    // Any other marker failure has its own code.
+    ['999', 'attribution_marker_insert_failed'],
   ]) {
     const { fetchImpl } = fakeAttributionClickHouse([], { status: code === '999' ? 500 : 404, code })
     await assert.rejects(
-      scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, fetchImpl)({
+      scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, fetchImpl, NO_WAIT)({
         kind: 'account',
         requestId: '1',
         accountId: '2',
@@ -791,12 +794,18 @@ test('scraper attribution purge fails closed without credentials or the private 
 test('an opt-out deletes attribution of the account\'s tweets and of its captures', async () => {
   // account: 3 rows then 0; scraper: 2 rows then 0.
   const { calls, fetchImpl } = fakeAttributionClickHouse(['3', '0', '2', '0'])
-  await scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, fetchImpl)({
+  await scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, fetchImpl, NO_WAIT)({
     kind: 'account',
     requestId: '9',
     accountId: '111',
   })
   assert.ok(calls.every((call) => call.user === 'ca_attribution_purger'))
+  // Markers first: the account and the scraper, before any count or delete.
+  assert.equal(
+    calls[0].query,
+    "INSERT INTO community_archive_private.tweet_scraper_attribution_purges (kind, value, reason) VALUES ('account', toString({account:UInt64}), 'policy_tombstone'), ('scraper', toString({account:UInt64}), 'policy_tombstone')",
+  )
+  assert.deepEqual(calls[0].params, { param_account: '111' })
   const deletes = calls.filter((call) => call.query.startsWith('ALTER'))
   assert.equal(deletes.length, 2)
   assert.match(
@@ -810,33 +819,43 @@ test('an opt-out deletes attribution of the account\'s tweets and of its capture
 
 test('a tweet purge deletes attribution only for tweets the requester authored', async () => {
   const { calls, fetchImpl } = fakeAttributionClickHouse(['1', '0'])
-  await scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, fetchImpl)({
+  await scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, fetchImpl, NO_WAIT)({
     kind: 'tweets',
     requestId: '9',
     accountId: '111',
     tweetIds: ['20', '30'],
   })
-  const [, del] = calls
+  const [marker, , del] = calls
+  // One marker per requested tweet the requester authored.
+  assert.equal(
+    marker.query,
+    "INSERT INTO community_archive_private.tweet_scraper_attribution_purges (kind, value, reason) SELECT DISTINCT 'tweet', toString(tweet_id), {reason:String} FROM community_archive.tweet_analytics_versions WHERE account_id = {account:UInt64} AND tweet_id IN {tweets:Array(UInt64)}",
+  )
+  assert.deepEqual(marker.params, {
+    param_account: '111',
+    param_tweets: '[20,30]',
+    param_reason: 'delete_own_tweets',
+  })
   assert.match(
     del.query,
     /DELETE WHERE tweet_id IN \{tweets:Array\(UInt64\)\} AND tweet_id IN \(SELECT tweet_id FROM community_archive\.tweet_analytics_versions WHERE account_id = \{account:UInt64\} AND tweet_id IN \{tweets:Array\(UInt64\)\}\)/,
   )
   assert.deepEqual(del.params, { param_account: '111', param_tweets: '[20,30]' })
 
-  // Nothing matches: no mutation at all.
+  // Nothing matches: markers are still written, but no mutation runs.
   const quiet = fakeAttributionClickHouse(['0'])
-  await scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, quiet.fetchImpl)({
+  await scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, quiet.fetchImpl, NO_WAIT)({
     kind: 'tweets',
     requestId: '9',
     accountId: '111',
     tweetIds: ['20'],
   })
-  assert.deepEqual(quiet.calls.map((call) => call.query.split(' ')[0]), ['SELECT'])
+  assert.deepEqual(quiet.calls.map((call) => call.query.split(' ')[0]), ['INSERT', 'SELECT'])
 
   // Rows left after the delete: the request stays pending.
   const stuck = fakeAttributionClickHouse(['1', '1'])
   await assert.rejects(
-    scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, stuck.fetchImpl)({
+    scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, stuck.fetchImpl, NO_WAIT)({
       kind: 'tweets',
       requestId: '9',
       accountId: '111',
@@ -845,7 +864,7 @@ test('a tweet purge deletes attribution only for tweets the requester authored',
     { code: 'attribution_purge_incomplete' },
   )
   await assert.rejects(
-    scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, stuck.fetchImpl)({
+    scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, stuck.fetchImpl, NO_WAIT)({
       kind: 'tweets',
       requestId: '9',
       accountId: '111',
@@ -853,6 +872,62 @@ test('a tweet purge deletes attribution only for tweets the requester authored',
     }),
     { code: 'invalid_attribution_purge_request' },
   )
+})
+
+test('a batch writes every marker, waits once, then purges without waiting again', async () => {
+  const { calls, fetchImpl } = fakeAttributionClickHouse([])
+  const sleeps: number[] = []
+  let clock = 1_000
+  const purger = scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, fetchImpl, {
+    sleep: async (ms) => {
+      sleeps.push(ms)
+      clock += ms
+    },
+    now: () => clock,
+  })
+  const targets = attributionTargetsForPurges([
+    { id: '1', purge_scope: 'account', account_id: '111', reason: 'policy_tombstone' },
+    // An archive deletion leaves attribution alone: no marker.
+    { id: '2', purge_scope: 'account', account_id: '222', reason: 'delete_user_archive' },
+    { id: '3', purge_scope: 'tweets', account_id: '333', reason: 'operator_backfill', tweet_ids: ['9', '8', '9'] },
+  ])
+  assert.deepEqual(targets, [
+    { kind: 'account', requestId: '1', accountId: '111' },
+    { kind: 'tweets', requestId: '3', accountId: '333', tweetIds: ['8', '9'], reason: 'operator_backfill' },
+  ])
+  await purger.prepare(targets)
+  assert.deepEqual(sleeps, [90_000])
+  assert.deepEqual(calls.map((call) => call.query.split(' ')[0]), ['INSERT', 'INSERT'])
+  assert.equal(calls[1].params.param_reason, 'operator_backfill')
+
+  calls.length = 0
+  await purger({ kind: 'account', requestId: '1', accountId: '111' })
+  await purger({ kind: 'tweets', requestId: '3', accountId: '333', tweetIds: ['8', '9'] })
+  // No second wait and no second marker: counts only (nothing matches).
+  assert.deepEqual(sleeps, [90_000])
+  assert.deepEqual(calls.map((call) => call.query.split(' ')[0]), ['SELECT', 'SELECT', 'SELECT'])
+
+  // A request the batch did not prepare writes its own markers and waits.
+  calls.length = 0
+  await purger({ kind: 'account', requestId: '4', accountId: '444' })
+  assert.deepEqual(sleeps, [90_000, 90_000])
+  assert.equal(calls[0].query.split(' ')[0], 'INSERT')
+})
+
+test('a failed marker insert keeps that request pending and deletes nothing', async () => {
+  const failing = fakeAttributionClickHouse([], { status: 500, code: '999' })
+  const sleeps: number[] = []
+  const purger = scraperAttributionPurgerFromEnv(ATTRIBUTION_ENV, failing.fetchImpl, {
+    sleep: async (ms) => void sleeps.push(ms),
+  })
+  await purger.prepare([{ kind: 'account', requestId: '1', accountId: '111' }])
+  // Nothing was marked, so there is nothing to wait for.
+  assert.deepEqual(sleeps, [])
+  failing.calls.length = 0
+  await assert.rejects(purger({ kind: 'account', requestId: '1', accountId: '111' }), {
+    code: 'attribution_marker_insert_failed',
+  })
+  assert.equal(failing.calls.length, 0)
 })
 
 test('the scraper attribution hook runs after a successful purge and before completion', async () => {
@@ -877,6 +952,7 @@ test('the scraper attribution hook runs after a successful purge and before comp
     requestId: '7',
     accountId: '111',
     tweetIds: ['20', '30'],
+    reason: 'delete_own_tweets',
   })
 
   // An opt-out removes the account's attribution; an archive deletion does not.
@@ -1173,12 +1249,13 @@ test(
     }
     const base = 8_800_000_000_000 + Math.floor(Math.random() * 1_000_000) * 10
     const [owner, other, scraper] = [String(base + 1), String(base + 2), String(base + 3)]
-    const [t1, t2, t3] = [base + 11, base + 12, base + 13]
+    const [t1, t2, t3, t4] = [base + 11, base + 12, base + 13, base + 14]
     await admin(`INSERT INTO community_archive.tweet_analytics_versions
       (tweet_id, account_id, created_at, full_text, favorite_count, retweet_count, is_tombstone, source, event_id, observed_at)
       VALUES (${t1}, ${owner}, now64(3), 'x', 0, 0, 0, 'test', 'a', now64(3)),
              (${t2}, ${owner}, now64(3), 'x', 0, 0, 1, 'test', 'b', now64(3)),
-             (${t3}, ${other}, now64(3), 'x', 0, 0, 0, 'test', 'c', now64(3))`)
+             (${t3}, ${other}, now64(3), 'x', 0, 0, 0, 'test', 'c', now64(3)),
+             (${t4}, ${owner}, now64(3), 'x', 0, 0, 0, 'test', 'd', now64(3))`)
     const table = 'community_archive_private.tweet_scraper_attribution'
     await admin(`INSERT INTO ${table} (tweet_id, scraper_user_id, captured_at, source) VALUES
       (${t1}, '${scraper}', now64(3), 'test'), (${t2}, '${scraper}', now64(3), 'test'),
@@ -1192,14 +1269,29 @@ test(
       ATTRIBUTION_PURGE_CLICKHOUSE_URL: integrationUrl,
       ATTRIBUTION_PURGE_CLICKHOUSE_USER: attributionUser,
       ATTRIBUTION_PURGE_CLICKHOUSE_PASSWORD: process.env.ATTRIBUTION_PURGE_TEST_PASSWORD,
-    })
+    }, fetch, { markerWaitMs: 0 })
+    const markerTable = 'community_archive_private.tweet_scraper_attribution_purges'
+    const markers = () =>
+      admin(`SELECT arrayStringConcat(arraySort(groupArray(concat(kind, ':', value, ':', reason))), ',')
+             FROM ${markerTable}
+             WHERE value IN ('${owner}', '${t1}', '${t2}', '${t3}', '${t4}')`)
 
     try {
-      // (b) The member asks for t1 and someone else's t3: only t1 goes.
+      // Markers are written even when no attribution row matches (rows may
+      // sit in the writer's spool): t4 has none.
+      await purge({ kind: 'tweets', requestId: '0', accountId: owner, tweetIds: [String(t4)] })
+      assert.equal(await markers(), `tweet:${t4}:delete_own_tweets`)
+
+      // (b) The member asks for t1 and someone else's t3: only t1 goes, and
+      // only t1 gets a marker.
       await purge({ kind: 'tweets', requestId: '1', accountId: owner, tweetIds: [String(t1), String(t3)] })
       assert.equal(
         await left(),
         [`${t2}:${scraper}`, `${t2}:system`, `${t3}:${owner}`, `${t3}:${scraper}`].sort().join(','),
+      )
+      assert.equal(
+        await markers(),
+        [`tweet:${t1}:delete_own_tweets`, `tweet:${t4}:delete_own_tweets`].sort().join(','),
       )
       // A retry finds nothing and issues no mutation.
       await purge({ kind: 'tweets', requestId: '1', accountId: owner, tweetIds: [String(t1), String(t3)] })
@@ -1208,10 +1300,13 @@ test(
       // tombstoned in ClickHouse and still counts) and everything they captured.
       await purge({ kind: 'account', requestId: '2', accountId: owner })
       assert.equal(await left(), `${t3}:${scraper}`)
+      assert.match(await markers(), new RegExp(`account:${owner}:policy_tombstone`))
+      assert.match(await markers(), new RegExp(`scraper:${owner}:policy_tombstone`))
       await purge({ kind: 'account', requestId: '2', accountId: owner })
     } finally {
       await admin(`ALTER TABLE ${table} DELETE WHERE tweet_id IN (${t1}, ${t2}, ${t3}) SETTINGS mutations_sync = 2`)
-      await admin(`ALTER TABLE community_archive.tweet_analytics_versions DELETE WHERE tweet_id IN (${t1}, ${t2}, ${t3}) SETTINGS mutations_sync = 2`)
+      await admin(`ALTER TABLE community_archive.tweet_analytics_versions DELETE WHERE tweet_id IN (${t1}, ${t2}, ${t3}, ${t4}) SETTINGS mutations_sync = 2`)
+      await admin(`ALTER TABLE ${markerTable} DELETE WHERE value IN ('${owner}', '${t1}', '${t2}', '${t3}', '${t4}') SETTINGS mutations_sync = 2`)
     }
   },
 )

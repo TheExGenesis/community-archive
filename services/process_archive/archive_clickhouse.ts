@@ -150,18 +150,77 @@ export interface ArchiveTweetPurgeResult {
  * completed, so a failure here keeps the request pending and retried.
  */
 export type ScraperAttributionPurgeTarget =
-  | { kind: 'tweets'; requestId: string; accountId: string; tweetIds: string[] }
+  | {
+      kind: 'tweets'
+      requestId: string
+      accountId: string
+      tweetIds: string[]
+      /** Recorded on the marker; defaults to delete_own_tweets. */
+      reason?: ArchiveTweetPurgeReason
+    }
   | { kind: 'account'; requestId: string; accountId: string }
 
-export type ScraperAttributionPurger = (
-  target: ScraperAttributionPurgeTarget,
-) => Promise<void>
+/**
+ * Call it per request to purge; call prepare() first with every target of a
+ * batch to write all purge markers and wait once (see ArchiveAttributionPurger).
+ */
+export interface ScraperAttributionPurger {
+  (target: ScraperAttributionPurgeTarget): Promise<void>
+  prepare(targets: ScraperAttributionPurgeTarget[]): Promise<void>
+}
+
+function attributionPurger(
+  purge: (target: ScraperAttributionPurgeTarget) => Promise<void>,
+  prepare: (targets: ScraperAttributionPurgeTarget[]) => Promise<void> = async () => {},
+): ScraperAttributionPurger {
+  return Object.assign(purge, { prepare })
+}
+
+/** The attribution targets of a batch of due purge requests. */
+export function attributionTargetsForPurges(
+  requests: Array<{
+    id: string | number
+    purge_scope: string
+    account_id: string
+    reason: string
+    tweet_ids?: unknown
+  }>,
+): ScraperAttributionPurgeTarget[] {
+  const targets: ScraperAttributionPurgeTarget[] = []
+  for (const request of requests) {
+    if (request.purge_scope === 'account' && request.reason === 'policy_tombstone') {
+      const accountId = asUInt64(request.account_id)
+      if (accountId) targets.push({ kind: 'account', requestId: String(request.id), accountId })
+    } else if (request.purge_scope === 'tweets') {
+      try {
+        const plan = planArchiveTweetPurge(request as unknown as ArchiveTweetPurgeRequest)
+        targets.push({
+          kind: 'tweets',
+          requestId: plan.requestId,
+          accountId: plan.accountId,
+          tweetIds: plan.tweetIds,
+          reason: request.reason as ArchiveTweetPurgeReason,
+        })
+      } catch {
+        // An invalid request fails in its own attempt.
+      }
+    }
+  }
+  return targets
+}
 
 export const SCRAPER_ATTRIBUTION_PURGE_FLAG =
   'ARCHIVE_SCRAPER_ATTRIBUTION_PURGE_ENABLED'
 
 const ATTRIBUTION_DATABASE = 'community_archive_private'
 const ATTRIBUTION_TABLE = `${ATTRIBUTION_DATABASE}.tweet_scraper_attribution`
+const ATTRIBUTION_MARKER_TABLE = `${ATTRIBUTION_DATABASE}.tweet_scraper_attribution_purges`
+/**
+ * Between writing purge markers and deleting: one 30-second marker refresh in
+ * the firehose worker, the writer's 30-second max_execution_time for an
+ * insert already in flight, and a margin (control-panel README "Removal").
+ */
+export const ATTRIBUTION_MARKER_WAIT_MS = 90_000
 const ATTRIBUTION_PURGE_TIMEOUT_MS = 300_000
 
 // ClickHouse exception codes that mean the private database is not set up
@@ -173,25 +232,130 @@ const ATTRIBUTION_SETUP_ERRORS: Record<string, string> = {
   '516': 'attribution_authentication_failed',
 }
 
+export interface ArchiveAttributionPurgerOptions {
+  analyticsDatabase?: string
+  fetchImpl?: typeof fetch
+  /** Injectable for tests; production waits ATTRIBUTION_MARKER_WAIT_MS. */
+  markerWaitMs?: number
+  sleep?: (ms: number) => Promise<void>
+  now?: () => number
+}
+
+type MarkerState = { writtenAt: number } | { errorCode: string }
+
 /**
- * Deletes attribution rows as `ca_attribution_purger`, which may only
- * ALTER DELETE the attribution table and read its two id columns plus
- * (tweet_id, account_id) of community_archive.tweet_analytics_versions.
- * Each case is one synchronous ALTER TABLE ... DELETE (the parts are
- * rewritten, so the bytes are gone when it returns), skipped when nothing
- * matches and followed by a count that must be 0.
+ * Deletes attribution rows as `ca_attribution_purger`, which may only insert
+ * purge markers, ALTER DELETE the attribution table and read its two id
+ * columns plus (tweet_id, account_id) of
+ * community_archive.tweet_analytics_versions.
+ *
+ * Order (control-panel README "Removal"): write markers, wait
+ * markerWaitMs, then per case count, one synchronous ALTER TABLE ... DELETE
+ * (the parts are rewritten, so the bytes are gone when it returns) and a
+ * count that must be 0. Markers are written even when nothing matches yet:
+ * rows can sit in the firehose worker's KeyDB spool, which a delete cannot
+ * reach; the worker drops spooled and live rows a marker covers.
  */
 export class ArchiveAttributionPurger {
+  private readonly analyticsDatabase: string
+  private readonly fetchImpl: typeof fetch
+  private readonly markerWaitMs: number
+  private readonly sleep: (ms: number) => Promise<void>
+  private readonly now: () => number
+  private readonly markers = new Map<string, MarkerState>()
+
   constructor(
     private readonly url: string,
     private readonly user: string,
     private readonly password: string,
-    private readonly analyticsDatabase = 'community_archive',
-    private readonly fetchImpl: typeof fetch = fetch,
+    options: ArchiveAttributionPurgerOptions = {},
   ) {
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(analyticsDatabase)) {
+    this.analyticsDatabase = options.analyticsDatabase ?? 'community_archive'
+    this.fetchImpl = options.fetchImpl ?? fetch
+    this.markerWaitMs = Math.max(0, options.markerWaitMs ?? ATTRIBUTION_MARKER_WAIT_MS)
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
+    this.now = options.now ?? (() => Date.now())
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(this.analyticsDatabase)) {
       throw new ArchiveClickHouseError('invalid_clickhouse_database')
     }
+  }
+
+  private static key(target: ScraperAttributionPurgeTarget): string {
+    return target.kind === 'tweets'
+      ? `tweets:${target.accountId}:${[...target.tweetIds].sort().join(',')}`
+      : `account:${target.accountId}`
+  }
+
+  /** The marker insert, exactly as the control-panel README "Removal" gives it. */
+  static markerStatement(
+    target: ScraperAttributionPurgeTarget,
+    analyticsDatabase = 'community_archive',
+  ): { query: string; params: Record<string, string> } {
+    if (target.kind === 'account') {
+      return {
+        query: `INSERT INTO ${ATTRIBUTION_MARKER_TABLE} (kind, value, reason) VALUES ('account', toString({account:UInt64}), 'policy_tombstone'), ('scraper', toString({account:UInt64}), 'policy_tombstone')`,
+        params: { account: target.accountId },
+      }
+    }
+    // One marker per requested tweet the account authored, so a request
+    // cannot mark someone else's tweet.
+    return {
+      query: `INSERT INTO ${ATTRIBUTION_MARKER_TABLE} (kind, value, reason) SELECT DISTINCT 'tweet', toString(tweet_id), {reason:String} FROM ${analyticsDatabase}.tweet_analytics_versions WHERE account_id = {account:UInt64} AND tweet_id IN {tweets:Array(UInt64)}`,
+      params: {
+        account: target.accountId,
+        tweets: `[${target.tweetIds.join(',')}]`,
+        reason: target.reason === 'operator_backfill' ? 'operator_backfill' : 'delete_own_tweets',
+      },
+    }
+  }
+
+  private validate(target: ScraperAttributionPurgeTarget): void {
+    if (
+      !asUInt64(target.accountId) ||
+      (target.kind === 'tweets' && target.tweetIds.some((id) => !asUInt64(id)))
+    ) {
+      throw new ArchiveClickHouseError('invalid_attribution_purge_request')
+    }
+  }
+
+  private async writeMarkers(target: ScraperAttributionPurgeTarget): Promise<void> {
+    const { query, params } = ArchiveAttributionPurger.markerStatement(target, this.analyticsDatabase)
+    try {
+      await this.command(query, params)
+    } catch (error) {
+      const code = error instanceof ArchiveClickHouseError ? error.code : ''
+      // A missing database, table, user or grant keeps its own code.
+      if (Object.values(ATTRIBUTION_SETUP_ERRORS).includes(code)) throw error
+      throw new ArchiveClickHouseError('attribution_marker_insert_failed')
+    }
+  }
+
+  /**
+   * Write markers for every target of a batch, then wait once. Per-target
+   * failures are remembered and returned by purge() for that target, which
+   * then stays pending; the others proceed. Holds no PostgreSQL transaction
+   * or lock: callers run it before any per-request work.
+   */
+  async prepare(targets: ScraperAttributionPurgeTarget[]): Promise<void> {
+    let written = 0
+    for (const target of targets) {
+      if (target.kind === 'tweets' && target.tweetIds.length === 0) continue
+      const key = ArchiveAttributionPurger.key(target)
+      if (this.markers.has(key)) continue
+      try {
+        this.validate(target)
+        await this.writeMarkers(target)
+        this.markers.set(key, { writtenAt: this.now() })
+        written += 1
+      } catch (error) {
+        this.markers.set(key, {
+          errorCode: error instanceof ArchiveClickHouseError
+            ? error.code
+            : 'attribution_marker_insert_failed',
+        })
+      }
+    }
+    if (written > 0) await this.sleep(this.markerWaitMs)
   }
 
   /** The predicates, exactly as the control-panel README "Removal" lists them. */
@@ -221,15 +385,26 @@ export class ArchiveAttributionPurger {
   }
 
   async purge(target: ScraperAttributionPurgeTarget): Promise<void> {
-    if (!asUInt64(target.accountId)) {
-      throw new ArchiveClickHouseError('invalid_attribution_purge_request')
+    this.validate(target)
+    if (target.kind === 'tweets' && target.tweetIds.length === 0) return
+
+    // Markers first, unconditionally (rows may be spooled even when the table
+    // has none), then wait. A batch prepared them already; otherwise this
+    // request writes its own and waits alone.
+    const key = ArchiveAttributionPurger.key(target)
+    const state = this.markers.get(key)
+    this.markers.delete(key)
+    if (state && 'errorCode' in state) {
+      throw new ArchiveClickHouseError(state.errorCode)
     }
-    if (target.kind === 'tweets') {
-      if (target.tweetIds.length === 0) return
-      if (target.tweetIds.some((id) => !asUInt64(id))) {
-        throw new ArchiveClickHouseError('invalid_attribution_purge_request')
-      }
+    let writtenAt = state?.writtenAt
+    if (writtenAt === undefined) {
+      await this.writeMarkers(target)
+      writtenAt = this.now()
     }
+    const remainingWait = this.markerWaitMs - (this.now() - writtenAt)
+    if (remainingWait > 0) await this.sleep(remainingWait)
+
     for (const step of ArchiveAttributionPurger.predicates(target, this.analyticsDatabase)) {
       const remaining = async () =>
         (await this.command(
@@ -295,24 +470,28 @@ export class ArchiveAttributionPurger {
 export function scraperAttributionPurgerFromEnv(
   env: Record<string, string | undefined> = process.env,
   fetchImpl: typeof fetch = fetch,
+  options: Pick<ArchiveAttributionPurgerOptions, 'markerWaitMs' | 'sleep' | 'now'> = {},
 ): ScraperAttributionPurger {
-  if (env[SCRAPER_ATTRIBUTION_PURGE_FLAG] !== 'true') return async () => {}
+  if (env[SCRAPER_ATTRIBUTION_PURGE_FLAG] !== 'true') {
+    return attributionPurger(async () => {})
+  }
   const url = env.ATTRIBUTION_PURGE_CLICKHOUSE_URL
   const user = env.ATTRIBUTION_PURGE_CLICKHOUSE_USER
   const password = env.ATTRIBUTION_PURGE_CLICKHOUSE_PASSWORD
   if (!url || !user || !password) {
-    return async () => {
+    return attributionPurger(async () => {
       throw new ArchiveClickHouseError('attribution_purge_unconfigured')
-    }
+    })
   }
-  const purger = new ArchiveAttributionPurger(
-    url,
-    user,
-    password,
-    env.CLICKHOUSE_DATABASE || 'community_archive',
+  const purger = new ArchiveAttributionPurger(url, user, password, {
+    ...options,
+    analyticsDatabase: env.CLICKHOUSE_DATABASE || 'community_archive',
     fetchImpl,
+  })
+  return attributionPurger(
+    (target) => purger.purge(target),
+    (targets) => purger.prepare(targets),
   )
-  return (target) => purger.purge(target)
 }
 
 /**
@@ -344,7 +523,7 @@ export interface ArchiveTweetPurgeAttemptOptions {
   request: ArchiveTweetPurgeRequest
   sink: Pick<ArchiveClickHouseSink, 'tombstoneTweets'>
   /** See ScraperAttributionPurger. Omitted: nothing to remove. */
-  purgeScraperAttribution?: ScraperAttributionPurger
+  purgeScraperAttribution?: (target: ScraperAttributionPurgeTarget) => Promise<void>
   markCompleted(): Promise<void>
   markPending(errorCode: string): Promise<void>
 }
@@ -398,7 +577,7 @@ export interface ArchiveGraphPurgeAttemptOptions {
   readStateUnderPolicyLock(accountId: string): Promise<ArchiveGraphPurgeState>
   sink: Pick<ArchiveClickHouseSink, 'purgeGraph'>
   /** See ScraperAttributionPurger; called for opt-outs only. */
-  purgeScraperAttribution?: ScraperAttributionPurger
+  purgeScraperAttribution?: (target: ScraperAttributionPurgeTarget) => Promise<void>
   markCompleted(requestIds: string[]): Promise<void>
   markPending(errorCode: string): Promise<void>
 }
@@ -1225,6 +1404,7 @@ export async function attemptArchiveTweetPurge(
         requestId: plan.requestId,
         accountId: plan.accountId,
         tweetIds: plan.tweetIds,
+        reason: options.request.reason,
       })
     }
     await options.markCompleted()

@@ -4222,7 +4222,8 @@ RETURNS TABLE (
   awaiting_purge_requests double precision,
   oldest_unserved_age_seconds double precision,
   max_purge_attempts double precision,
-  last_purge_started_age_seconds double precision
+  last_purge_started_age_seconds double precision,
+  hold_incomplete_requests double precision
 )
 LANGUAGE plpgsql
 STABLE
@@ -4239,6 +4240,8 @@ BEGIN
   -- day, oldest_unserved_age_seconds stays under about 24 hours plus the
   -- 15-minute settle time; above two days the purge is not completing.
   -- last_purge_started_age_seconds is -1 before the first purge.
+  -- hold_incomplete_requests counts every request tombstoned without a
+  -- complete hold (it only grows): alert on any increase.
   RETURN QUERY
   SELECT
     COUNT(*)::double precision,
@@ -4248,7 +4251,9 @@ BEGIN
       (SELECT EXTRACT(EPOCH FROM (now() - MAX(run.started_at)))
        FROM private.archive_tweet_hold_purge_run AS run),
       -1
-    )::double precision
+    )::double precision,
+    (SELECT COUNT(*) FROM private.archive_clickhouse_graph_purge AS held
+     WHERE held.hold_state = 'incomplete')::double precision
   FROM private.archive_clickhouse_graph_purge AS purge
   WHERE purge.purge_state = 'unserved';
 END;

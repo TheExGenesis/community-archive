@@ -2,16 +2,22 @@
 // 2026-12-04). The contract, the SQL and the grants live in the control
 // panel, ops/clickhouse-deleted-tweet-hold (README "Processor contract",
 // move.sql, access.sql); deleted_tweet_hold_move.sql next to this file is a
-// verbatim copy of that move.sql, and a test pins it. Two phases, both run as
+// verbatim copy of that move.sql, and a test pins it. Three phases, all run as
 // ca_tweet_hold_mover:
 //
-//   unserve, per 'tweets' purge request right after tombstoneTweets: inserts
+//   hold, per 'tweets' purge request BEFORE tombstoneTweets writes anything:
+//   copies every content-bearing row into the hold (inserts only, seconds).
+//   It must come first: tweet_analytics_versions and liked_tweet_versions are
+//   ReplacingMergeTree keyed without the version, so a merge after the
+//   tombstone discards the row it replaces. After 10 minutes of failed holds
+//   the request is tombstoned and unserved anyway and flagged hold_incomplete.
+//   unserve, per request right after tombstoneTweets: inserts
 //   only, seconds. The request then waits in purge_state 'unserved': nothing
 //   is served any more, which is what the member asked for.
-//   purge, at most once a day over every waiting request: copies every
-//   content-bearing row into community_archive_private.deleted_tweet_hold
-//   (TTL 90 days), deletes the originals with ALTER ... DELETE, and only then
-//   completes the requests.
+//   purge, at most once a day over every waiting request: copies anything new
+//   into community_archive_private.deleted_tweet_hold (TTL 90 days), checks
+//   everything is held, deletes the originals with ALTER ... DELETE, and only
+//   then completes the requests.
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -28,7 +34,8 @@ export const TWEET_HOLD_MOVE_SQL_PATH = path.join(__dirname, 'deleted_tweet_hold
 /**
  * What a move.sql step is, from its name's prefix (the contract's
  * convention). Which phase it belongs to also follows from the prefix:
- * unserve runs the a_, u_ and s_ steps in file order; purge runs p_ first,
+ * hold runs a_ownership and the b_ and c_ steps in file order; unserve runs
+ * the a_, u_ and s_ steps in file order; purge runs p_ first,
  * then the a_, b_, c_, d_, r_ and e_ steps in file order, with p_ again
  * before every d_. An unknown prefix refuses the whole contract, so a revised
  * move.sql cannot run until this code knows what its new step means.
@@ -54,6 +61,7 @@ const STEP_KINDS: Record<string, TweetHoldStepKind> = {
 }
 const UNSERVE_PREFIXES = new Set(['a', 'u', 's'])
 const PURGE_PREFIXES = new Set(['a', 'b', 'c', 'd', 'r', 'e'])
+const HOLD_PREFIXES = new Set(['b', 'c'])
 const OWNERSHIP_STEP = 'a_ownership'
 const BATCH_PARAM = '{batch:Array(Tuple(UInt64, UInt64, String, String))}'
 
@@ -61,7 +69,7 @@ const BATCH_PARAM = '{batch:Array(Tuple(UInt64, UInt64, String, String))}'
 const CHECK_ERROR: Record<string, string> = {
   s: 'tweet_hold_still_served',
   c: 'tweet_hold_copy_incomplete',
-  e: 'tweet_hold_incomplete',
+  e: 'tweet_hold_purge_incomplete',
 }
 
 /**
@@ -86,6 +94,8 @@ export interface TweetHoldStep {
 
 export interface TweetHoldContract {
   steps: TweetHoldStep[]
+  /** a_ownership, b_ copies, c_ check: before any tombstone. */
+  hold: TweetHoldStep[]
   unserve: TweetHoldStep[]
   /** Without the preflight step, which the mover runs itself. */
   purge: TweetHoldStep[]
@@ -99,7 +109,7 @@ const MUTATION_STEP_SECONDS = 1800
 const MUTATION_CLIENT_SECONDS = 1900
 /** Bound on one daily purge (all steps, polls and restarts). */
 export const TWEET_HOLD_DEFAULT_BUDGET_SECONDS = 1800
-/** Bound on one request's unserve phase (inserts only, normally seconds). */
+/** Bound on one request's hold or unserve phase (inserts only, normally seconds). */
 const UNSERVE_BUDGET_SECONDS = 300
 /** README: poll p_preflight every 30 s after a timed-out mutation. */
 const PREFLIGHT_POLL_MS = 30_000
@@ -170,6 +180,7 @@ export function parseTweetHoldMoveSql(text: string): TweetHoldContract {
     }
   })
   const prefixOf = (step: TweetHoldStep) => step.name.split('_')[0]
+  const hold = steps.filter((step) => step.kind === 'ownership' || HOLD_PREFIXES.has(prefixOf(step)))
   const unserve = steps.filter((step) => UNSERVE_PREFIXES.has(prefixOf(step)))
   const purge = steps.filter((step) => PURGE_PREFIXES.has(prefixOf(step)))
   const preflights = steps.filter((step) => step.kind === 'preflight')
@@ -183,6 +194,11 @@ export function parseTweetHoldMoveSql(text: string): TweetHoldContract {
   if (
     new Set(steps.map((step) => step.name)).size !== steps.length ||
     preflights.length !== 1 ||
+    hold[0]?.kind !== 'ownership' ||
+    hold.filter((step) => step.kind === 'ownership').length !== 1 ||
+    !hold.some((step) => step.kind === 'write') ||
+    hold.at(-1)?.kind !== 'check' ||
+    hold.filter((step) => step.kind === 'check').length !== 1 ||
     unserve[0]?.kind !== 'ownership' ||
     purge[0]?.kind !== 'ownership' ||
     !reportsFirst(unserve) ||
@@ -195,7 +211,7 @@ export function parseTweetHoldMoveSql(text: string): TweetHoldContract {
   ) {
     throw mismatch()
   }
-  return { steps, unserve, purge, preflight: preflights[0] }
+  return { steps, hold, unserve, purge, preflight: preflights[0] }
 }
 
 function validUInt64(value: string): boolean {
@@ -241,7 +257,15 @@ export interface TweetHoldPreflight {
   ok: boolean
 }
 
+/** The hold phase: ownership, and the tables c_unheld still reports. */
+export interface TweetHoldHoldResult {
+  phase: TweetHoldPhaseResult
+  /** c_unheld's tables with a non-zero count; empty when everything is held. */
+  unheldTables: string[]
+}
+
 export interface TweetHoldMover {
+  hold(entries: TweetHoldEntry[]): Promise<TweetHoldHoldResult>
   unserve(entries: TweetHoldEntry[]): Promise<TweetHoldPhaseResult>
   purge(entries: TweetHoldEntry[]): Promise<TweetHoldPhaseResult>
 }
@@ -297,6 +321,27 @@ export class ArchiveTweetHoldMover implements TweetHoldMover {
     this.budgetMs = Math.max(1_000, options.budgetMs ?? TWEET_HOLD_DEFAULT_BUDGET_SECONDS * 1_000)
     this.pollMs = options.pollMs ?? PREFLIGHT_POLL_MS
     this.beforeStep = options.beforeStep
+  }
+
+  /**
+   * Hold: a_ownership, the b_ copies, then c_unheld, whose non-zero tables
+   * are returned rather than thrown: the caller decides whether to retry or,
+   * after 10 minutes, to tombstone anyway. Inserts only and idempotent (b_
+   * skips held rows), so rerunning it is harmless. a_not_tombstoned is not
+   * part of it: the tweet is still live.
+   */
+  async hold(entries: TweetHoldEntry[]): Promise<TweetHoldHoldResult> {
+    if (entries.length === 0) return { phase: emptyResult(), unheldTables: [] }
+    const deadline = this.now() + Math.min(this.budgetMs, UNSERVE_BUDGET_SECONDS * 1_000)
+    const { result, param } = await this.reports(this.contract.hold, entries, deadline)
+    if (!param) return { phase: result, unheldTables: [] }
+    let unheldTables: string[] = []
+    for (const step of this.contract.hold) {
+      if (step.kind === 'ownership' || step.kind === 'report') continue
+      const output = await this.run(step, param, deadline)
+      if (step.kind === 'check') unheldTables = nonZeroTables(output, step.expectedRows)
+    }
+    return { phase: result, unheldTables }
   }
 
   /** Unserve: ownership, live-version report, the u_ inserts, then s_. */
@@ -448,7 +493,7 @@ export class ArchiveTweetHoldMover implements TweetHoldMover {
   private async runChecked(step: TweetHoldStep, param: string, deadline: number): Promise<void> {
     const output = await this.run(step, param, deadline)
     if (step.kind === 'check') {
-      requireZeroCounts(output, step.expectedRows, CHECK_ERROR[step.name[0]] ?? 'tweet_hold_incomplete')
+      requireZeroCounts(output, step.expectedRows, CHECK_ERROR[step.name[0]] ?? 'tweet_hold_purge_incomplete')
     }
   }
 
@@ -521,6 +566,22 @@ function requireZeroCounts(output: string, rows: number, errorCode: string): voi
   }
 }
 
+/**
+ * c_unheld's tables with a non-zero count. Each line is "<table>\t<count>";
+ * anything else is unexpected output (an error, recorded as "error").
+ */
+function nonZeroTables(output: string, rows: number): string[] {
+  const lines = output.split('\n').filter((line) => line.trim())
+  const parsed = lines.map((line) => line.split('\t').map((field) => field.trim()))
+  if (
+    lines.length !== rows ||
+    parsed.some((fields) => fields.length !== 2 || !/^[a-z_]{1,64}$/.test(fields[0]) || !/^[0-9]+$/.test(fields[1]))
+  ) {
+    throw new ArchiveClickHouseError('tweet_hold_unexpected_output')
+  }
+  return parsed.filter((fields) => fields[1] !== '0').map((fields) => fields[0])
+}
+
 /** When the daily purge may run and how much it takes. */
 export interface TweetHoldPurgeSchedule {
   /** Earliest UTC hour of the day (README: 03:00, clear of backup and export). */
@@ -557,6 +618,9 @@ export function tweetHoldFromEnv(
   if (env[TWEET_HOLD_FLAG] !== 'true') return null
   const failing = (code: string) => ({
     mover: {
+      hold: async () => {
+        throw new ArchiveClickHouseError(code)
+      },
       unserve: async () => {
         throw new ArchiveClickHouseError(code)
       },
@@ -610,9 +674,27 @@ async function entriesFor(
 }
 
 export type TweetUnserveResult =
-  | { status: 'unserved'; tombstoned: number; owned: number; notOwned: number }
-  | { status: 'completed'; tombstoned: number; notOwned: number; absent: number }
+  | { status: 'unserved'; tombstoned: number; owned: number; notOwned: number; holdIncomplete: string | null }
+  | { status: 'completed'; tombstoned: number; notOwned: number; absent: number; holdIncomplete: string | null }
+  /** The hold is not complete yet and its 10 minutes are not up: nothing tombstoned, retried next pass. */
+  | { status: 'holding'; errorCode: string; unheld: string | null }
   | { status: 'pending'; errorCode: string }
+
+/** Where a request's hold phase stands (private.archive_clickhouse_graph_purge). */
+export interface TweetHoldState {
+  /** When the request was first picked up for its hold (set on first sight). */
+  startedAt: Date
+  /** The hold already passed, or was given up as hold_incomplete: not run again. */
+  done: boolean
+  /** The tables c_unheld reported non-zero on an earlier pass, comma-separated. */
+  lastUnheld: string | null
+}
+
+/** README "Hold failure rule": unserving never waits longer than this on the hold. */
+export const TWEET_HOLD_WAIT_MS = 10 * 60_000
+/** Hold attempts within one pass (the hold takes seconds), and the pause between them. */
+const HOLD_ATTEMPTS_PER_PASS = 3
+const HOLD_RETRY_MS = 5_000
 
 export interface TweetUnserveOptions<R extends ArchiveTweetPurgeRequest> {
   /** The run's due 'tweets' requests (at most ARCHIVE_CLICKHOUSE_TWEET_PURGE_BATCH). */
@@ -620,29 +702,98 @@ export interface TweetUnserveOptions<R extends ArchiveTweetPurgeRequest> {
   sink: Pick<ArchiveClickHouseSink, 'tombstoneTweets' | 'tweetsWithoutOtherAuthors'>
   mover: TweetHoldMover
   purgeScraperAttribution?: (target: ScraperAttributionPurgeTarget) => Promise<void>
+  /** Read the request's hold state, recording now as its start on first sight. */
+  holdState(request: R, now: Date): Promise<TweetHoldState>
+  /** Everything owned is in the hold (or nothing was owned). */
+  markHeld(request: R): Promise<void>
+  /** 10 minutes passed: tombstone anyway; detail is the unheld tables or "error". */
+  markHoldIncomplete(request: R, detail: string): Promise<void>
+  /** Hold not complete yet: stays pending, due again next pass, no attempt counted. */
+  markHoldRetry(request: R, errorCode: string, unheld: string | null): Promise<void>
   /** Nothing is served any more; the request waits for the daily purge. */
   markUnserved(request: R): Promise<void>
   /** Nothing of the account's to hold (not owned or absent). */
   markCompleted(request: R): Promise<void>
   markPending(request: R, errorCode: string): Promise<void>
+  /** Injectable clock and pause, for tests. */
+  now?: () => Date
+  sleep?: (ms: number) => Promise<void>
+  holdWaitMs?: number
+}
+
+type HoldAttempt = { held: true } | { held: false; errorCode: string; unheld: string | null }
+
+/** Up to HOLD_ATTEMPTS_PER_PASS hold runs; the last c_unheld answer is kept. */
+async function holdOnePass(
+  mover: TweetHoldMover,
+  entries: TweetHoldEntry[],
+  sleep: (ms: number) => Promise<void>,
+): Promise<HoldAttempt> {
+  let last: HoldAttempt = { held: false, errorCode: 'tweet_hold_failed', unheld: null }
+  let unheld: string | null = null
+  for (let attempt = 0; attempt < HOLD_ATTEMPTS_PER_PASS; attempt += 1) {
+    if (attempt > 0) await sleep(HOLD_RETRY_MS)
+    try {
+      const { unheldTables } = await mover.hold(entries)
+      if (unheldTables.length === 0) return { held: true }
+      unheld = unheldTables.join(',')
+      last = { held: false, errorCode: 'tweet_hold_copy_incomplete', unheld }
+    } catch (error) {
+      last = { held: false, errorCode: errorCodeOf(error, 'tweet_hold_failed'), unheld }
+    }
+  }
+  return last
 }
 
 /**
- * The unserve phase, per request in order: tombstone (tombstoneTweets, the
- * liked copies left to u_liked_tombstone), scraper attribution, the
- * processor's ownership check, then move.sql's unserve steps on the pairs
- * that passed. A request whose pairs are all not owned or absent completes
- * without action (never a retry loop); one with an owned pair becomes
- * 'unserved' once s_served is clean. Any failure keeps it pending.
+ * Per request, in order (README "Processor contract"):
+ *
+ * 1. hold, before anything is tombstoned: the processor's ownership check,
+ *    then move.sql's hold steps. Incomplete (an error, or c_unheld non-zero
+ *    after a few tries): the request stays pending without a counted attempt
+ *    and the next pass tries again, nothing tombstoned yet. Once 10 minutes
+ *    have passed since the request was first picked up, it goes on anyway and
+ *    is flagged hold_incomplete with the tables c_unheld last reported, or
+ *    "error" if it never answered. The daily purge still holds whatever
+ *    survives.
+ * 2. tombstone (tombstoneTweets; the liked copies are left to
+ *    u_liked_tombstone), then scraper attribution.
+ * 3. unserve: move.sql's unserve steps on the pairs that pass the ownership
+ *    check. All pairs not owned or absent: completed without action (never a
+ *    retry loop); an owned pair: 'unserved' once s_served is clean. Any
+ *    failure keeps the request pending under the existing backoff.
  */
 export async function attemptArchiveTweetUnserve<R extends ArchiveTweetPurgeRequest>(
   options: TweetUnserveOptions<R>,
 ): Promise<Map<R, TweetUnserveResult>> {
+  const now = options.now ?? (() => new Date())
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+  const holdWaitMs = options.holdWaitMs ?? TWEET_HOLD_WAIT_MS
   const results = new Map<R, TweetUnserveResult>()
   for (const request of options.requests) {
     let result: TweetUnserveResult
     try {
       const plan = planArchiveTweetPurge(request)
+      let holdIncomplete: string | null = null
+      const before = await entriesFor(options.sink, request)
+      if (before.entries.length > 0) {
+        const state = await options.holdState(request, now())
+        if (!state.done) {
+          const attempt = await holdOnePass(options.mover, before.entries, sleep)
+          if (attempt.held) {
+            await options.markHeld(request)
+          } else {
+            const unheld = attempt.unheld ?? state.lastUnheld
+            if (now().getTime() - state.startedAt.getTime() < holdWaitMs) {
+              await options.markHoldRetry(request, attempt.errorCode, unheld)
+              results.set(request, { status: 'holding', errorCode: attempt.errorCode, unheld })
+              continue
+            }
+            holdIncomplete = unheld ?? 'error'
+            await options.markHoldIncomplete(request, holdIncomplete)
+          }
+        }
+      }
       const { tombstoned } = await options.sink.tombstoneTweets(plan, { likedCopies: false })
       if (options.purgeScraperAttribution) {
         await options.purgeScraperAttribution({
@@ -659,10 +810,10 @@ export async function attemptArchiveTweetUnserve<R extends ArchiveTweetPurgeRequ
         result = { status: 'pending', errorCode: 'tweet_hold_not_tombstoned' }
       } else if (phase.owned.size === 0) {
         await options.markCompleted(request)
-        result = { status: 'completed', tombstoned, notOwned: foreign + phase.notOwned.size, absent: phase.absent.size }
+        result = { status: 'completed', tombstoned, notOwned: foreign + phase.notOwned.size, absent: phase.absent.size, holdIncomplete }
       } else {
         await options.markUnserved(request)
-        result = { status: 'unserved', tombstoned, owned: phase.owned.size, notOwned: foreign + phase.notOwned.size }
+        result = { status: 'unserved', tombstoned, owned: phase.owned.size, notOwned: foreign + phase.notOwned.size, holdIncomplete }
       }
     } catch (error) {
       result = { status: 'pending', errorCode: errorCodeOf(error, 'archive_clickhouse_tweet_purge_failed') }

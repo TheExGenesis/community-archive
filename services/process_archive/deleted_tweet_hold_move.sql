@@ -3,10 +3,22 @@
 -- step sequences; this file is the source of truth for the SQL and is
 -- executed verbatim by scratch-test.sh.
 --
+--   hold (per request, BEFORE tombstoneTweets writes anything; inserts
+--   only, seconds):
+--     a_ownership, b_copy_content, b_copy_engagement, b_copy_analytics,
+--     b_copy_liked, b_copy_enriched, c_unheld
+--   It must come first: tweet_analytics_versions (ORDER BY account_id,
+--   tweet_id) and liked_tweet_versions (ORDER BY tweet_id) are
+--   ReplacingMergeTree, so a merge after the tombstone discards the live row
+--   it replaces. If the hold is still incomplete 10 minutes after the request
+--   was first picked up, tombstone anyway and record hold_incomplete
+--   (README "Processor contract").
+--   then tombstoneTweets (the processor's own write), then
 --   unserve (per request, right after tombstoneTweets; inserts only, seconds):
 --     a_ownership, a_not_tombstoned, u_liked_tombstone, u_bangers_blank,
 --     s_served
---   purge (batched: every due request in one batch, at most once a day):
+--   purge (batched: every due request in one batch, at most once a day;
+--   b_copy_* again hold anything that appeared since the hold phase):
 --     p_preflight, a_ownership, a_not_tombstoned,
 --     b_copy_content, b_copy_engagement, b_copy_analytics, b_copy_liked,
 --     b_copy_enriched, c_unheld,
@@ -630,8 +642,9 @@ WHERE (v.tweet_uint, sipHash64(v.row_json)) NOT IN
 
 -- step: c_unheld
 -- (c) Content-bearing rows of owned tweets that are not in the hold.
--- Expected: five rows, every count 0. A non-zero count means a version
--- arrived after (b): rerun from p_preflight.
+-- Expected: five rows, every count 0. In the hold phase, non-zero means the
+-- hold is incomplete: rerun the hold phase (bounded, README "Processor
+-- contract"). In purge, a version arrived after (b): rerun from p_preflight.
 SELECT 'tweet_content_versions' AS source_table, count() AS unheld
 FROM community_archive.tweet_content_versions
 WHERE tweet_id IN arrayMap(b -> b.2, {batch:Array(Tuple(UInt64, UInt64, String, String))})

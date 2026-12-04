@@ -163,12 +163,16 @@ CREATE TABLE IF NOT EXISTS "private"."archive_clickhouse_graph_purge" (
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "tweet_ids" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
     "unserved_at" timestamp with time zone,
+    "hold_started_at" timestamp with time zone,
+    "hold_state" "text",
+    "hold_unheld" "text",
     CONSTRAINT "archive_clickhouse_graph_purge_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "archive_clickhouse_graph_purge_account_id_check" CHECK (("account_id" ~ '^(0|[1-9][0-9]*)$'::"text")),
     CONSTRAINT "archive_clickhouse_graph_purge_scope_check" CHECK (((("purge_scope" = 'account'::"text") AND ("archive_upload_id" IS NULL) AND ("reason" = ANY (ARRAY['delete_user_archive'::"text", 'policy_tombstone'::"text"])) AND (cardinality("tweet_ids") = 0)) OR (("purge_scope" = 'archive_upload'::"text") AND ("archive_upload_id" IS NOT NULL) AND ("reason" = 'delete_single_archive'::"text") AND (cardinality("tweet_ids") = 0)) OR (("purge_scope" = 'tweets'::"text") AND ("archive_upload_id" IS NULL) AND ("reason" = ANY (ARRAY['delete_own_tweets'::"text", 'operator_backfill'::"text"])) AND (cardinality("tweet_ids") >= 1) AND (cardinality("tweet_ids") <= 100)))),
     CONSTRAINT "archive_clickhouse_graph_purge_tweet_ids_check" CHECK (((array_position("tweet_ids", NULL::"text") IS NULL) AND ((cardinality("tweet_ids") = 0) OR (array_to_string("tweet_ids", ','::"text") ~ '^((0|[1-9][0-9]{0,19}),)*(0|[1-9][0-9]{0,19})$'::"text")))),
     CONSTRAINT "archive_clickhouse_graph_purge_state_check" CHECK ((("purge_state" = ANY (ARRAY['pending'::"text", 'completed'::"text"])) OR (("purge_state" = ANY (ARRAY['failed'::"text", 'unserved'::"text"])) AND ("purge_scope" = 'tweets'::"text")))),
     CONSTRAINT "archive_clickhouse_graph_purge_unserved_check" CHECK ((("purge_state" <> 'unserved'::"text") OR ("unserved_at" IS NOT NULL))),
+    CONSTRAINT "archive_clickhouse_graph_purge_hold_check" CHECK (((("hold_started_at" IS NULL) AND ("hold_state" IS NULL) AND ("hold_unheld" IS NULL)) OR (("purge_scope" = 'tweets'::"text") AND ("hold_started_at" IS NOT NULL) AND (("hold_state" IS NULL) OR ("hold_state" = ANY (ARRAY['held'::"text", 'incomplete'::"text"]))) AND (("hold_unheld" IS NULL) OR ("hold_unheld" ~ '^(error|[a-z_]{1,64}(,[a-z_]{1,64}){0,9})$'::"text")) AND (("hold_state" IS DISTINCT FROM 'incomplete'::"text") OR ("hold_unheld" IS NOT NULL))))),
     CONSTRAINT "archive_clickhouse_graph_purge_attempt_count_check" CHECK (("attempt_count" >= 0)),
     CONSTRAINT "archive_clickhouse_graph_purge_error_code_check" CHECK ((("last_error_code" IS NULL) OR ("last_error_code" ~ '^[a-z0-9_]{1,80}$'::"text")))
 );
@@ -177,6 +181,9 @@ ALTER TABLE "private"."archive_clickhouse_graph_purge" ENABLE ROW LEVEL SECURITY
 REVOKE ALL ON TABLE "private"."archive_clickhouse_graph_purge" FROM PUBLIC, "anon", "authenticated", "readclient", "service_role";
 COMMENT ON TABLE "private"."archive_clickhouse_graph_purge" IS 'Content-free outbox of ClickHouse deletions: archive likes/follows (account and archive_upload scopes) and member tweet deletions (tweets scope, tweet IDs only); drained by the archive processor.';
 
+COMMENT ON COLUMN "private"."archive_clickhouse_graph_purge"."hold_started_at" IS 'Tweets scope with the deleted-tweet hold on: when the request was first picked up for its hold, which runs before any tombstone; after 10 minutes without a complete hold the request is tombstoned anyway.';
+COMMENT ON COLUMN "private"."archive_clickhouse_graph_purge"."hold_state" IS 'NULL while the hold is being tried, ''held'' once every content-bearing row was in the hold, ''incomplete'' when the request went on without that (a restore may be partial).';
+COMMENT ON COLUMN "private"."archive_clickhouse_graph_purge"."hold_unheld" IS 'Table names c_unheld last reported non-zero (comma-separated), or ''error'' for an incomplete hold that never got an answer. Content-free.';
 COMMENT ON COLUMN "private"."archive_clickhouse_graph_purge"."unserved_at" IS 'Tweets scope with the deleted-tweet hold on: when the tweets stopped being served (purge_state ''unserved''); the daily purge then moves them into the hold and completes the request.';
 
 CREATE TABLE IF NOT EXISTS "private"."archive_tweet_hold_purge_run" (

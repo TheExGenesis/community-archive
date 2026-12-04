@@ -83,8 +83,8 @@ export async function recordTweetPurgeFailure(
   return next.state
 }
 
-// Deleted-tweet hold (archive_tweet_hold.ts): a 'tweets' request goes
-// pending -> unserved (nothing served; waits for the daily purge) ->
+// Deleted-tweet hold (archive_tweet_hold.ts): a 'tweets' request is held,
+// then goes pending -> unserved (nothing served; waits for the daily purge) ->
 // completed. Waiting is not a failed attempt: attempt_count restarts at 0 when
 // a request is unserved and then counts only failed purges, with the same
 // 'failed' cap. Every statement here is one autocommit UPDATE or INSERT, so no
@@ -119,6 +119,80 @@ export async function markTweetPurgeCompleted(
       completed_at = now()
     WHERE id = ${String(id)}::bigint
       AND purge_state = ${from}
+  `
+}
+
+// The hold phase before the tombstone (README "Hold failure rule"):
+// hold_started_at is when the request was first picked up for its hold;
+// hold_state is NULL while the hold is still being tried, 'held' once
+// c_unheld was clean, 'incomplete' once 10 minutes passed without that and the
+// request went on anyway; hold_unheld is the tables c_unheld last reported
+// non-zero (comma-separated), or 'error' on an incomplete hold that never got
+// an answer.
+
+/** Read the hold state, recording now as hold_started_at on first sight. */
+export async function tweetHoldState(
+  sql: Sql,
+  id: string | number,
+  now: Date,
+): Promise<{ startedAt: Date; done: boolean; lastUnheld: string | null }> {
+  const rows = await sql`
+    UPDATE private.archive_clickhouse_graph_purge
+    SET hold_started_at = COALESCE(hold_started_at, ${now.toISOString()}::timestamptz)
+    WHERE id = ${String(id)}::bigint
+      AND purge_scope = 'tweets'
+    RETURNING hold_started_at, hold_state, hold_unheld
+  `
+  const row = rows[0] as { hold_started_at: Date; hold_state: string | null; hold_unheld: string | null } | undefined
+  if (!row) throw new Error('tweet_hold_request_missing')
+  return {
+    startedAt: new Date(row.hold_started_at),
+    done: row.hold_state !== null,
+    lastUnheld: row.hold_unheld,
+  }
+}
+
+/** The hold passed (c_unheld clean, or nothing owned to hold). */
+export async function markTweetHoldHeld(sql: Sql, id: string | number): Promise<void> {
+  await sql`
+    UPDATE private.archive_clickhouse_graph_purge
+    SET hold_state = 'held', hold_unheld = NULL
+    WHERE id = ${String(id)}::bigint AND hold_state IS NULL
+  `
+}
+
+/** 10 minutes passed without a complete hold: the request goes on anyway. */
+export async function markTweetHoldIncomplete(
+  sql: Sql,
+  id: string | number,
+  detail: string,
+): Promise<void> {
+  await sql`
+    UPDATE private.archive_clickhouse_graph_purge
+    SET hold_state = 'incomplete', hold_unheld = ${detail}
+    WHERE id = ${String(id)}::bigint AND hold_state IS NULL
+  `
+}
+
+/**
+ * The hold is not complete yet: the request stays pending, due again on the
+ * next pass, without a counted attempt (it is bounded by the 10 minutes).
+ */
+export async function markTweetHoldRetry(
+  sql: Sql,
+  id: string | number,
+  errorCode: string,
+  unheld: string | null,
+): Promise<void> {
+  await sql`
+    UPDATE private.archive_clickhouse_graph_purge
+    SET
+      last_error_code = ${errorCode},
+      hold_unheld = COALESCE(${unheld}::text, hold_unheld),
+      next_attempt_at = now()
+    WHERE id = ${String(id)}::bigint
+      AND purge_state = 'pending'
+      AND hold_state IS NULL
   `
 }
 

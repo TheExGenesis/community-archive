@@ -3,7 +3,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = public, extensions;
 
-SELECT plan(16);
+SELECT plan(19);
 
 INSERT INTO public.all_account (
   account_id, created_via, username, created_at, account_display_name
@@ -117,7 +117,7 @@ SELECT is(
      AND table_name = 'archive_clickhouse_graph_purge'),
   ARRAY[
     'account_id', 'archive_upload_id', 'attempt_count', 'completed_at',
-    'created_at', 'id', 'last_error_code', 'next_attempt_at', 'purge_scope',
+    'created_at', 'hold_started_at', 'hold_state', 'hold_unheld', 'id', 'last_error_code', 'next_attempt_at', 'purge_scope',
     'purge_state', 'queued_at', 'reason', 'tweet_ids', 'unserved_at',
     'updated_at'
   ],
@@ -142,6 +142,35 @@ SELECT throws_ok(
   '23514',
   NULL,
   'an unserved request records when it was unserved'
+);
+
+-- The hold state (before the tombstone) belongs to tweets requests, and an
+-- incomplete hold always names its tables (or 'error'), never content.
+SELECT throws_ok(
+  $$UPDATE private.archive_clickhouse_graph_purge
+    SET hold_started_at = now(), hold_state = 'held'
+    WHERE purge_scope <> 'tweets'$$,
+  '23514',
+  NULL,
+  'only tweets requests have a hold state'
+);
+
+SELECT throws_ok(
+  $$INSERT INTO private.archive_clickhouse_graph_purge
+      (purge_scope, account_id, reason, tweet_ids, hold_started_at, hold_state)
+    VALUES ('tweets', '990000000000000102', 'delete_own_tweets', ARRAY['1'], now(), 'incomplete')$$,
+  '23514',
+  NULL,
+  'an incomplete hold records the unheld tables or error'
+);
+
+SELECT throws_ok(
+  $$INSERT INTO private.archive_clickhouse_graph_purge
+      (purge_scope, account_id, reason, tweet_ids, hold_started_at, hold_state, hold_unheld)
+    VALUES ('tweets', '990000000000000103', 'delete_own_tweets', ARRAY['1'], now(), 'incomplete', 'some tweet text')$$,
+  '23514',
+  NULL,
+  'hold_unheld holds table names only'
 );
 
 SELECT ok(

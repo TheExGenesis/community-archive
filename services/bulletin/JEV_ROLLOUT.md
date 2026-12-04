@@ -13,7 +13,35 @@ author data are treated as untrusted prompt data.
 
 The initial publication thresholds are P(ask or offer) ≥ 0.75,
 P(direct reader action) ≥ 0.75, and P(joke) < 0.50, versioned in
-`jev_model.py`. The score is ordinal, not a dollar value, and does not hide
+`jev_model.py`. An ask must also clear the board question in the value pass
+(`ASK_BOARD_MIN`, 0.55): would the post belong on a notice board as a real
+request that someone who does not know the author could act on? It answers no
+for jokes and flirtation, idle or rhetorical questions, opinion polls,
+complaints, private intentions, small talk, questions aimed at one named
+person or a support account, and requests too vague to act on. Offers are not
+gated by it. In a December 2026 trial on 155 published asks it kept about half.
+When the unit has a `groq_api_key` credential, the value pass first asks Groq
+(`jev_images.py`, `qwen/qwen3.6-27b`) to describe up to two photos attached to
+the post and gives the descriptions to the value, joke and board questions. A
+photo often carries the joke or the thing being asked about: in a December
+2026 trial on 45 published notices with photos, a screenshot punchline moved
+one ask from 0.49 to 0.13 and a route map moved another from 0.57 to 0.89.
+Descriptions go to the scoring model only; the database keeps the count of
+photos described and failed, never the text. A photo that cannot be read is
+counted and the post is scored on what remains. A run makes at most 300 Groq
+requests, about 1,700 tokens each (roughly $0.001). Every request is reserved
+in `bulletin.calls` before it is sent and priced from its token usage at the
+rates Groq lists for the model (read once per run), with status `image`. It
+counts toward the same daily and monthly limits as the scoring calls and
+appears in the run's cost; when the budget has no room the photo is skipped. Install the key with `systemd-creds
+encrypt --name=groq_api_key - /etc/credstore.encrypted/ca-bulletin-groq`
+before installing a unit file that names it. Once the key is present, asks in
+the working window that were scored on text alone, published or turned away
+by the board question, are scored again.
+Asks published before the question existed keep their place until the daily
+run asks it of them, after the day's new posts; `rescore_pending` in the run
+counts is what remains. Asks older than the 14-day working window are not
+rescored. The score is ordinal, not a dollar value, and does not hide
 low-value but genuine opportunities. Recommended sorting includes value ×
 P(opportunity) × (1 − P(joke)); chronological sorting is unchanged. Saved Jev
 answers and probabilities live in private `bulletin.jev_items`. The public

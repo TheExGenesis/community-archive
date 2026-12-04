@@ -159,6 +159,8 @@ export type NavIcon =
   | 'week'
   | 'daily'
   | 'spread'
+  | 'introductions'
+  | 'forecasts'
   | 'more'
 
 export interface NavMenuItem extends NavItem {
@@ -216,6 +218,29 @@ export const getMoreTools = (): NavMenuItem[] => [
     label: 'Social Graph',
     description: 'Explore connections between people and ideas.',
     icon: 'graph',
+  },
+]
+
+/**
+ * Research tools listed on /more-tools for admins only. Their routes check
+ * admin access on the server; hiding the cards is only presentation.
+ */
+export const getAdminTools = (): NavMenuItem[] => [
+  {
+    href: '/tools/warm-paths',
+    label: 'Warm paths',
+    description:
+      'Who can introduce you to whom, ranked by two-way conversations between members.',
+    icon: 'introductions',
+    requiresAdmin: true,
+  },
+  {
+    href: '/tools/forecast-track-record',
+    label: 'Forecast track record',
+    description:
+      'Forecasts members made in their tweets, resolved and scored per author.',
+    icon: 'forecasts',
+    requiresAdmin: true,
   },
 ]
 
@@ -304,7 +329,7 @@ export const getPrimaryNav = (): NavEntry[] => [
         icon: 'more',
       },
     ],
-    more: getMoreTools(),
+    more: [...getMoreTools(), ...getAdminTools()],
   },
   { href: '/community', label: 'Community', preview: 'community' },
   { href: '/research', label: 'Research' },

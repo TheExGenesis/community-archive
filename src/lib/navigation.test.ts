@@ -1,6 +1,7 @@
 import {
   flattenNav,
   getMobileNav,
+  getAdminTools,
   getMoreTools,
   getPrimaryNav,
   isNavGroup,
@@ -74,6 +75,8 @@ describe('site navigation', () => {
     const tools = nav.filter(isNavGroup).find((g) => g.label === 'Tools')!
     expect(isNavGroupActive('/strands', tools)).toBe(true)
     expect(isNavGroupActive('/more-tools', tools)).toBe(true)
+    expect(isNavGroupActive('/tools/warm-paths', tools)).toBe(true)
+    expect(getAdminTools().every((item) => item.requiresAdmin)).toBe(true)
     expect(isNavGroupActive('/stream', tools)).toBe(false)
     expect(isNavGroupActive('/tube', tools)).toBe(true)
     const explore = nav

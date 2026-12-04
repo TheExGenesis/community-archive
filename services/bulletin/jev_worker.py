@@ -15,9 +15,11 @@ from psycopg.types.json import Jsonb
 
 import clickhouse_source
 import jev_author
+import jev_images
 import jev_model as model
 import resolution
 import tweet_context
+import web_titles
 import worker
 
 MAX_SECONDS = 900
@@ -27,8 +29,23 @@ BATCH = {'disposition': 16, 'enrich': 3, 'value': 1}
 WINDOW_DAYS = 2
 # Board lifetimes (src/lib/bulletin/board.ts expiry()); keep them in step.
 ACTIVE_DAYS = {'ask': dt.timedelta(days=14), 'offer': dt.timedelta(days=60)}
+# The unit's systemd start limit (ca-bulletin.service TimeoutStartSec), less a
+# margin; title requests after the run stay inside it.
+UNIT_SECONDS = 1200 - 60
 # Enriched source reads cap reply/quote evidence per call; keep chunks small.
 RENEWAL_BATCH = 100
+def rescore():
+    """Asks whose saved value answer predates what the value pass now reads.
+
+    Without photo descriptions: published asks never asked the board question.
+    With them: asks scored on text alone, published or turned away by the
+    board question, since a photo can change either verdict.
+    """
+    if not jev_images.enabled():
+        return "(status='ready' AND side='ask' AND NOT value_answer ? 'board')"
+    return f"""(side='ask' AND value_answer IS NOT NULL AND NOT value_answer ? 'images'
+      AND (status='ready' OR (status='rejected' AND value_answer ? 'board'
+        AND p_joke < {model.JOKE_MAX})))"""
 
 
 def summary(text):
@@ -187,10 +204,13 @@ def process(db, run_id, window, prompt, counts, started, limit, backfill_budget,
     for phase in BATCH:
         while counts['calls'] < limit and time.monotonic()-started < MAX_SECONDS:
             retry_wait = dt.timedelta(minutes=1 if backfill_budget is not None else 60)
+            # New work first; then asks scored before the value pass read what
+            # it reads now, which keep their place until their own call is reserved.
             jobs = db.execute('''SELECT * FROM bulletin.jev_items WHERE version=%s AND phase=%s
-              AND status IN ('pending','failed') AND attempts<3 AND posted_at >= %s AND posted_at < %s
+              AND (status IN ('pending','failed') OR '''+(rescore() if phase=='value' else 'false')+''')
+              AND attempts<3 AND posted_at >= %s AND posted_at < %s
               AND (last_attempt_at IS NULL OR last_attempt_at<now()-%s)
-              ORDER BY updated_at,tweet_id LIMIT %s''',
+              ORDER BY status NOT IN ('pending','failed'),updated_at,tweet_id LIMIT %s''',
               (model.VERSION,phase,start,end,retry_wait,BATCH[phase])).fetchall()
             if not jobs:
                 break
@@ -206,7 +226,11 @@ def process(db, run_id, window, prompt, counts, started, limit, backfill_budget,
                     author = jev_author.context(db,job['account_id'],source['username'],
                         dt.datetime.now(dt.timezone.utc))
                     author_cache[job['account_id']] = author
-                payload = model.value_payload(source,job['side'],author)
+                images,described = jev_images.describe(source,counts,
+                    lambda amount: reserve(db,[],amount,run_id,backfill_budget),
+                    lambda call_id,usd: db.execute(
+                        "UPDATE bulletin.calls SET actual_usd=%s,status='image' WHERE id=%s",(usd,call_id)))
+                payload = model.value_payload(source,job['side'],author,images)
             else:
                 payload = model.batch_payload(sources,phase,prompt)
                 while len(json.dumps(payload,ensure_ascii=False).encode())>100_000 and len(jobs)>1:
@@ -233,7 +257,8 @@ def process(db, run_id, window, prompt, counts, started, limit, backfill_budget,
                     answers,cost = model.validate(response,payload,None if phase=='value' else jobs,phase)
                     db.execute("UPDATE bulletin.calls SET actual_usd=%s,status='responded' WHERE id=%s",(cost,call_id))
                     stage = 'publish'
-                    answers = [answers] if phase=='value' else answers
+                    # Counts only; photo descriptions themselves are never stored.
+                    answers = [{**answers,**({'images':described} if described else {})}] if phase=='value' else answers
                     # Consent, source state and text hash can change during a call.
                     fresh = {j['tweet_id']:(j,s) for j,s in _valid_sources(db,jobs)}
                     with db.transaction():
@@ -501,8 +526,14 @@ def run(db, *, window=None, rescan=False, enqueue_only=False,
               (model.VERSION,*work_window)).fetchone()
             counts['pending'] = pending['n']
             counts['retryable'] = pending['retryable']
+            counts['rescore_pending'] = db.execute('''SELECT count(*) n FROM bulletin.jev_items
+              WHERE version=%s AND phase='value' AND posted_at >= %s AND posted_at < %s AND '''+rescore(),
+              (model.VERSION,*work_window)).fetchone()['n']
             if pending['n'] and status=='ok':
                 status = 'pending_review' if pending['retryable'] else 'classification_failed'
+            if active=='jev':
+                # New notices are published by now; titling them never changes the status.
+                counts['titles'] = web_titles.request_titles(started+UNIT_SECONDS)
         db.execute('UPDATE bulletin.runs SET status=%s,counts=%s,finished_at=now() WHERE id=%s',
             (status,Jsonb(counts),run_id))
         if active=='jev':

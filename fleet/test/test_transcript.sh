@@ -140,6 +140,13 @@ assert_contains "$first" '"run_id":"20261030T120000Z-fixer"' "run_id label"
 assert_eq "$(node -e 'const fs=require("fs");const ls=fs.readFileSync(process.argv[1],"utf8").split("\n").filter(Boolean).map(l=>JSON.parse(l));let ok=true,prev={};for(const l of ls){if(prev[l.file]&&Date.parse(l.ts)<=Date.parse(prev[l.file]))ok=false;prev[l.file]=l.ts}console.log(ok)' "$L")" "true" "timestamps increase within each file"
 assert_eq "$(node -e 'const fs=require("fs");const l=fs.readFileSync(process.argv[1],"utf8").split("\n").filter(Boolean).map(l=>JSON.parse(l)).find(l=>l.file==="transcript.jsonl"&&l.line.includes("toolu_01")&&l.line.includes("assistant"));console.log(l.ts)' "$L")" "2026-10-30T12:00:01.000Z" "transcript events keep their own timestamp"
 assert_not_contains "$(cat "$L")" "hunter2hunter2hunter2" "export carries no secret"
+# A run shorter than its line count (in ms) still gets increasing timestamps.
+SHORT_RUN="$(mktemp -d)"
+printf '%s\n' '{"run":"fixer","outcome":"x","run_id":"short","started_at":"2026-10-30T12:00:00.000Z","finished_at":"2026-10-30T12:00:00.001Z"}' >"$SHORT_RUN/result.json"
+seq 1 40 >"$SHORT_RUN/log.txt"
+RUN_DIR="$SHORT_RUN" fleet_write_run_export
+assert_eq "$(node -e 'const ts=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(l=>JSON.parse(l)).filter(l=>l.file==="log.txt").map(l=>Date.parse(l.ts));console.log(ts.length+" "+ts.every((t,i)=>i===0||t>ts[i-1]))' "$SHORT_RUN/loki.jsonl")" "40 true" "timestamps increase in a very short run"
+rm -rf "$SHORT_RUN"
 # A commit ref gives commit_url; a run without a transcript has null cost.
 export RUN_DIR="$FLEET_RUNS_DIR/20261030T130000Z-fixer"
 fleet_init_run fixer 2>/dev/null
@@ -167,6 +174,7 @@ assert_eq "$(json_get "$RUN_DIR/result.json" 'd.transcript_url')" "" "no transcr
 export RUN_DIR="$FLEET_RUNS_DIR/20261030T120000Z-fixer"
 FLEET_RUN_STARTED_EPOCH=$(($(date +%s) - 754))
 line="$(fleet_run_line needs_decision)"
+line="${line/12m 35s/12m 34s}" # the clock may tick between the two reads
 assert_contains "$line" "_Run \`20261030T120000Z-fixer\` · outcome \`needs_decision\` · 12m 34s · \$0.41 · [transcript](https://g.example/explore?run=20261030T120000Z-fixer&x=1)_" "run line with link"
 assert_contains "$(FLEET_RUNS_EXPLORE_URL="" fleet_run_line wontfix)" "· transcript in the run directory_" "run line without the template"
 assert_not_contains "$(FLEET_RUNS_EXPLORE_URL="" fleet_run_line wontfix)" "](" "no link without the template"

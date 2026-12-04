@@ -6,6 +6,7 @@ import {
   fetchClickHouseTweetThreadPageData,
   type ClickHouseTweetThreadPageData,
 } from '@/lib/clickhouseTweetPage'
+import { isPlaceholderUsername } from '@/lib/placeholderUsername'
 import { quoteTweetToPortalTweet } from '@/lib/portal/quoteTweet'
 import type {
   PortalMedia,
@@ -99,6 +100,31 @@ const threadTweetToPortalTweet = (tweet: ThreadTweet): PortalTweet => {
     rts: tweet.retweet_count ?? 0,
     media: portalMedia(tweet.media),
     ...(quotedTweet ? { quotedTweet } : {}),
+  }
+}
+
+/**
+ * The banger ranking stores a copy of each author's profile, which can be
+ * blank. The thread read looks the author up live, so use it to fill the gap
+ * before the edition is written and the placeholder becomes permanent.
+ */
+const withThreadAuthor = (
+  tweet: PortalTweet,
+  selected: TweetData | undefined,
+): PortalTweet => {
+  if (
+    !isPlaceholderUsername(tweet.username) ||
+    !selected ||
+    selected.tweet_id !== tweet.id ||
+    isPlaceholderUsername(selected.username)
+  ) {
+    return tweet
+  }
+  return {
+    ...tweet,
+    username: selected.username,
+    name: selected.account_display_name || selected.username,
+    avatar: tweet.avatar ?? selected.avatar_media_url ?? null,
   }
 }
 
@@ -249,6 +275,7 @@ async function enrichCandidate(
 
   // The banger's own place in its conversation.
   const selected = page?.tweet
+  const tweet = withThreadAuthor(banger, selected)
   if (selected) relations[banger.id] = relationOf(selected)
   for (const parent of threadAncestors(page, banger.id, limits.parents)) {
     add(threadTweetToPortalTweet(parent), 'parent', relationOf(parent))
@@ -288,7 +315,7 @@ async function enrichCandidate(
     .filter((tweet) => inWindow(tweet.created_at, window))
     .slice(0, limits.quotes)
   for (const quote of quotes) {
-    add(quoteTweetToPortalTweet(quote, banger), 'quote', {
+    add(quoteTweetToPortalTweet(quote, tweet), 'quote', {
       quotesTweetId: banger.id,
     })
   }
@@ -315,7 +342,7 @@ async function enrichCandidate(
 
   return {
     enriched: {
-      candidate,
+      candidate: tweet === banger ? candidate : { ...candidate, tweet },
       commentary,
       replyTweetIds: commentary
         .filter(({ id }) => contextKinds[id] === 'reply')

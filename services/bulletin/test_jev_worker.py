@@ -4,6 +4,7 @@
 # ///
 """Focused Jev worker and board switch checks on disposable PostgreSQL."""
 import datetime as dt
+from decimal import Decimal
 import hashlib
 from http.client import RemoteDisconnected
 import os
@@ -21,6 +22,22 @@ import import_jev_snapshot
 from tweet_context import PreparedContext
 from labels import SYSTEM
 from test_worker import FIXTURE, ROOT
+
+
+class BoardBarTests(unittest.TestCase):
+    def passes(self,ask,board):
+        disposition={'disposition':{'probabilities':{'ask':ask,'offer':.96-ask,'neither':.04}}}
+        value={'joke':{'noul':.1},'value':{'score':1}}
+        if board is not None:
+            value['board']={'noul':board}
+        return model.passes(disposition,{'direct_action':{'noul':.9}},value)
+
+    def test_only_asks_must_clear_the_board_bar(self):
+        self.assertFalse(self.passes(.9,.22))
+        self.assertTrue(self.passes(.9,model.ASK_BOARD_MIN))
+        self.assertTrue(self.passes(.1,.22))
+        # Answers saved before the question existed are not judged by it.
+        self.assertTrue(self.passes(.9,None))
 
 
 @unittest.skipUnless(os.environ.get('BULLETIN_TEST_DSN'),'requires disposable local database')
@@ -97,6 +114,64 @@ class JevWorkerTests(unittest.TestCase):
         self.db.execute("INSERT INTO public.optin VALUES ('10','alice',true)")
         self.assertEqual(self.db.execute('SELECT public.get_bulletin_board_state() data').fetchone()['data'],[])
         self.db.execute("UPDATE bulletin.pipeline_state SET active='legacy'")
+
+    def test_published_ask_without_board_answer_is_rescored_and_held_to_the_bar(self):
+        self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['status'],'ok')
+        self.assertIn('board',self.calls[-1]['questions'])
+        # An offer is not gated, and a saved board answer is never asked again.
+        self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['calls'],0)
+        # The same notice as an ask published before the question existed.
+        self.db.execute('''UPDATE bulletin.jev_items SET side='ask',value_answer=value_answer-'board',
+          last_attempt_at=now()-interval '2 hours',
+          disposition=jsonb_set(disposition,'{disposition,probabilities}','{"ask":0.95,"offer":0.02,"neither":0.03}')''')
+        result=jev_worker.run(self.db,window=self.window,backfill_budget=.05)
+        self.assertEqual((result['calls'],result['negative'],result['rescore_pending']),(1,1,0))
+        item=self.db.execute('SELECT status,summary,value_answer FROM bulletin.jev_items').fetchone()
+        self.assertEqual((item['status'],item['summary'],item['value_answer']['board']['noul']),('rejected',None,.1))
+        self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['calls'],0)
+
+    def test_photo_descriptions_reach_the_value_pass_and_are_not_stored(self):
+        secret='A meme of a dog at a desk; the request is a joke.'
+        with patch.dict(os.environ,GROQ_API_KEY='test'), \
+                patch.object(jev_worker.jev_images,'photo_urls',return_value=['https://pbs.twimg.com/a.jpg','https://pbs.twimg.com/b.jpg']), \
+                patch.object(jev_worker.jev_images,'_price',dict(jev_worker.jev_images.FALLBACK_PRICE)), \
+                patch.object(jev_worker.jev_images,'describe_one',side_effect=[
+                    (secret,{'prompt_tokens':1600,'completion_tokens':100}),OSError('gone')]):
+            result=jev_worker.run(self.db,window=self.window,backfill_budget=Decimal('.05'))
+        # Both requests are in the run's ledger: one priced, one keeping its reservation.
+        ledger=self.db.execute("""SELECT status,actual_usd,reserved_usd FROM bulletin.calls
+          WHERE run_id=(SELECT max(id) FROM bulletin.runs) AND (status='image' OR actual_usd IS NULL)
+          ORDER BY id""").fetchall()
+        self.assertEqual([(r['status'],r['actual_usd']) for r in ledger],[('image',Decimal('0.00126')),('reserved',None)])
+        self.assertEqual(ledger[1]['reserved_usd'],Decimal('0.0048'))
+        self.assertEqual((result['status'],result['images_described'],result['images_failed']),('ok',1,1))
+        self.assertEqual(self.calls[-1]['state']['tweet']['images'],[secret])
+        item=self.db.execute('SELECT status,value_answer,to_jsonb(j)::text AS dump FROM bulletin.jev_items j').fetchone()
+        self.assertEqual((item['status'],item['value_answer']['images']),('ready',{'described':1,'failed':1}))
+        self.assertNotIn('meme',item['dump'])
+
+    def test_ask_turned_away_on_text_alone_is_scored_again_with_its_photo(self):
+        self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['status'],'ok')
+        self.db.execute('''UPDATE bulletin.jev_items SET side='ask',status='rejected',summary=NULL,
+          last_attempt_at=now()-interval '2 hours',
+          disposition=jsonb_set(disposition,'{disposition,probabilities}','{"ask":0.95,"offer":0.02,"neither":0.03}')''')
+        # No key: a verdict that already answered the board question stands.
+        self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['calls'],0)
+        def convinced(payload,key):
+            response=self.answer(payload,key)
+            if payload['state']['tweet'].get('images'):
+                response['answers']['board']['noul']=.9
+            return response
+        with patch.dict(os.environ,GROQ_API_KEY='test'), patch.object(model,'call',side_effect=convinced), \
+                patch.object(jev_worker.jev_images,'photo_urls',return_value=['https://pbs.twimg.com/a.jpg']), \
+                patch.object(jev_worker.jev_images,'_price',dict(jev_worker.jev_images.FALLBACK_PRICE)), \
+                patch.object(jev_worker.jev_images,'describe_one',return_value=(
+                    'A route map with numbered stops.',{'prompt_tokens':1600,'completion_tokens':100})):
+            result=jev_worker.run(self.db,window=self.window,backfill_budget=.05)
+            self.assertEqual((result['calls'],result['positive'],result['rescore_pending']),(1,1,0))
+            self.assertEqual(self.db.execute('SELECT status FROM bulletin.jev_items').fetchone()['status'],'ready')
+            # A post with no photo is marked as looked at, not asked again.
+            self.assertEqual(jev_worker.run(self.db,window=self.window,backfill_budget=.05)['calls'],0)
 
     def test_replay_reuses_decision_and_negative_stays_hidden(self):
         def negative(payload,key):

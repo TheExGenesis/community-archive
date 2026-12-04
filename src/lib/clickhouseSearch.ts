@@ -95,7 +95,14 @@ async function requestClickHouseSearch(
   const params = new URLSearchParams()
   if (query) {
     params.set('q', query)
-    params.set('mode', query.split(/\s+/).length > 1 ? 'phrase' : 'all')
+    // Several words are a phrase unless the search asks for every word in
+    // any order (`match=all` in the page URL).
+    params.set(
+      'mode',
+      !criteria.matchAllWords && query.split(/\s+/).length > 1
+        ? 'phrase'
+        : 'all',
+    )
   }
   params.set('limit', String(pageSize))
   params.set('offset', String(offset))

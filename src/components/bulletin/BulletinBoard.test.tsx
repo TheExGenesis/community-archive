@@ -188,8 +188,13 @@ test('shows one stream with combined labels, and combines side, category and sea
   expect(screen.queryByRole('region')).not.toBeInTheDocument()
   const cards = screen.getAllByRole('article')
   expect(cards).toHaveLength(2)
-  expect(within(cards[0]).getByText('Feedback wanted')).toBeInTheDocument()
-  expect(within(cards[1]).getByText('Help')).toBeInTheDocument()
+  // The kind is an icon whose tooltip names it.
+  expect(
+    within(cards[0]).getByRole('button', { name: 'Filter by Feedback' }),
+  ).toHaveAttribute('data-tip', 'Feedback wanted · click to filter')
+  expect(
+    within(cards[1]).getByRole('button', { name: 'Filter by Help' }),
+  ).toHaveAttribute('data-tip', 'Help · click to filter')
   expect(
     screen.queryByLabelText(/replies from archived members/),
   ).not.toBeInTheDocument()
@@ -400,6 +405,67 @@ const page = (notices: Notice[], cursor: string | null = null) => ({
     outgoing: {},
     available: false,
   },
+})
+test('switches between All, Asks and Offers from the page in hand, then pages that side', async () => {
+  const older = { ...ask, tweet_id: '4', summary: 'An older ask' }
+  const initial = {
+    ...page([offer, ask]),
+    counts: { help: 3, offer: 1, ask: 2 },
+    sides: {
+      ask: {
+        notices: [ask],
+        counts: { help: 2, offer: 1, ask: 2 },
+        cursors: { all: '2' },
+      },
+      offer: {
+        notices: [offer],
+        counts: { help: 1, offer: 1, ask: 2 },
+        cursors: { all: null },
+      },
+    },
+  }
+  jest.mocked(fetch).mockResolvedValue({
+    ok: true,
+    json: async () => ({ ...page([older]), counts: initial.sides.ask.counts }),
+  } as Response)
+  render(
+    <BulletinBoard
+      notices={initial.notices}
+      initialPage={initial}
+      now={initial.now}
+    />,
+  )
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Asks/ }))
+  })
+  await act(async () => {
+    jest.advanceTimersByTime(1000)
+  })
+  expect(fetch).not.toHaveBeenCalled()
+  expect(screen.getByText(ask.summary)).toBeInTheDocument()
+  expect(screen.queryByText(offer.summary)).not.toBeInTheDocument()
+  expect(chip(/^Help/)).toHaveTextContent('2')
+  const sentinel = screen.getByLabelText('Load more notices')
+  const callback = intersections.find((cb) => observed.get(cb) === sentinel)!
+  await act(async () => {
+    callback(
+      [{ isIntersecting: true } as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    )
+  })
+  expect(fetch).toHaveBeenCalledTimes(1)
+  const url = String(jest.mocked(fetch).mock.calls[0][0])
+  expect(url).toContain('side=ask')
+  expect(url).toContain('after=2')
+  expect(screen.getByText('An older ask')).toBeInTheDocument()
+  // The other sides keep their own cards.
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Offers/ }))
+  })
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(screen.getByText(offer.summary)).toBeInTheDocument()
+  expect(screen.queryByText('An older ask')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Load more notices')).not.toBeInTheDocument()
 })
 test('requests and appends a server page on scroll without fetching tweet details', async () => {
   const initial = page([offer], '1')

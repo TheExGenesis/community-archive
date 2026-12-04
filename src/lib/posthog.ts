@@ -79,6 +79,7 @@ const isDashboardDestination = isOneOf([
   'community_builds',
   'daily_digest',
   'data_export',
+  'docs',
   'live_stream',
   'recent_bangers',
   'research',

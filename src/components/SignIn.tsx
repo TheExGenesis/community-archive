@@ -6,8 +6,10 @@ import { devLog } from '@/lib/devLog'
 import { createBrowserClient } from '@/utils/supabase'
 import { usePreviewSession } from '@/components/PreviewSession'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { safeAuthRedirect } from '@/lib/authRedirect'
+import { isTwitterIosInAppBrowser } from '@/lib/inAppBrowser'
+import OpenInSafariNotice from '@/components/OpenInSafariNotice'
 
 // Seeded mock users available for staging dev-login bypass.
 // Keep in sync with supabase/seed.sql.
@@ -47,6 +49,11 @@ export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
     STAGING_USERS.find((u) => u.username === asParam) ?? STAGING_USERS[0]
   const [selectedUser, setSelectedUser] =
     useState<(typeof STAGING_USERS)[number]>(initialUser)
+  const [inTwitterIos, setInTwitterIos] = useState(false)
+
+  useEffect(() => {
+    setInTwitterIos(isTwitterIosInAppBrowser())
+  }, [])
 
   const signIn = async () => {
     if (preview.enabled) {
@@ -128,10 +135,18 @@ export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
     }
   }
 
+  const showOpenInSafari =
+    fullPage && inTwitterIos && !isDevLoginEnabled && !preview.enabled
+
   return userMetadata || localPreview === 'admin' ? null : (
     <div
-      className={`${fullPage ? 'inline-flex' : isStagingLogin ? 'hidden lg:inline-flex' : 'hidden sm:inline-flex'} items-center gap-2`}
+      className={
+        showOpenInSafari
+          ? 'flex w-full flex-col items-stretch gap-3'
+          : `${fullPage ? 'inline-flex' : isStagingLogin ? 'hidden lg:inline-flex' : 'hidden sm:inline-flex'} items-center gap-2`
+      }
     >
+      {showOpenInSafari && <OpenInSafariNotice className="w-full" />}
       {isStagingLogin && (
         <select
           value={selectedUser.username}
@@ -151,16 +166,23 @@ export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
           ))}
         </select>
       )}
-      <form action={signIn} className="inline-block">
+      <form
+        action={signIn}
+        className={showOpenInSafari ? 'w-full' : 'inline-block'}
+      >
         <button
           type="submit"
-          className={`rounded-[8px] border border-transparent px-4 py-2 text-sm font-medium text-white transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-background ${
-            isDevLoginEnabled
-              ? 'bg-yellow-600 hover:bg-yellow-700 focus:ring-yellow-500 dark:bg-yellow-500 dark:hover:bg-yellow-600'
-              : 'bg-brand text-brand-foreground hover:bg-brand/90 focus:ring-brand'
+          className={`rounded-[8px] border px-4 py-2 text-sm font-medium transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-background ${
+            showOpenInSafari
+              ? 'w-full border-input bg-background text-foreground hover:bg-accent focus:ring-ring'
+              : isDevLoginEnabled
+                ? 'border-transparent bg-yellow-600 text-white hover:bg-yellow-700 focus:ring-yellow-500 dark:bg-yellow-500 dark:hover:bg-yellow-600'
+                : 'border-transparent bg-brand text-brand-foreground hover:bg-brand/90 focus:ring-brand'
           }`}
         >
-          {isStagingLogin ? (
+          {showOpenInSafari ? (
+            'Try signing in here anyway'
+          ) : isStagingLogin ? (
             `Sign in as ${selectedUser.displayName}`
           ) : isDevLoginEnabled ? (
             'Sign in (Dev Mode)'

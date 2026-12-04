@@ -833,6 +833,41 @@ REVOKE ALL ON FUNCTION public.policy_deleted_tweet_ids(text[])
 GRANT EXECUTE ON FUNCTION public.policy_deleted_tweet_ids(text[])
   TO service_role;
 
+-- An archive upload writes only its owner's tweets: one keyed read of the
+-- owner's deletion set instead of every tweet ID. Only the owner's own records
+-- count. One text[] so a PostgREST max-rows cap can never truncate it.
+CREATE OR REPLACE FUNCTION public.policy_deleted_tweet_ids_for_account(
+  p_account_id text
+)
+RETURNS text[]
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF p_account_id IS NULL
+     OR p_account_id !~ '^(0|[1-9][0-9]{0,19})$' THEN
+    RAISE EXCEPTION 'a numeric account ID is required'
+      USING ERRCODE = '22023';
+  END IF;
+
+  RETURN COALESCE((
+    SELECT array_agg(deletion.tweet_id ORDER BY deletion.tweet_id)
+    FROM private.member_tweet_deletions AS deletion
+    WHERE deletion.account_id = p_account_id
+  ), ARRAY[]::text[]);
+END;
+$$;
+
+ALTER FUNCTION public.policy_deleted_tweet_ids_for_account(text) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.policy_deleted_tweet_ids_for_account(text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.policy_deleted_tweet_ids_for_account(text)
+  TO service_role;
+
+COMMENT ON FUNCTION public.policy_deleted_tweet_ids_for_account(text) IS 'Every tweet ID the given account asked to delete (private.member_tweet_deletions). Writers of that account''s own tweets drop these before writing; service_role only.';
+
 CREATE OR REPLACE FUNCTION public.apply_policy_block_tombstone()
 RETURNS trigger
 LANGUAGE plpgsql

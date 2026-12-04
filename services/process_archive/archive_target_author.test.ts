@@ -260,6 +260,7 @@ test('a failed author lookup fails closed: no decisions, delivery stays pending'
         graphEligible: false,
         resolvePolicies: (candidates) =>
           resolveArchivePolicyDecisions(policySql().sql, candidates, false, failing),
+        resolveDeletedTweetIds: async () => new Set(),
         markDelivered: async () => {
           throw new Error('must not be marked delivered')
         },

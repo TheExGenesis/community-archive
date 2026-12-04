@@ -3,7 +3,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = public, extensions;
 
-SELECT plan(13);
+SELECT plan(20);
 
 INSERT INTO public.all_account (
   account_id, created_via, username, created_at, account_display_name
@@ -117,10 +117,68 @@ SELECT is(
      AND table_name = 'archive_clickhouse_graph_purge'),
   ARRAY[
     'account_id', 'archive_upload_id', 'attempt_count', 'completed_at',
-    'created_at', 'id', 'last_error_code', 'next_attempt_at', 'purge_scope',
-    'purge_state', 'queued_at', 'reason', 'updated_at'
+    'created_at', 'hold_started_at', 'hold_state', 'hold_unheld', 'id', 'last_error_code', 'next_attempt_at', 'purge_scope',
+    'purge_state', 'queued_at', 'reason', 'tweet_ids', 'unserved_at',
+    'updated_at'
   ],
   'the outbox stays content-free'
+);
+
+-- Deleted-tweet hold: 'unserved' (waiting for the daily purge) exists only
+-- for tweets requests, and always with unserved_at.
+SELECT throws_ok(
+  $$UPDATE private.archive_clickhouse_graph_purge
+    SET purge_state = 'unserved', unserved_at = now()
+    WHERE purge_scope <> 'tweets'$$,
+  '23514',
+  NULL,
+  'only tweets requests can be unserved'
+);
+
+SELECT throws_ok(
+  $$INSERT INTO private.archive_clickhouse_graph_purge
+      (purge_scope, account_id, reason, tweet_ids, purge_state)
+    VALUES ('tweets', '990000000000000101', 'delete_own_tweets', ARRAY['1'], 'unserved')$$,
+  '23514',
+  NULL,
+  'an unserved request records when it was unserved'
+);
+
+-- The hold state (before the tombstone) belongs to tweets requests, and an
+-- incomplete hold always names its tables (or 'error'), never content.
+SELECT throws_ok(
+  $$UPDATE private.archive_clickhouse_graph_purge
+    SET hold_started_at = now(), hold_state = 'held'
+    WHERE purge_scope <> 'tweets'$$,
+  '23514',
+  NULL,
+  'only tweets requests have a hold state'
+);
+
+SELECT throws_ok(
+  $$INSERT INTO private.archive_clickhouse_graph_purge
+      (purge_scope, account_id, reason, tweet_ids, hold_started_at, hold_state)
+    VALUES ('tweets', '990000000000000102', 'delete_own_tweets', ARRAY['1'], now(), 'incomplete')$$,
+  '23514',
+  NULL,
+  'an incomplete hold records the unheld tables or error'
+);
+
+SELECT throws_ok(
+  $$INSERT INTO private.archive_clickhouse_graph_purge
+      (purge_scope, account_id, reason, tweet_ids, hold_started_at, hold_state, hold_unheld)
+    VALUES ('tweets', '990000000000000103', 'delete_own_tweets', ARRAY['1'], now(), 'incomplete', 'some tweet text')$$,
+  '23514',
+  NULL,
+  'hold_unheld holds table names only'
+);
+
+SELECT ok(
+  NOT has_table_privilege('service_role', 'private.archive_tweet_hold_purge_run', 'SELECT')
+  AND NOT has_table_privilege('authenticated', 'private.archive_tweet_hold_purge_run', 'SELECT')
+  AND NOT has_table_privilege('anon', 'private.archive_tweet_hold_purge_run', 'SELECT')
+  AND NOT has_function_privilege('authenticated', 'private.community_archive_monitoring_tweet_hold_purge()', 'EXECUTE'),
+  'API roles cannot read the daily purge runs or their aggregates'
 );
 
 SELECT ok(
@@ -144,6 +202,26 @@ SELECT throws_ok(
   '42501',
   NULL,
   'backlog aggregates are reserved for the metrics exporter session'
+);
+
+-- The control panel's exporter (ops/monitoring/alloy/archive-pipeline-queries.yaml,
+-- community_archive_tweet_hold_purge) selects these columns by name, in this
+-- order; a rename or a dropped column breaks its metrics and alerts.
+SELECT is(
+  (SELECT array_agg(arg.name || ' ' || pg_catalog.format_type(arg.type, NULL) ORDER BY arg.position)
+   FROM pg_catalog.pg_proc AS proc,
+        unnest(proc.proargnames, proc.proallargtypes, proc.proargmodes) WITH ORDINALITY AS arg(name, type, mode, position)
+   WHERE proc.oid = 'private.community_archive_monitoring_tweet_hold_purge()'::regprocedure
+     AND arg.mode = 't'),
+  ARRAY[
+    'awaiting_purge_requests double precision',
+    'oldest_unserved_age_seconds double precision',
+    'max_purge_attempts double precision',
+    'last_purge_started_age_seconds double precision',
+    'hold_incomplete_requests double precision',
+    'failed_requests double precision'
+  ],
+  'the tweet hold purge aggregates keep the exporter''s column list'
 );
 
 SELECT * FROM finish();

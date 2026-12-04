@@ -1600,6 +1600,9 @@ isOneToOne: false
               "account_id": string,"tweet_id": string
             }[]
                            },
+"policy_deleted_tweet_ids_for_account":
+{ Args: { "p_account_id": string }; Returns: (string)[]
+                           },
 "policy_json_contains_blocked_author":
 { Args: { "p_payload": Json }; Returns: boolean
                            },

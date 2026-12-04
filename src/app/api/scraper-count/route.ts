@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerServiceRoleClient } from '@/utils/supabase'
+import { fetchScraperCount } from '@/lib/scraperCount'
 import {
   MAX_AGGREGATE_RANGE_MS,
   validateDateRange,
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
     if (!startDateRaw || !endDateRaw) {
       return NextResponse.json(
         { error: 'Missing required parameters: startDate, endDate' },
-        { status: 400 }
+        { status: 400 },
       )
     }
 
@@ -27,48 +28,50 @@ export async function GET(request: NextRequest) {
     if (!range.ok && range.error === 'invalid') {
       return NextResponse.json(
         { error: 'Invalid date format. Use ISO 8601 timestamps.' },
-        { status: 400 }
+        { status: 400 },
       )
     }
 
     if (!range.ok && range.error === 'order') {
       return NextResponse.json(
         { error: 'startDate must be before endDate' },
-        { status: 400 }
+        { status: 400 },
       )
     }
 
     if (!range.ok) {
       return NextResponse.json(
         { error: 'Date range too large. Maximum 365 days.' },
-        { status: 400 }
+        { status: 400 },
       )
     }
 
-    // Use the real service-role client to access SECURITY DEFINER RPCs that
-    // read from `private.tweet_user`. `createServerAdminClient` is the SSR
-    // helper that forwards the user JWT — it would not actually be elevated.
-    const supabase = createServerServiceRoleClient()
-
-    const { data: countData, error: countError } = await supabase
-      .rpc('get_unique_scraper_count', {
-        start_date: range.start.toISOString(),
-        end_date: range.end.toISOString()
-      })
-
-    if (countError) {
-      console.error('Error calling get_unique_scraper_count RPC:', countError)
-      return NextResponse.json(
-        { error: 'Failed to fetch scraper count' },
-        { status: 500 }
+    // ClickHouse scraper attribution through the analytics gateway. The
+    // PostgreSQL RPC below is a temporary fallback for the rollout only
+    // (control panel ops/clickhouse-tweet-attribution, steps 8 and 10): it is
+    // removed once this route has served from the gateway for 7 days, before
+    // private.tweet_user is dropped.
+    let count: number
+    try {
+      count = await fetchScraperCount(range)
+    } catch (gatewayError) {
+      console.warn(
+        'scraper_count_fallback: gateway scraper count failed, using PostgreSQL',
+        gatewayError instanceof Error ? gatewayError.message : gatewayError,
       )
+      const fallback = await countFromPostgres(range)
+      if (fallback === null) {
+        return NextResponse.json(
+          { error: 'Failed to fetch scraper count' },
+          { status: 500 },
+        )
+      }
+      count = fallback
     }
-
-    const count = countData || 0
 
     const headers = {
       'Content-Type': 'application/json',
-      'Cache-Control': 's-maxage=300, stale-while-revalidate=3600'
+      'Cache-Control': 's-maxage=300, stale-while-revalidate=3600',
     }
 
     return NextResponse.json({ count }, { headers })
@@ -76,7 +79,26 @@ export async function GET(request: NextRequest) {
     console.error('Error in scraper-count API:', error)
     return NextResponse.json(
       { error: 'Failed to fetch scraper count' },
-      { status: 500 }
+      { status: 500 },
     )
   }
+}
+
+/** Temporary rollout fallback; see the comment in GET. */
+async function countFromPostgres(range: {
+  start: Date
+  end: Date
+}): Promise<number | null> {
+  // The real service-role client is needed for this SECURITY DEFINER RPC over
+  // `private.tweet_user`; `createServerAdminClient` would forward the user JWT.
+  const supabase = createServerServiceRoleClient()
+  const { data, error } = await supabase.rpc('get_unique_scraper_count', {
+    start_date: range.start.toISOString(),
+    end_date: range.end.toISOString(),
+  })
+  if (error) {
+    console.error('Error calling get_unique_scraper_count RPC:', error)
+    return null
+  }
+  return data || 0
 }

@@ -49,6 +49,8 @@ const ALLOWED_ENDPOINTS: Record<string, ReadonlySet<string>> = {
   'weekly-keywords': new Set(),
   'keyword-lab': new Set(['days']),
   'stream-stats': new Set(['start', 'end', 'granularity', 'scope']),
+  // Stream monitor contributor count (src/app/api/scraper-count/route.ts).
+  'scraper-count': new Set(['start', 'end']),
   'recent-bangers': new Set(['limit', 'hours', 'end', 'target_ca_users_only']),
   'daily-interactions': new Set([
     'limit',

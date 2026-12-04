@@ -190,6 +190,19 @@ describe('ClickHouse analytics gateway requests', () => {
     )
   })
 
+  test('forwards only the scraper-count window', () => {
+    const target = analyticsGatewayRequestUrl(
+      ['scraper-count'],
+      new URLSearchParams(
+        'start=2026-11-27T00%3A00%3A00.000Z&end=2026-12-04T00%3A00%3A00.000Z&scraper_user_id=42',
+      ),
+      'https://stream.example/analytics',
+    )
+    expect(target.toString()).toBe(
+      'https://stream.example/analytics/scraper-count?start=2026-11-27T00%3A00%3A00.000Z&end=2026-12-04T00%3A00%3A00.000Z',
+    )
+  })
+
   test('allows only the missing-account result limit', () => {
     const target = analyticsGatewayRequestUrl(
       ['missing-accounts'],

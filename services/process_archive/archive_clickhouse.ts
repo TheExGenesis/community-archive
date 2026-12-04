@@ -17,6 +17,13 @@ export const ARCHIVE_CLICKHOUSE_GRAPH_TABLES = [
 ] as const
 const GRAPH_INSERT_CHUNK_ROWS = 25_000
 const GRAPH_PURGE_TIMEOUT_MS = 10 * 60_000
+/** Tweet IDs per author lookup request (about 20 KB of query parameter). */
+export const TWEET_AUTHOR_LOOKUP_CHUNK = 1_000
+
+/** Tweet ID -> author account ID. Throws on any failure. */
+export type TweetAuthorLookup = (
+  tweetIds: string[],
+) => Promise<Map<string, string>>
 
 export interface ArchiveClickHouseManifest {
   archiveUploadId: string
@@ -1086,6 +1093,61 @@ export class ArchiveClickHouseSink {
     if (readiness.trim() !== '7') {
       throw new ArchiveClickHouseError('clickhouse_graph_schema_missing')
     }
+  }
+
+  /**
+   * Required before PostgreSQL corpus writes are turned off: proves this user
+   * may read tweet authors, so a missing grant shows up at startup rather
+   * than as pending deliveries.
+   */
+  async tweetAuthorLookupHealthCheck(): Promise<void> {
+    try {
+      await this.lookupTweetAuthors(['0'])
+    } catch {
+      throw new ArchiveClickHouseError('clickhouse_tweet_author_lookup_failed')
+    }
+  }
+
+  /**
+   * Tweet ID -> author account ID from tweet_content_versions, the table the
+   * archive, firehose and refresh paths all write. Point lookups on the
+   * primary key prefix, in bounded chunks. Tweets ClickHouse has never seen
+   * are absent from the result; any error throws, so callers fail closed.
+   * Tombstone rows keep the author, as public.tweets tombstones do.
+   */
+  async lookupTweetAuthors(tweetIds: string[]): Promise<Map<string, string>> {
+    const ids = [
+      ...new Set(
+        tweetIds.map(asUInt64).filter((id): id is string => Boolean(id)),
+      ),
+    ]
+    const authors = new Map<string, string>()
+    for (let start = 0; start < ids.length; start += TWEET_AUTHOR_LOOKUP_CHUNK) {
+      const chunk = ids.slice(start, start + TWEET_AUTHOR_LOOKUP_CHUNK)
+      const requested = new Set(chunk)
+      const text = await this.command(
+        `SELECT toString(tweet_id), toString(argMax(account_id, observed_at))
+         FROM ${this.database}.tweet_content_versions
+         WHERE tweet_id IN {tweet_ids:Array(UInt64)}
+           AND account_id != 0
+         GROUP BY tweet_id
+         FORMAT TabSeparated`,
+        { tweet_ids: `[${chunk.join(',')}]` },
+      )
+      for (const line of text.split('\n')) {
+        if (line === '') continue
+        const [tweetId, accountId, extra] = line.split('\t')
+        if (
+          extra !== undefined ||
+          !requested.has(tweetId) ||
+          asUInt64(accountId) !== accountId
+        ) {
+          throw new ArchiveClickHouseError('clickhouse_tweet_author_invalid')
+        }
+        authors.set(tweetId, accountId)
+      }
+    }
+    return authors
   }
 
   async writeBatch(batch: ArchiveClickHouseBatch): Promise<void> {

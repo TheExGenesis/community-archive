@@ -14,6 +14,8 @@ import { usePreviewSession } from '@/components/PreviewSession'
 import { createBrowserClient } from '@/utils/supabase'
 import { getAccountIdentity } from '@/lib/twitterIdentity'
 import { updateOptIn } from '@/lib/optInApi'
+import { isTwitterIosInAppBrowser } from '@/lib/inAppBrowser'
+import OpenInSafariNotice from '@/components/OpenInSafariNotice'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -58,8 +60,14 @@ export function CommunityOptInProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [completed, setCompleted] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [inTwitterIos, setInTwitterIos] = useState(false)
+  const [confirmAfterReturn, setConfirmAfterReturn] = useState(false)
   const inFlight = useRef(false)
   const resumed = useRef(false)
+
+  useEffect(() => {
+    setInTwitterIos(isTwitterIosInAppBrowser())
+  }, [])
 
   useEffect(() => {
     setCompleted(false)
@@ -143,8 +151,28 @@ export function CommunityOptInProvider({ children }: { children: ReactNode }) {
       !intent?.at ||
       Date.now() - intent.at > MAX_INTENT_AGE ||
       intent.at > Date.now()
-    )
+    ) {
+      // Never auto-save consent without tab-scoped intent, but if the user
+      // returned signed in (for example after a mobile browser dropped
+      // sessionStorage across tabs or WebViews), reopen the confirmation
+      // dialog so they can finish with one tap.
+      const findMe =
+        new URLSearchParams(window.location.search).get('findme') === '1'
+      void createBrowserClient()
+        .auth.getSession()
+        .then(({ data: { session } }) => {
+          if (!session?.user) return
+          setConfirmAfterReturn(true)
+          setDialog(findMe)
+          const next = new URL(window.location.href)
+          next.searchParams.delete('action')
+          router.replace(`${next.pathname}${next.search}`)
+        })
+        .catch(() => {
+          /* Best-effort prompt only; never save consent automatically. */
+        })
       return
+    }
     inFlight.current = true
     setBusy(true)
     void saveConsent()
@@ -176,11 +204,14 @@ export function CommunityOptInProvider({ children }: { children: ReactNode }) {
   }, [preview.enabled, router])
 
   const thanked = completed || (preview.enabled && preview.optedIn)
+  const showOpenInSafari =
+    inTwitterIos && !preview.enabled && !confirmAfterReturn
   return (
     <OptInContext.Provider
       value={{
         open: (findMe = false) => {
           setError(null)
+          setConfirmAfterReturn(false)
           setDialog(findMe)
         },
         confirm,
@@ -201,7 +232,10 @@ export function CommunityOptInProvider({ children }: { children: ReactNode }) {
       <Dialog
         open={dialog !== null}
         onOpenChange={(open) => {
-          if (!open && !busy) setDialog(null)
+          if (!open && !busy) {
+            setDialog(null)
+            setConfirmAfterReturn(false)
+          }
         }}
       >
         <DialogContent>
@@ -213,6 +247,12 @@ export function CommunityOptInProvider({ children }: { children: ReactNode }) {
               <OptInDisclosure />
             </div>
           </DialogDescription>
+          {confirmAfterReturn && (
+            <p className="text-sm font-medium text-foreground">
+              You&apos;re signed in — tap Opt In below to finish.
+            </p>
+          )}
+          {showOpenInSafari && <OpenInSafariNotice />}
           {preview.enabled && (
             <p className="text-xs text-muted-foreground">
               Development simulation · no login or consent is saved
@@ -220,11 +260,20 @@ export function CommunityOptInProvider({ children }: { children: ReactNode }) {
           )}
           {error && <p role="alert">{error}</p>}
           <Button
-            className="bg-brand text-brand-foreground hover:bg-brand/90"
+            variant={showOpenInSafari ? 'outline' : 'default'}
+            className={
+              showOpenInSafari
+                ? undefined
+                : 'bg-brand text-brand-foreground hover:bg-brand/90'
+            }
             disabled={busy}
             onClick={() => void confirm(dialog === true)}
           >
-            {busy ? 'Processing…' : 'Opt In'}
+            {busy
+              ? 'Processing…'
+              : showOpenInSafari
+                ? 'Try signing in here anyway'
+                : 'Opt In'}
           </Button>
         </DialogContent>
       </Dialog>

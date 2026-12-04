@@ -95,17 +95,71 @@ it('completes consent after OAuth once and thanks the user without a second prom
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 it.each([null, { at: Date.now() - 31 * 60 * 1000 }])(
-  'does not save consent from a return URL with absent or expired intent: %p',
+  'does not auto-save consent from a return URL with absent or expired intent, and reopens the confirmation dialog for signed-in users: %p',
   async (intent) => {
-    window.history.replaceState({}, '', '/?action=optin')
+    window.history.replaceState({}, '', '/?action=optin&findme=1')
     if (intent)
       sessionStorage.setItem('community-archive-opt-in', JSON.stringify(intent))
     getSession.mockResolvedValue({ data: { session: { user } } })
     renderFlow()
-    await screen.findByRole('button', { name: 'Opt in' })
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent(
+      "You're signed in — tap Opt In below to finish.",
+    )
     expect(fetchMock).not.toHaveBeenCalled()
+    expect(replace).toHaveBeenCalledWith('/?findme=1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opt In' }))
+    await screen.findByText('Thanks for opting in to the Community Archive!')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   },
 )
+it('does not open the confirmation dialog on return URL without intent when signed out', async () => {
+  window.history.replaceState({}, '', '/?action=optin')
+  getSession.mockResolvedValue({ data: { session: null } })
+  renderFlow()
+  await screen.findByRole('button', { name: 'Opt in' })
+  await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+it('prompts Twitter for iPhone in-app browser users to open in Safari with a copy-link action', async () => {
+  const originalUa = navigator.userAgent
+  const writeText = jest.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'userAgent', {
+    configurable: true,
+    value:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/24C5058a Twitter for iPhone/12.49',
+  })
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText },
+  })
+  try {
+    renderFlow()
+    fireEvent.click(screen.getByRole('button', { name: 'Opt in' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Open in Safari to sign in with X')
+    fireEvent.click(
+      screen.getByRole('button', { name: /Copy link for Safari/i }),
+    )
+    await screen.findByRole('button', {
+      name: /Link copied — paste in Safari/i,
+    })
+    expect(writeText).toHaveBeenCalledWith(window.location.href)
+    expect(signInWithOAuth).not.toHaveBeenCalled()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Try signing in here anyway' }),
+    )
+    await waitFor(() => expect(signInWithOAuth).toHaveBeenCalledTimes(1))
+  } finally {
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: originalUa,
+    })
+  }
+})
 it('simulates the whole shared login and consent without OAuth or a consent write', async () => {
   function AccountState() {
     const { userMetadata } = useAuthAndArchive()

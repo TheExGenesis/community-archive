@@ -9,6 +9,8 @@ import { devLog } from '@/lib/devLog'
 import { FileUploadDialog } from './file-upload-dialog'
 import { Archive } from '@/lib/types'
 import { calculateArchiveStats } from '@/lib/upload-archive/calculateArchiveStats'
+import { isTwitterIosInAppBrowser } from '@/lib/inAppBrowser'
+import OpenInSafariNotice from '@/components/OpenInSafariNotice'
 
 export default function UploadArchiveSection() {
   const { userMetadata } = useAuthAndArchive()
@@ -18,8 +20,14 @@ export default function UploadArchiveSection() {
   const [isUploadProcessing, setIsUploadProcessing] = useState(false)
   const [archive, setArchive] = useState<Archive | null>(null)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [inTwitterIos, setInTwitterIos] = useState(false)
+  const [showSafariNotice, setShowSafariNotice] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    setInTwitterIos(isTwitterIosInAppBrowser())
+  }, [])
 
   // Get current user session
   useEffect(() => {
@@ -90,6 +98,10 @@ export default function UploadArchiveSection() {
 
   const handleUploadClick = () => {
     if (!user) {
+      if (inTwitterIos && process.env.NODE_ENV !== 'development') {
+        setShowSafariNotice(true)
+        return
+      }
       signIn()
       return
     }
@@ -210,6 +222,20 @@ export default function UploadArchiveSection() {
           </div>
         ))}
       </div>
+
+      {showSafariNotice && !user && (
+        <div className="mx-auto mt-6 max-w-lg space-y-2 text-center">
+          <OpenInSafariNotice />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void signIn()}
+          >
+            Try signing in here anyway
+          </Button>
+        </div>
+      )}
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         See{' '}

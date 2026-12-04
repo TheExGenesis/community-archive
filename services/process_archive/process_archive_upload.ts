@@ -33,6 +33,7 @@ import {
   type ArchiveGraphPurgeRequest,
   type ArchivePolicyCandidate,
   type ArchivePolicyDecisions,
+  type TweetAuthorLookup,
   attemptArchiveClickHouseDelivery,
   attemptArchiveGraphPurge,
   buildArchiveClickHouseBatches,
@@ -1112,16 +1113,45 @@ function createArchiveClickHouseSink(): ArchiveClickHouseSink {
   )
 }
 
+let clickHouseAuthorLookupSink: ArchiveClickHouseSink | null = null
+
+/**
+ * The author lookup used when PostgreSQL corpus reads are off. It needs the
+ * same ClickHouse settings as the sink (required with the flag off), and
+ * throws when they are missing, so policy resolution fails closed.
+ */
+const lookupTweetAuthorsInClickHouse: TweetAuthorLookup = (tweetIds) => {
+  clickHouseAuthorLookupSink ??= createArchiveClickHouseSink()
+  return clickHouseAuthorLookupSink.lookupTweetAuthors(tweetIds)
+}
+
 export async function resolveArchivePolicyDecisions(
   trx: Sql,
   candidates: ArchivePolicyCandidate[],
   corpusReads: boolean = CONFIG.ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED,
+  lookupTweetAuthors: TweetAuthorLookup = lookupTweetAuthorsInClickHouse,
 ): Promise<ArchivePolicyDecisions> {
   if (candidates.length === 0) return new Map()
-  // With corpus reads on, a quote/retweet target's author is also looked up
-  // from its PostgreSQL tweet row. With them off, the target is resolved from
-  // the account ID or username the archive gives (optin and
-  // tes.blocked_scraping_users), which do not depend on the corpus.
+  // A quote/retweet target names only a tweet ID and the handle the archive
+  // saw, which may be stale: the author's stable account ID comes from the
+  // target tweet. With corpus reads on it is read from public.tweets; with
+  // them off, from ClickHouse before the query. Either way the result feeds
+  // the same COALESCE and block check. A failed lookup throws, as a failed
+  // query does, so the delivery stays pending.
+  let targetAuthors = new Map<string, string>()
+  if (!corpusReads) {
+    const unresolved = candidates
+      .filter((candidate) => !candidate.accountId && candidate.tweetId)
+      .map((candidate) => candidate.tweetId!)
+    if (unresolved.length > 0) {
+      targetAuthors = await lookupTweetAuthors(unresolved)
+    }
+  }
+  const items = candidates.map((candidate) => ({
+    ...candidate,
+    targetAccountId:
+      (candidate.tweetId && targetAuthors.get(candidate.tweetId)) || null,
+  }))
   const targetAccount = corpusReads
     ? trx`
         CASE
@@ -1129,7 +1159,12 @@ export async function resolveArchivePolicyDecisions(
             THEN target.account_id
           ELSE NULL
         END`
-    : trx`NULL::text`
+    : trx`
+        CASE
+          WHEN candidate.target_account_id ~ '^(0|[1-9][0-9]*)$'
+            THEN candidate.target_account_id
+          ELSE NULL
+        END`
   const targetJoin = corpusReads
     ? trx`
       LEFT JOIN public.tweets AS target
@@ -1141,8 +1176,9 @@ export async function resolveArchivePolicyDecisions(
         item->>'key' AS key,
         NULLIF(item->>'accountId', '') AS account_id,
         NULLIF(item->>'username', '') AS username,
-        NULLIF(item->>'tweetId', '') AS tweet_id
-      FROM jsonb_array_elements(${trx.json(candidates as never)}::jsonb) AS item
+        NULLIF(item->>'tweetId', '') AS tweet_id,
+        NULLIF(item->>'targetAccountId', '') AS target_account_id
+      FROM jsonb_array_elements(${trx.json(items as never)}::jsonb) AS item
     ), resolved AS (
       SELECT
         candidate.key,
@@ -1651,6 +1687,10 @@ async function main() {
           // Fail closed: a delivery marked complete without its likes and
           // follows would never receive them later.
           await clickHouseSink.graphHealthCheck()
+        }
+        if (!CONFIG.ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED) {
+          // Quote/retweet policy checks read target authors from ClickHouse.
+          await clickHouseSink.tweetAuthorLookupHealthCheck()
         }
         await retryPendingClickHouseDeliveries(sql, clickHouseSink)
         if (CONFIG.ARCHIVE_CLICKHOUSE_GRAPH_ENABLED) {

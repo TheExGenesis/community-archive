@@ -213,8 +213,19 @@ test('policy resolution reads public.tweets only with corpus reads on', async ()
   assert.deepEqual(decisionsOn.get('k1'), { accountId: '9', blocked: true })
 
   const off = recordingSql(respond)
-  const decisionsOff = await resolveArchivePolicyDecisions(off.sql, candidates, false)
+  const looked: string[][] = []
+  const decisionsOff = await resolveArchivePolicyDecisions(
+    off.sql,
+    candidates,
+    false,
+    async (ids) => {
+      looked.push(ids)
+      return new Map([['123', '9']])
+    },
+  )
+  assert.deepEqual(looked, [['123']])
   assert.doesNotMatch(off.executed[0].text, CORPUS_TABLE)
+  assert.match(off.executed[0].text, /candidate\.target_account_id/)
   assert.match(off.executed[0].text, /policy_blocked_account_id\(candidate\.username\)/)
   assert.match(off.executed[0].text, /policy_account_is_blocked\(account_id, username\)/)
   assert.deepEqual(decisionsOff.get('k1'), { accountId: '9', blocked: true })

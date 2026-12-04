@@ -299,9 +299,16 @@ tombstones, or the quote/retweet target placeholders (and their
 `policy_unknown:` / `policy_tombstone` parent `all_account` rows). It skips
 the `public.tweets` lookups for those placeholders, the end-of-run
 `public.retweets` target backfill, and the `public.tweets` join that policy
-resolution uses to find a quote or retweet target's author; the target is
-then resolved from the username in the archive through `optin` and
-`tes.blocked_scraping_users` only.
+resolution uses to find a quote or retweet target's author. Instead, the
+target author's account ID is read from ClickHouse
+`community_archive.tweet_content_versions` (tweet ID → `account_id`, in chunks
+of 1,000 point lookups) and goes through the same `policy_account_is_blocked`
+check, so a blocked account that has changed its handle is still caught. A
+failed lookup fails closed like a failed policy query: the ClickHouse delivery
+stays pending and a queue-first upload stays `ready_for_commit`. The worker's
+ClickHouse user therefore needs `SELECT (tweet_id, account_id, observed_at)` on
+`tweet_content_versions`; with the flag `false` the startup readiness check
+runs one lookup and logs `clickhouse_tweet_author_lookup_failed` if it cannot.
 
 Because ClickHouse is then the only store for an upload's corpus, the worker
 refuses to start with the flag `false` unless `ARCHIVE_CLICKHOUSE_SINK_ENABLED`

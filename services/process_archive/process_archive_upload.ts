@@ -44,6 +44,7 @@ import {
   buildArchiveTombstoneBatch,
   collectArchivePolicyCandidates,
   createArchiveClickHouseManifest,
+  withoutMemberDeletedTweets,
 } from './archive_clickhouse'
 import {
   recordTweetPurgeFailure,
@@ -503,6 +504,14 @@ export class ArchiveUploadProcessor {
         return
       }
 
+      // A tweet the owner deleted is not inserted again (delete_own_tweets
+      // removed the owner's rows). Read under the lock; a failure throws and
+      // rolls the whole upload transaction back.
+      const deletedTweetIds = await loadArchiveOwnerDeletedTweetIds(
+        trx,
+        clickHouseManifest.accountId,
+      )
+
       // Process tweets in streaming chunks to avoid memory issues
       const tweets = archive.tweets || []
       this.totalTweets = tweets.length
@@ -511,7 +520,12 @@ export class ArchiveUploadProcessor {
       // Process tweets in memory-efficient batches
       for (let i = 0; i < tweets.length; i += CONFIG.MEMORY_BATCH_SIZE) {
         const chunk = tweets.slice(i, i + CONFIG.MEMORY_BATCH_SIZE)
-        await this.processTweetChunk(trx, chunk, archive.account?.[0]?.account)
+        await this.processTweetChunk(
+          trx,
+          chunk,
+          archive.account?.[0]?.account,
+          deletedTweetIds,
+        )
         
         this.processedTweets += chunk.length
         logger.info(`Processed ${this.processedTweets}/${this.totalTweets} tweets (${getMemoryUsageMB()}MB memory)`)
@@ -692,7 +706,12 @@ export class ArchiveUploadProcessor {
     }
   }
 
-  private async processTweetChunk(trx: Sql, tweetChunk: any[], accountObj: any): Promise<void> {
+  private async processTweetChunk(
+    trx: Sql,
+    tweetChunk: any[],
+    accountObj: any,
+    deletedTweetIds: ReadonlySet<string>,
+  ): Promise<void> {
     if (!accountObj) return
 
     const tweets: any[] = []
@@ -708,6 +727,8 @@ export class ArchiveUploadProcessor {
     for (const tweetData of tweetChunk) {
       const tweet = tweetData.tweet
       const tweetId = tweet.id_str || tweet.id
+      // Skip the tweet and every row derived from it.
+      if (deletedTweetIds.has(String(tweetId).trim())) continue
 
       // Process tweet
       tweets.push({
@@ -1144,6 +1165,39 @@ const lookupTweetAuthorsInClickHouse: TweetAuthorLookup = (tweetIds) => {
   return clickHouseAuthorLookupSink.lookupTweetAuthors(tweetIds)
 }
 
+const ACCOUNT_ID_PATTERN = /^(0|[1-9][0-9]{0,19})$/
+
+/**
+ * Every tweet ID the archive owner asked to delete
+ * (public.policy_deleted_tweet_ids_for_account over
+ * private.member_tweet_deletions), read in the caller's policy-lock
+ * transaction. An archive holds only its owner's tweets, so the owner's own
+ * records are the whole per-tweet policy for it; another account's record for
+ * the same ID never applies. One keyed read per upload, never a per-tweet or
+ * per-row lookup. Any failure or malformed answer throws
+ * ArchiveClickHouseError('member_tweet_deletions_unavailable'), so every
+ * writer that calls this fails closed.
+ */
+export async function loadArchiveOwnerDeletedTweetIds(
+  trx: Sql,
+  accountId: string,
+): Promise<Set<string>> {
+  const unavailable = () =>
+    new ArchiveClickHouseError('member_tweet_deletions_unavailable')
+  if (!ACCOUNT_ID_PATTERN.test(String(accountId))) throw unavailable()
+  let ids: unknown
+  try {
+    const [row] = await trx`
+      SELECT public.policy_deleted_tweet_ids_for_account(${String(accountId)}) AS ids
+    `
+    ids = row?.ids
+  } catch {
+    throw unavailable()
+  }
+  if (!Array.isArray(ids)) throw unavailable()
+  return new Set(ids.map(String))
+}
+
 export async function resolveArchivePolicyDecisions(
   trx: Sql,
   candidates: ArchivePolicyCandidate[],
@@ -1230,7 +1284,7 @@ export async function resolveArchivePolicyDecisions(
   )
 }
 
-async function buildPolicySafeCanonicalArchiveBatch(
+export async function buildPolicySafeCanonicalArchiveBatch(
   sql: Sql,
   delivery: ArchiveClickHouseDelivery,
   archive?: any,
@@ -1264,6 +1318,7 @@ async function buildPolicySafeCanonicalArchiveBatch(
     `
     const ownerBlocked = policy?.blocked === true
     let decisions: ArchivePolicyDecisions = new Map()
+    let deletedTweetIds: ReadonlySet<string> = new Set()
     let batches: Iterable<ArchiveClickHouseBatch>
     if (ownerBlocked) {
       batches = [buildArchiveTombstoneBatch(manifest, observedAt)]
@@ -1288,6 +1343,13 @@ async function buildPolicySafeCanonicalArchiveBatch(
       ) {
         throw new ArchiveClickHouseError('archive_manifest_mismatch')
       }
+      // A tweet the owner deleted is never queued again. A failed read
+      // throws, so the shadow stays pending and queue-first retries the
+      // upload.
+      deletedTweetIds = await loadArchiveOwnerDeletedTweetIds(
+        trx,
+        manifest.accountId,
+      )
       decisions = await resolveArchivePolicyDecisions(
         trx,
         collectArchivePolicyCandidates(source),
@@ -1296,7 +1358,7 @@ async function buildPolicySafeCanonicalArchiveBatch(
       // policy decisions above were resolved under the owner lock.
       batches = buildArchiveClickHouseBatches(
         source,
-        manifest,
+        withoutMemberDeletedTweets(manifest, deletedTweetIds),
         decisions,
         observedAt,
       )
@@ -1308,6 +1370,7 @@ async function buildPolicySafeCanonicalArchiveBatch(
         manifest,
         ownerBlocked,
         decisions,
+        deletedTweetIds,
       ),
     }
   })
@@ -1461,6 +1524,8 @@ async function attemptClickHouseDelivery(
           graphEligible: Boolean(upload),
           resolvePolicies: (candidates) =>
             resolveArchivePolicyDecisions(trx, candidates),
+          resolveDeletedTweetIds: (ownerAccountId) =>
+            loadArchiveOwnerDeletedTweetIds(trx, ownerAccountId),
           markDelivered: async () => {
             const updated = await trx`
               UPDATE private.archive_clickhouse_delivery

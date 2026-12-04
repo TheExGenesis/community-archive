@@ -10,6 +10,7 @@ import {
   type ArchiveGraphPurgeRequest,
   type ArchivePolicyDecisions,
   type ArchiveTweetPurgeRequest,
+  ArchiveClickHouseError,
   ArchiveClickHouseSink,
   attemptArchiveClickHouseDelivery,
   attemptArchiveGraphPurge,
@@ -26,7 +27,9 @@ import {
   createArchiveClickHouseManifest,
   planArchiveGraphPurge,
   planArchiveTweetPurge,
+  withoutMemberDeletedTweets,
 } from './archive_clickhouse'
+import { canonicalArchivePolicyVersion } from './canonical_archive'
 
 const archive = {
   account: [
@@ -207,6 +210,7 @@ test('blocked-only archive delivery needs no raw source and writes stable-ID tom
       operation({
         ownerBlocked: true,
         resolvePolicies: async () => new Map(),
+        resolveDeletedTweetIds: async () => new Set(),
         markDelivered: async () => {
           delivered = true
         },
@@ -248,6 +252,7 @@ test('allowed delivery reloads the original archive and never reconstructs conte
       operation({
         ownerBlocked: false,
         resolvePolicies: async () => blockedDecisions(),
+        resolveDeletedTweetIds: async () => new Set(),
         markDelivered: async () => {
           delivered = true
         },
@@ -276,6 +281,7 @@ test('ClickHouse outage cannot roll back PostgreSQL completion and leaves a cont
       operation({
         ownerBlocked: false,
         resolvePolicies: async () => new Map(),
+        resolveDeletedTweetIds: async () => new Set(),
         markDelivered: async () => {
           delivered = true
         },
@@ -311,6 +317,7 @@ test('allowed retry fails closed when the original archive is unavailable', asyn
       operation({
         ownerBlocked: false,
         resolvePolicies: async () => new Map(),
+        resolveDeletedTweetIds: async () => new Set(),
         markDelivered: async () => assert.fail('must not deliver'),
       }),
     sink: { writeBatch: async () => assert.fail('must not write') },
@@ -490,6 +497,7 @@ test('likes and follows are written only for an eligible, unblocked upload', asy
           ownerBlocked,
           graphEligible,
           resolvePolicies: async () => new Map(),
+          resolveDeletedTweetIds: async () => new Set(),
           markDelivered: async () => undefined,
         }),
       sink: {
@@ -528,6 +536,7 @@ test('a failed likes/follows write leaves the whole delivery pending', async () 
         ownerBlocked: false,
         graphEligible: true,
         resolvePolicies: async () => new Map(),
+        resolveDeletedTweetIds: async () => new Set(),
         markDelivered: async () => {
           delivered = true
         },
@@ -1308,5 +1317,206 @@ test(
       await admin(`ALTER TABLE community_archive.tweet_analytics_versions DELETE WHERE tweet_id IN (${t1}, ${t2}, ${t3}, ${t4}) SETTINGS mutations_sync = 2`)
       await admin(`ALTER TABLE ${markerTable} DELETE WHERE value IN ('${owner}', '${t1}', '${t2}', '${t3}', '${t4}') SETTINGS mutations_sync = 2`)
     }
+  },
+)
+
+// Member tweet deletions (private.member_tweet_deletions): a tweet the owner
+// deleted must never be written again by a later delivery of any upload that
+// still contains it.
+async function deliverWithDeletions(
+  resolveDeletedTweetIds: (accountId: string) => Promise<ReadonlySet<string>>,
+) {
+  const manifest = createArchiveClickHouseManifest(archive, '9')
+  const writes: ArchiveClickHouseBatch[] = []
+  const lookups: string[] = []
+  const pending: string[] = []
+  let delivered = false
+  const result = await attemptArchiveClickHouseDelivery({
+    delivery: {
+      archive_upload_id: manifest.archiveUploadId,
+      account_id: manifest.accountId,
+      tweet_ids: manifest.tweetIds,
+      username: 'allowed_owner',
+    },
+    archive,
+    withOwnerPolicyLock: async (_accountId, operation) =>
+      operation({
+        ownerBlocked: false,
+        resolvePolicies: async () => blockedDecisions(),
+        resolveDeletedTweetIds: async (accountId) => {
+          lookups.push(accountId)
+          return resolveDeletedTweetIds(accountId)
+        },
+        markDelivered: async () => {
+          delivered = true
+        },
+      }),
+    sink: { writeBatch: async (batch) => void writes.push(batch) },
+    markPending: async (code) => void pending.push(code),
+    now: () => new Date('2026-12-04T12:00:00.000Z'),
+  })
+  return { result, writes, lookups, pending, delivered }
+}
+
+const rowsNaming = (batches: ArchiveClickHouseBatch[], tweetId: string) =>
+  batches.flatMap((batch) =>
+    Object.entries(batch).flatMap(([table, rows]) =>
+      (rows as Record<string, unknown>[])
+        .filter((row) => String(row.tweet_id) === tweetId)
+        .map(() => table),
+    ),
+  )
+
+test('a tweet the owner deleted is not written again by a re-upload delivery', async () => {
+  const { result, writes, lookups, delivered } = await deliverWithDeletions(
+    async (accountId) => new Set(accountId === '111' ? ['102'] : []),
+  )
+  assert.deepEqual(result, { status: 'delivered' })
+  assert.equal(delivered, true)
+  assert.deepEqual(lookups, ['111'])
+  // No content, engagement, analytics, provenance, mention or relationship row.
+  assert.deepEqual(rowsNaming(writes, '102'), [])
+  assert.equal(JSON.stringify(writes).includes('ordinary allowed tweet'), false)
+  // The other tweets are delivered unchanged.
+  for (const tweetId of ['100', '101']) {
+    assert.ok(
+      writes.some((batch) =>
+        batch.tweet_content_versions.some(
+          (row) => row.tweet_id === tweetId && row.is_tombstone === 0,
+        ),
+      ),
+    )
+  }
+})
+
+test('a delivery with no deletions writes exactly what it wrote before', async () => {
+  const { result, writes } = await deliverWithDeletions(async () => new Set())
+  assert.deepEqual(result, { status: 'delivered' })
+  const manifest = createArchiveClickHouseManifest(archive, '9')
+  assert.deepEqual(
+    writes,
+    [buildArchiveClickHouseBatch(archive, manifest, blockedDecisions(), '2026-12-04T12:00:00.000Z')],
+  )
+  assert.equal(withoutMemberDeletedTweets(manifest, new Set()), manifest)
+  // Deletions of tweets this upload does not hold change nothing either.
+  const unrelated = await deliverWithDeletions(async () => new Set(['999']))
+  assert.deepEqual(unrelated.writes, writes)
+})
+
+test('a failed deletion lookup keeps the delivery pending and writes nothing', async () => {
+  const { result, writes, pending, delivered } = await deliverWithDeletions(
+    async () => {
+      throw new ArchiveClickHouseError('member_tweet_deletions_unavailable')
+    },
+  )
+  assert.deepEqual(result, {
+    status: 'pending',
+    errorCode: 'member_tweet_deletions_unavailable',
+  })
+  assert.deepEqual(pending, ['member_tweet_deletions_unavailable'])
+  assert.equal(delivered, false)
+  assert.deepEqual(writes, [])
+})
+
+test('the canonical policy version changes only when the upload holds a deleted tweet', () => {
+  const manifest = createArchiveClickHouseManifest(archive, '9')
+  const decisions = blockedDecisions()
+  const before = canonicalArchivePolicyVersion(manifest, false, decisions)
+  assert.equal(canonicalArchivePolicyVersion(manifest, false, decisions, new Set()), before)
+  assert.equal(canonicalArchivePolicyVersion(manifest, false, decisions, new Set(['999'])), before)
+  assert.notEqual(canonicalArchivePolicyVersion(manifest, false, decisions, new Set(['102'])), before)
+})
+
+test(
+  'ClickHouse: a re-upload after a member tweet deletion keeps the tombstone as the latest version',
+  { skip: !integrationUrl && 'CLICKHOUSE_TEST_URL is not set' },
+  async () => {
+    const database = process.env.CLICKHOUSE_TEST_DATABASE || 'community_archive'
+    const user = process.env.CLICKHOUSE_TEST_USER || 'default'
+    const password = process.env.CLICKHOUSE_TEST_PASSWORD || ''
+    const sink = new ArchiveClickHouseSink(integrationUrl!, database, user, password)
+    await sink.healthCheck()
+    const rows = async (sql: string) => {
+      const response = await fetch(integrationUrl!, {
+        method: 'POST',
+        headers: { Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}` },
+        body: `${sql} FORMAT TSV`,
+      })
+      assert.equal(response.ok, true, await response.clone().text())
+      return (await response.text()).trim()
+    }
+    const base = 7_700_000_000_000 + Math.floor(Math.random() * 1_000_000) * 10
+    const owner = String(base + 1)
+    const [kept, deleted] = [String(base + 11), String(base + 12)]
+    const ownerArchive = {
+      ...archive,
+      account: [{ account: { ...archive.account[0].account, accountId: owner } }],
+      tweets: [kept, deleted].map((id) => ({
+        tweet: {
+          id_str: id,
+          created_at: '2024-02-01T00:00:00.000Z',
+          full_text: `owner text ${id} SENTINEL`,
+          favorite_count: 3,
+          retweet_count: 1,
+          entities: { urls: [], user_mentions: [], media: [] },
+        },
+      })),
+    }
+    const deliver = async (upload: string, deletedIds: string[], at: Date) => {
+      const manifest = createArchiveClickHouseManifest(ownerArchive, upload)
+      return attemptArchiveClickHouseDelivery({
+        delivery: {
+          archive_upload_id: upload,
+          account_id: owner,
+          tweet_ids: manifest.tweetIds,
+          username: 'allowed_owner',
+        },
+        archive: ownerArchive,
+        withOwnerPolicyLock: async (_accountId, operation) =>
+          operation({
+            ownerBlocked: false,
+            resolvePolicies: async () => new Map(),
+            resolveDeletedTweetIds: async (accountId) =>
+              new Set(accountId === owner ? deletedIds : []),
+            markDelivered: async () => undefined,
+          }),
+        sink,
+        markPending: async (code) => assert.fail(`pending: ${code}`),
+        now: () => at,
+      })
+    }
+    // Latest version as the serving readers pick it.
+    const latest = (table: string, tweetId: string) => rows(`
+      SELECT argMax(is_tombstone, tuple(observed_at, source, event_id))
+      FROM ${database}.${table} WHERE tweet_id = ${tweetId}`)
+    const latestFavorites = (tweetId: string) => rows(`
+      SELECT argMax(favorite_count, tuple(observed_at, source, event_id))
+      FROM ${database}.tweet_engagement_observations WHERE tweet_id = ${tweetId}`)
+
+    // First upload, then the member deletes one tweet.
+    assert.deepEqual(await deliver('1', [], new Date(Date.now() - 60_000)), { status: 'delivered' })
+    assert.deepEqual(
+      await sink.tombstoneTweets({ accountId: owner, tweetIds: [deleted], requestId: '93' }),
+      { tombstoned: 1 },
+    )
+
+    // The same archive uploaded again, observed after the tombstone.
+    const later = new Date(Date.now() + 3_600_000)
+    assert.deepEqual(await deliver('2', [deleted], later), { status: 'delivered' })
+    for (const table of ['tweet_content_versions', 'tweet_analytics_versions']) {
+      assert.equal(await latest(table, deleted), '1', table)
+      assert.equal(await latest(table, kept), '0', table)
+    }
+    assert.equal(await latestFavorites(deleted), '0')
+    assert.equal(await rows(`
+      SELECT count() FROM ${database}.tweet_archive_provenance
+      WHERE tweet_id = ${deleted} AND archive_upload_id = 2`), '0')
+    assert.equal(await rows(`
+      SELECT count() FROM ${database}.tweet_archive_provenance
+      WHERE tweet_id = ${kept} AND archive_upload_id = 2`), '1')
+
+    // Control: without the guard the same re-upload serves the tweet again.
+    assert.deepEqual(await deliver('3', [], new Date(later.getTime() + 60_000)), { status: 'delivered' })
+    assert.equal(await latest('tweet_analytics_versions', deleted), '0')
   },
 )

@@ -263,6 +263,30 @@ tweet that the account still owns and has not tombstoned, then checks that no
 such tweet remains live. Tweets owned by another account are never touched.
 The processor's ClickHouse user needs SELECT and INSERT on those three tables.
 
+A deleted tweet is never written again by a later upload (re-ingestion
+guard). Under the owner's policy lock, every writer of archive tweets reads
+the owner's deletion set once per upload with
+`public.policy_deleted_tweet_ids_for_account(account_id)` and drops those
+tweets, with every row derived from them, before writing: the direct
+ClickHouse delivery, the canonical queue batch (shadow and queue-first), and,
+while corpus writes are on, the PostgreSQL corpus insert. Only the owner's own
+records count; another account's record for the same tweet ID does not. If the
+lookup fails, nothing is written for that upload: the ClickHouse delivery stays
+pending (`member_tweet_deletions_unavailable`) and is retried on the next pass,
+the canonical shadow stays pending, a queue-first upload returns to
+`ready_for_commit`, and the PostgreSQL corpus transaction rolls back and the
+upload is marked failed, as any other policy-check failure there is.
+
+**Rollout gate: the guard needs migration
+`20261204170000_policy_deleted_tweet_ids_for_account`, which needs
+`20261204150000_corpus_free_consent_functions`.** A processor that runs
+without the function leaves every ClickHouse delivery pending (safe, retried)
+and, with corpus writes on, fails every new upload. The gate below requires the
+processor before `20261204150000`, so when both ship in one release: pause the
+processor cron, deploy the release, apply both migrations, then resume the
+cron. If the guard ships as its own later release, apply both migrations before
+deploying it.
+
 Each run reads graph requests (opt-outs and archive deletions, at most
 `ARCHIVE_CLICKHOUSE_GRAPH_PURGE_BATCH`, default 20) and tweet requests (at most
 `ARCHIVE_CLICKHOUSE_TWEET_PURGE_BATCH`, default 10) as two separately limited

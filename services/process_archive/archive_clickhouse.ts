@@ -89,6 +89,12 @@ export interface LockedArchiveDeliveryContext {
   resolvePolicies(
     candidates: ArchivePolicyCandidate[],
   ): Promise<ArchivePolicyDecisions>
+  /**
+   * Tweet IDs the owner asked to delete (private.member_tweet_deletions),
+   * read under the same lock. Must throw when the record cannot be read: the
+   * delivery then stays pending instead of re-publishing a deleted tweet.
+   */
+  resolveDeletedTweetIds(accountId: string): Promise<ReadonlySet<string>>
   markDelivered(): Promise<void>
 }
 
@@ -708,6 +714,25 @@ export function createArchiveClickHouseManifest(
     tweetIds: [...tweetIds].sort((left, right) =>
       BigInt(left) < BigInt(right) ? -1 : BigInt(left) > BigInt(right) ? 1 : 0,
     ),
+  }
+}
+
+/**
+ * The manifest without the tweets its owner asked to delete. The batch
+ * builders write only manifest tweets, so a deleted tweet in a re-uploaded
+ * archive produces no row at all (content, engagement, analytics, provenance,
+ * mentions, URLs, media, relationships). Every archive tweet is authored by
+ * the manifest's account, so the owner's own deletion records are the
+ * complete per-tweet policy here.
+ */
+export function withoutMemberDeletedTweets(
+  manifest: ArchiveClickHouseManifest,
+  deletedTweetIds: ReadonlySet<string>,
+): ArchiveClickHouseManifest {
+  if (deletedTweetIds.size === 0) return manifest
+  return {
+    ...manifest,
+    tweetIds: manifest.tweetIds.filter((tweetId) => !deletedTweetIds.has(tweetId)),
   }
 }
 
@@ -1474,11 +1499,16 @@ export async function attemptArchiveClickHouseDelivery(
         ) {
           throw new ArchiveClickHouseError('archive_manifest_mismatch')
         }
+        // A tweet the owner deleted is never written again, whichever upload
+        // carries it. A failed read throws, so the delivery stays pending.
+        const deletedTweetIds = await context.resolveDeletedTweetIds(
+          manifest.accountId,
+        )
         const candidates = collectArchivePolicyCandidates(archive)
         const decisions = await context.resolvePolicies(candidates)
         batches = buildArchiveClickHouseBatches(
           archive,
-          manifest,
+          withoutMemberDeletedTweets(manifest, deletedTweetIds),
           decisions,
           observedAt,
         )

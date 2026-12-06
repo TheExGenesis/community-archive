@@ -226,7 +226,11 @@ export function canonicalArchivePolicyVersion(
   manifest: ArchiveClickHouseManifest,
   ownerBlocked: boolean,
   decisions: ArchivePolicyDecisions,
+  deletedTweetIds: ReadonlySet<string> = new Set(),
 ): string {
+  // Only the owner's deletions of tweets in this upload matter; with none the
+  // version is the same as before deletions existed.
+  const deleted = manifest.tweetIds.filter((tweetId) => deletedTweetIds.has(tweetId))
   const relevantPolicy = [
     `owner:${manifest.accountId}:${ownerBlocked ? 1 : 0}`,
     ...[...decisions.entries()]
@@ -235,6 +239,7 @@ export function canonicalArchivePolicyVersion(
         ([key, decision]) =>
           `${key}:${decision.accountId ?? ''}:${decision.blocked ? 1 : 0}`,
       ),
+    ...deleted.map((tweetId) => `deleted:${tweetId}`),
   ].join('\n')
   return `archive-policy-v1:${sha256(relevantPolicy)}`
 }

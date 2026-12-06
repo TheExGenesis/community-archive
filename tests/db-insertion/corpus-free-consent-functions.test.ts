@@ -506,6 +506,52 @@ describe('corpus-free consent and delete-my-data functions', () => {
     })
   })
 
+  test("the archive writer's account-keyed lookup returns only that account's deletions", async () => {
+    await scenario(async (trx) => {
+      const owner = nextId('79')
+      const other = nextId('79')
+      const shared = nextId('80')
+      const ownerOnly = nextId('80')
+      const otherOnly = nextId('80')
+      await trx`
+        INSERT INTO private.member_tweet_deletions (account_id, tweet_id, source)
+        VALUES
+          (${owner}, ${shared}, 'delete_own_tweets'),
+          (${owner}, ${ownerOnly}, 'operator_backfill'),
+          (${other}, ${shared}, 'delete_own_tweets'),
+          (${other}, ${otherOnly}, 'delete_own_tweets')
+      `
+      const lookup = async (accountId: string) => {
+        const [row] = await trx`SELECT public.policy_deleted_tweet_ids_for_account(${accountId}) AS ids`
+        return row.ids
+      }
+
+      await trx`SET LOCAL ROLE service_role`
+      expect(await lookup(owner)).toEqual([shared, ownerOnly].sort())
+      expect(await lookup(other)).toEqual([shared, otherOnly].sort())
+      expect(await lookup(nextId('79'))).toEqual([])
+      await trx`RESET ROLE`
+
+      // Invalid input raises instead of returning an empty (fail-open) set.
+      for (const bad of [null, '', '12-abc', '01']) {
+        await trx`SAVEPOINT bad_account`
+        await expect(
+          trx`SELECT public.policy_deleted_tweet_ids_for_account(${bad}::text)`,
+        ).rejects.toThrow(/numeric account ID is required/)
+        await trx`ROLLBACK TO SAVEPOINT bad_account`
+      }
+
+      // Members and anonymous callers cannot read anyone's deletion set.
+      for (const role of ['authenticated', 'anon']) {
+        await trx`SAVEPOINT member_lookup`
+        if (role === 'authenticated') await asMember(trx, owner)
+        else await trx.unsafe('SET LOCAL ROLE anon')
+        await expect(lookup(owner)).rejects.toThrow(/permission denied/)
+        await trx`ROLLBACK TO SAVEPOINT member_lookup`
+      }
+    })
+  })
+
   test('the purge outbox bounds tweet requests and chunks long lists', async () => {
     await scenario(async (trx) => {
       const accountId = nextId('78')

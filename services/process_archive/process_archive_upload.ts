@@ -44,11 +44,30 @@ import {
   buildArchiveTombstoneBatch,
   collectArchivePolicyCandidates,
   createArchiveClickHouseManifest,
+  withoutMemberDeletedTweets,
 } from './archive_clickhouse'
 import {
+  claimTweetHoldPurgeDay,
+  finishTweetHoldPurgeDay,
+  markTweetPurgeCompleted,
+  markTweetPurgeRepending,
+  markTweetHoldHeld,
+  markTweetHoldIncomplete,
+  markTweetHoldRetry,
+  markTweetPurgeUnserved,
+  recordTweetHoldPurgeFailure,
   recordTweetPurgeFailure,
   selectDuePurgeRequests,
+  selectUnservedTweetPurges,
+  tweetHoldState,
 } from './archive_purge_queue'
+import {
+  type TweetHoldMover,
+  type TweetHoldPurgeSchedule,
+  attemptArchiveTweetUnserve,
+  runArchiveTweetHoldPurge,
+  tweetHoldFromEnv,
+} from './archive_tweet_hold'
 import {
   CanonicalArchivePublisherError,
   canonicalArchiveObservedAt,
@@ -99,6 +118,9 @@ export function corpusWritesConfigError(config: {
 // Configuration
 // Scraper attribution extension point: a no-op until its flag is enabled.
 const purgeScraperAttribution = scraperAttributionPurgerFromEnv()
+// Deleted-tweet private hold: null (tweet purges exactly as before) until
+// ARCHIVE_TWEET_HOLD_ENABLED=true; then fails closed without its credentials.
+const tweetHold = tweetHoldFromEnv()
 
 const CONFIG = {
   ARCHIVE_POSTGRES_CORPUS_WRITES_ENABLED: parseCorpusWritesFlag(
@@ -503,6 +525,14 @@ export class ArchiveUploadProcessor {
         return
       }
 
+      // A tweet the owner deleted is not inserted again (delete_own_tweets
+      // removed the owner's rows). Read under the lock; a failure throws and
+      // rolls the whole upload transaction back.
+      const deletedTweetIds = await loadArchiveOwnerDeletedTweetIds(
+        trx,
+        clickHouseManifest.accountId,
+      )
+
       // Process tweets in streaming chunks to avoid memory issues
       const tweets = archive.tweets || []
       this.totalTweets = tweets.length
@@ -511,7 +541,12 @@ export class ArchiveUploadProcessor {
       // Process tweets in memory-efficient batches
       for (let i = 0; i < tweets.length; i += CONFIG.MEMORY_BATCH_SIZE) {
         const chunk = tweets.slice(i, i + CONFIG.MEMORY_BATCH_SIZE)
-        await this.processTweetChunk(trx, chunk, archive.account?.[0]?.account)
+        await this.processTweetChunk(
+          trx,
+          chunk,
+          archive.account?.[0]?.account,
+          deletedTweetIds,
+        )
         
         this.processedTweets += chunk.length
         logger.info(`Processed ${this.processedTweets}/${this.totalTweets} tweets (${getMemoryUsageMB()}MB memory)`)
@@ -692,7 +727,12 @@ export class ArchiveUploadProcessor {
     }
   }
 
-  private async processTweetChunk(trx: Sql, tweetChunk: any[], accountObj: any): Promise<void> {
+  private async processTweetChunk(
+    trx: Sql,
+    tweetChunk: any[],
+    accountObj: any,
+    deletedTweetIds: ReadonlySet<string>,
+  ): Promise<void> {
     if (!accountObj) return
 
     const tweets: any[] = []
@@ -708,6 +748,8 @@ export class ArchiveUploadProcessor {
     for (const tweetData of tweetChunk) {
       const tweet = tweetData.tweet
       const tweetId = tweet.id_str || tweet.id
+      // Skip the tweet and every row derived from it.
+      if (deletedTweetIds.has(String(tweetId).trim())) continue
 
       // Process tweet
       tweets.push({
@@ -1144,6 +1186,39 @@ const lookupTweetAuthorsInClickHouse: TweetAuthorLookup = (tweetIds) => {
   return clickHouseAuthorLookupSink.lookupTweetAuthors(tweetIds)
 }
 
+const ACCOUNT_ID_PATTERN = /^(0|[1-9][0-9]{0,19})$/
+
+/**
+ * Every tweet ID the archive owner asked to delete
+ * (public.policy_deleted_tweet_ids_for_account over
+ * private.member_tweet_deletions), read in the caller's policy-lock
+ * transaction. An archive holds only its owner's tweets, so the owner's own
+ * records are the whole per-tweet policy for it; another account's record for
+ * the same ID never applies. One keyed read per upload, never a per-tweet or
+ * per-row lookup. Any failure or malformed answer throws
+ * ArchiveClickHouseError('member_tweet_deletions_unavailable'), so every
+ * writer that calls this fails closed.
+ */
+export async function loadArchiveOwnerDeletedTweetIds(
+  trx: Sql,
+  accountId: string,
+): Promise<Set<string>> {
+  const unavailable = () =>
+    new ArchiveClickHouseError('member_tweet_deletions_unavailable')
+  if (!ACCOUNT_ID_PATTERN.test(String(accountId))) throw unavailable()
+  let ids: unknown
+  try {
+    const [row] = await trx`
+      SELECT public.policy_deleted_tweet_ids_for_account(${String(accountId)}) AS ids
+    `
+    ids = row?.ids
+  } catch {
+    throw unavailable()
+  }
+  if (!Array.isArray(ids)) throw unavailable()
+  return new Set(ids.map(String))
+}
+
 export async function resolveArchivePolicyDecisions(
   trx: Sql,
   candidates: ArchivePolicyCandidate[],
@@ -1230,7 +1305,7 @@ export async function resolveArchivePolicyDecisions(
   )
 }
 
-async function buildPolicySafeCanonicalArchiveBatch(
+export async function buildPolicySafeCanonicalArchiveBatch(
   sql: Sql,
   delivery: ArchiveClickHouseDelivery,
   archive?: any,
@@ -1264,6 +1339,7 @@ async function buildPolicySafeCanonicalArchiveBatch(
     `
     const ownerBlocked = policy?.blocked === true
     let decisions: ArchivePolicyDecisions = new Map()
+    let deletedTweetIds: ReadonlySet<string> = new Set()
     let batches: Iterable<ArchiveClickHouseBatch>
     if (ownerBlocked) {
       batches = [buildArchiveTombstoneBatch(manifest, observedAt)]
@@ -1288,6 +1364,13 @@ async function buildPolicySafeCanonicalArchiveBatch(
       ) {
         throw new ArchiveClickHouseError('archive_manifest_mismatch')
       }
+      // A tweet the owner deleted is never queued again. A failed read
+      // throws, so the shadow stays pending and queue-first retries the
+      // upload.
+      deletedTweetIds = await loadArchiveOwnerDeletedTweetIds(
+        trx,
+        manifest.accountId,
+      )
       decisions = await resolveArchivePolicyDecisions(
         trx,
         collectArchivePolicyCandidates(source),
@@ -1296,7 +1379,7 @@ async function buildPolicySafeCanonicalArchiveBatch(
       // policy decisions above were resolved under the owner lock.
       batches = buildArchiveClickHouseBatches(
         source,
-        manifest,
+        withoutMemberDeletedTweets(manifest, deletedTweetIds),
         decisions,
         observedAt,
       )
@@ -1308,6 +1391,7 @@ async function buildPolicySafeCanonicalArchiveBatch(
         manifest,
         ownerBlocked,
         decisions,
+        deletedTweetIds,
       ),
     }
   })
@@ -1461,6 +1545,8 @@ async function attemptClickHouseDelivery(
           graphEligible: Boolean(upload),
           resolvePolicies: (candidates) =>
             resolveArchivePolicyDecisions(trx, candidates),
+          resolveDeletedTweetIds: (ownerAccountId) =>
+            loadArchiveOwnerDeletedTweetIds(trx, ownerAccountId),
           markDelivered: async () => {
             const updated = await trx`
               UPDATE private.archive_clickhouse_delivery
@@ -1640,7 +1726,7 @@ async function attemptClickHouseTweetPurge(
     )
   } else if (result.status === 'completed') {
     logger.info(
-      `ClickHouse tweet purge completed (purge_id=${request.id}, reason=${request.reason}, tombstoned=${result.tombstoned})`,
+      `ClickHouse tweet purge completed (purge_id=${request.id}, reason=${request.reason}, tombstoned=${result.tombstoned}, not_owned=${result.notOwned})`,
     )
   } else {
     logger.warn(
@@ -1680,13 +1766,153 @@ async function retryPendingClickHousePurges(
       request as unknown as ArchiveGraphPurgeRequest,
     )
   }
-  for (const request of due.tweets) {
-    await attemptClickHouseTweetPurge(
-      sql,
-      sink,
-      request as unknown as ArchiveTweetPurgeRequest & { attempt_count: number },
-    )
+  const tweetRequests = due.tweets as unknown as Array<
+    ArchiveTweetPurgeRequest & { attempt_count: number }
+  >
+  if (!tweetHold) {
+    for (const request of tweetRequests) {
+      await attemptClickHouseTweetPurge(sql, sink, request)
+    }
+    return
   }
+  // Hold on, after the graph purges above (opt-outs never wait for it):
+  // unserve each due request (seconds), then, at most once a day, the purge
+  // (minutes). No PostgreSQL transaction, lock or lease is open meanwhile, and
+  // no upload has been claimed yet.
+  await attemptClickHouseTweetUnserve(sql, sink, tweetHold.mover, tweetRequests)
+  await runDailyTweetHoldPurge(sql, sink, tweetHold.mover, tweetHold.schedule)
+}
+
+/**
+ * Per request with the deleted-tweet hold on (attemptArchiveTweetUnserve):
+ * hold, tombstone, unserve. A hold not complete yet keeps the request pending
+ * (no attempt counted) for up to 10 minutes, then it goes on anyway flagged
+ * hold_incomplete. A request whose tweets are all not the requester's (or not
+ * in ClickHouse) completes; one with owned tweets becomes 'unserved' and waits
+ * for the daily purge; other failures use the same backoff and 'failed' limit
+ * as before.
+ */
+export async function attemptClickHouseTweetUnserve(
+  sql: Sql,
+  sink: Pick<ArchiveClickHouseSink, 'tombstoneTweets' | 'tweetsWithoutOtherAuthors'>,
+  mover: TweetHoldMover,
+  requests: Array<ArchiveTweetPurgeRequest & { attempt_count?: number }>,
+  attribution: typeof purgeScraperAttribution = purgeScraperAttribution,
+  clock: { now?: () => Date; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<void> {
+  if (requests.length === 0) return
+  const finalStates = new Map<string, 'pending' | 'failed'>()
+  const results = await attemptArchiveTweetUnserve({
+    requests,
+    sink,
+    mover,
+    purgeScraperAttribution: attribution,
+    ...clock,
+    holdState: (request, now) => tweetHoldState(sql, request.id, now),
+    markHeld: (request) => markTweetHoldHeld(sql, request.id),
+    markHoldIncomplete: (request, detail) => markTweetHoldIncomplete(sql, request.id, detail),
+    markHoldRetry: (request, errorCode, unheld) => markTweetHoldRetry(sql, request.id, errorCode, unheld),
+    markUnserved: (request) => markTweetPurgeUnserved(sql, request.id),
+    markCompleted: (request) => markTweetPurgeCompleted(sql, request.id, 'pending'),
+    markPending: async (request, errorCode) => {
+      finalStates.set(String(request.id), await recordTweetPurgeFailure(sql, request, errorCode))
+    },
+  })
+  for (const [request, result] of results) {
+    if ((result.status === 'unserved' || result.status === 'completed') && result.holdIncomplete) {
+      logger.error(
+        `Deleted-tweet hold incomplete after 10 minutes; tombstoned anyway, a restore may be partial (purge_id=${request.id}, unheld=${result.holdIncomplete})`,
+      )
+    }
+    if (result.status === 'unserved') {
+      logger.info(
+        `ClickHouse tweet purge unserved; waiting for the daily hold purge (purge_id=${request.id}, tombstoned=${result.tombstoned}, owned_pairs=${result.owned}, not_owned_pairs=${result.notOwned})`,
+      )
+    } else if (result.status === 'completed') {
+      logger.info(
+        `ClickHouse tweet purge completed without a hold move (purge_id=${request.id}, tombstoned=${result.tombstoned}, not_owned_pairs=${result.notOwned}, absent_pairs=${result.absent})`,
+      )
+    } else if (result.status === 'holding') {
+      logger.warn(
+        `Deleted-tweet hold not complete yet; not tombstoned, retried next pass (purge_id=${request.id}, code=${result.errorCode}, unheld=${result.unheld ?? 'none'})`,
+      )
+    } else if (finalStates.get(String(request.id)) === 'failed') {
+      logger.error(
+        `ClickHouse tweet purge failed after its retry limit; operator action needed (purge_id=${request.id}, code=${result.errorCode})`,
+      )
+    } else {
+      logger.warn(
+        `ClickHouse tweet purge remains pending (purge_id=${request.id}, code=${result.errorCode})`,
+      )
+    }
+  }
+}
+
+/**
+ * The daily deleted-tweet hold purge. Runs only from schedule.hourUtc on,
+ * only when a request has waited at least schedule.minUnservedMinutes, and
+ * at most once per UTC day: the day is claimed in its own autocommit INSERT
+ * before the purge starts. Returns what happened, for logs and tests.
+ */
+export async function runDailyTweetHoldPurge(
+  sql: Sql,
+  sink: Pick<ArchiveClickHouseSink, 'tweetsWithoutOtherAuthors'>,
+  mover: TweetHoldMover,
+  schedule: TweetHoldPurgeSchedule,
+  now: Date = new Date(),
+): Promise<string> {
+  if (now.getUTCHours() < schedule.hourUtc) return 'not_due'
+  const requests = await selectUnservedTweetPurges(
+    sql,
+    now,
+    schedule.minUnservedMinutes,
+    schedule.batchRequests,
+  )
+  if (requests.length === 0) return 'nothing_waiting'
+  const day = await claimTweetHoldPurgeDay(sql, now)
+  if (!day) return 'already_ran_today'
+
+  logger.info(`Deleted-tweet hold purge starting (day=${day}, requests=${requests.length})`)
+  const finalStates = new Map<string, 'unserved' | 'failed'>()
+  const typed = requests as unknown as Array<ArchiveTweetPurgeRequest & { attempt_count: number }>
+  const { outcome, results, batches } = await runArchiveTweetHoldPurge({
+    requests: typed,
+    sink,
+    mover,
+    markCompleted: (request) => markTweetPurgeCompleted(sql, request.id, 'unserved'),
+    markRepending: (request, errorCode) => markTweetPurgeRepending(sql, request.id, errorCode),
+    markWaiting: async (request, errorCode, counts) => {
+      finalStates.set(
+        String(request.id),
+        await recordTweetHoldPurgeFailure(sql, request, errorCode, counts),
+      )
+    },
+  })
+  for (const [request, result] of results) {
+    if (result.status === 'completed') {
+      logger.info(
+        `ClickHouse tweet purge completed (purge_id=${request.id}, held_pairs=${result.held}, not_owned_pairs=${result.notOwned})`,
+      )
+    } else if (result.status === 'repending') {
+      logger.warn(
+        `ClickHouse tweet purge back to pending; a tweet is live again (purge_id=${request.id}, code=${result.errorCode})`,
+      )
+    } else if (finalStates.get(String(request.id)) === 'failed') {
+      logger.error(
+        `Deleted-tweet hold purge failed after its retry limit; operator action needed (purge_id=${request.id}, code=${result.errorCode})`,
+      )
+    } else {
+      logger.warn(
+        `ClickHouse tweet purge waits for the next daily hold purge (purge_id=${request.id}, code=${result.errorCode})`,
+      )
+    }
+  }
+  logger.info(`Deleted-tweet hold purge finished (day=${day}, outcome=${outcome}, delete_batches=${batches})`)
+  if (outcome === 'tweet_hold_mutation_failing') {
+    logger.error('Deleted-tweet hold purge stopped: a ClickHouse mutation is failing; operator action needed (KILL MUTATION is an operator decision)')
+  }
+  await finishTweetHoldPurgeDay(sql, day, requests.length, outcome)
+  return outcome
 }
 
 async function retryPendingClickHouseDeliveries(

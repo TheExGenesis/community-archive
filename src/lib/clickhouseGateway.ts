@@ -51,6 +51,8 @@ const ALLOWED_ENDPOINTS: Record<string, ReadonlySet<string>> = {
   'stream-stats': new Set(['start', 'end', 'granularity', 'scope']),
   // Stream monitor contributor count (src/app/api/scraper-count/route.ts).
   'scraper-count': new Set(['start', 'end']),
+  // Admin overview: tweets received per day and source (overviewData.ts).
+  'ingest-sources': new Set(['days']),
   'recent-bangers': new Set(['limit', 'hours', 'end', 'target_ca_users_only']),
   'daily-interactions': new Set([
     'limit',

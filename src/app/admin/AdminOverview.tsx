@@ -10,7 +10,8 @@ import { ACTIVITY_LABELS } from './activityTypes'
 import { adminTabHref } from './adminTabs'
 import { loadAskUsage } from './askUsageData'
 import { formatCount, formatPercent, formatUtc } from './backfill/format'
-import { loadDigestOverview } from './overviewData'
+import { INCOMING_COLUMNS } from './incomingData'
+import { loadDigestOverview, loadIncomingData } from './overviewData'
 
 type Tone = 'ok' | 'warn' | 'neutral'
 
@@ -229,6 +230,89 @@ async function RecentActivity() {
   )
 }
 
+async function IncomingData() {
+  let incoming
+  try {
+    incoming = await loadIncomingData()
+  } catch (error) {
+    console.error('[admin overview] Incoming data unavailable:', error)
+    return (
+      <p role="alert" className="text-sm text-muted-foreground">
+        Incoming data could not be loaded.
+      </p>
+    )
+  }
+  const { days, latest } = incoming
+  const refreshAge = hoursSince(latest.autorefresh)
+  // The nightly run starts at 03:00 UTC, so a day and a half of silence
+  // means a run was missed.
+  const refreshStale = refreshAge === null || refreshAge > 36
+  return (
+    <>
+      <p className="flex flex-wrap items-center gap-2 text-sm">
+        <span
+          aria-hidden="true"
+          className={`h-2 w-2 rounded-full ${DOT[refreshStale ? 'warn' : 'ok']}`}
+        />
+        {refreshAge === null
+          ? 'No auto refresh data in this window.'
+          : `Auto refresh last delivered ${formatUtc(latest.autorefresh)} UTC (${Math.round(refreshAge)} h ago).`}
+        <span className="text-muted-foreground">
+          Extension: {formatUtc(latest.extension) ?? 'none'} · Archive uploads:{' '}
+          {formatUtc(latest.archive) ?? 'none'}
+        </span>
+      </p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-left text-sm tabular-nums">
+          <caption className="sr-only">
+            Tweets received per UTC day, by source
+          </caption>
+          <thead className="text-xs text-muted-foreground">
+            <tr>
+              <th scope="col" className="px-2 py-1.5">
+                Day (UTC)
+              </th>
+              {INCOMING_COLUMNS.map((column) => (
+                <th
+                  key={column.id}
+                  scope="col"
+                  className="px-2 py-1.5 text-right"
+                >
+                  {column.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {days.map((day, index) => (
+              <tr key={day.day} className="border-t">
+                <th scope="row" className="px-2 py-1.5 font-normal">
+                  {day.day}
+                  {index === 0 ? (
+                    <span className="text-muted-foreground"> · so far</span>
+                  ) : null}
+                </th>
+                {INCOMING_COLUMNS.map((column) => (
+                  <td
+                    key={column.id}
+                    className={`px-2 py-1.5 text-right ${day[column.id] ? '' : 'text-muted-foreground'}`}
+                  >
+                    {formatCount(day[column.id])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Distinct tweets each source delivered that day, so a tweet seen again
+        counts again. Removed covers opt-out tombstones and member deletions.
+      </p>
+    </>
+  )
+}
+
 const TILES = [
   SubmissionsTile,
   DigestTile,
@@ -250,6 +334,16 @@ export function AdminOverview() {
           </li>
         ))}
       </ul>
+      <section className="rounded-lg border bg-background p-4">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Incoming data
+        </h2>
+        <div className="mt-2">
+          <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+            <IncomingData />
+          </Suspense>
+        </div>
+      </section>
       <section className="rounded-lg border bg-background p-4">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">

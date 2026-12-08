@@ -247,7 +247,11 @@ export default function UploadArchiveSection() {
         >
           what data we use
         </a>{' '}
-        from your archive
+        from your archive and read our{' '}
+        <a href="/data-policy" className="text-brand">
+          Data Policy
+        </a>
+        .
       </p>
 
       {/* Upload Dialog */}

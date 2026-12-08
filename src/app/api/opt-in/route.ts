@@ -7,6 +7,7 @@ import type { User } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSessionTwitterUsername } from '@/lib/sessionTwitterUsername'
+import { CURRENT_TERMS_VERSION } from '@/lib/terms'
 
 function getSessionTwitterUserId(user: User): string | null {
   const providerId = user.app_metadata?.provider_id
@@ -41,9 +42,23 @@ export async function POST(request: NextRequest) {
       username: bodyUsername,
       optedIn,
       termsVersion,
+      termsAccepted,
+      consentSource = 'api_opt_in',
       explicitOptOut = false,
       optOutReason = null,
     } = body
+
+    if (optedIn && termsAccepted !== true) {
+      return NextResponse.json(
+        { error: 'You must agree to the Data Policy to opt in' },
+        { status: 400 },
+      )
+    }
+
+    const resolvedTermsVersion =
+      typeof termsVersion === 'string' && termsVersion.trim()
+        ? termsVersion.trim()
+        : CURRENT_TERMS_VERSION
 
     // Identity: ignore body.username if it doesn't match the session.
     // The body still has to send the username (for backwards compat with the
@@ -122,8 +137,10 @@ export async function POST(request: NextRequest) {
         sessionTwitterUserId ?? existingRecord?.twitter_user_id ?? null,
       opted_in: Boolean(optedIn) && !nextExplicitOptOut,
       terms_version: optedIn
-        ? termsVersion
-        : (existingRecord?.terms_version ?? termsVersion ?? 'v1.0'),
+        ? resolvedTermsVersion
+        : (existingRecord?.terms_version ??
+          resolvedTermsVersion ??
+          CURRENT_TERMS_VERSION),
       explicit_optout: nextExplicitOptOut,
       opt_out_reason: nextExplicitOptOut
         ? optOutReason || 'User explicitly opted out via profile settings'
@@ -172,6 +189,41 @@ export async function POST(request: NextRequest) {
       }
 
       result = data
+    }
+
+    const resolvedSource =
+      typeof consentSource === 'string' && consentSource.trim()
+        ? consentSource.trim()
+        : 'api_opt_in'
+    if (optedIn) {
+      const { error: logError } = await admin.from('user_action_log').insert({
+        account_id: result.twitter_user_id ?? sessionTwitterUserId ?? null,
+        user_id: user.id,
+        action_type: 'opt_in',
+        metadata: {
+          username: normalizedUsername,
+          terms_version: resolvedTermsVersion,
+          terms_accepted: true,
+          accepted_at: new Date().toISOString(),
+          source: resolvedSource,
+        },
+      })
+      if (logError) {
+        console.warn('user_action_log insert failed on opt-in:', logError)
+      }
+    } else if (!nextExplicitOptOut && resolvedSource !== 'profile_settings') {
+      const { error: logError } = await admin.from('user_action_log').insert({
+        account_id: result.twitter_user_id ?? sessionTwitterUserId ?? null,
+        user_id: user.id,
+        action_type: 'opt_out_streaming',
+        metadata: {
+          username: normalizedUsername,
+          source: resolvedSource,
+        },
+      })
+      if (logError) {
+        console.warn('user_action_log insert failed on opt-out:', logError)
+      }
     }
 
     revalidateTag('hex-map-members')

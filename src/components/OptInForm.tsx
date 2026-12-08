@@ -8,6 +8,8 @@ import { ArrowUpRight, PartyPopper } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useAuthAndArchive } from '@/hooks/useAuthAndArchive'
+import { OptInConsentDialog } from '@/components/OptInConsentDialog'
+import { CURRENT_TERMS_VERSION } from '@/lib/terms'
 
 const nextSteps = [
   {
@@ -49,6 +51,7 @@ export default function OptInForm({
   )
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
+  const [showConsentDialog, setShowConsentDialog] = useState(false)
 
   // Get Twitter info from authenticated user metadata
   const twitterUsername = userMetadata?.user_name
@@ -66,12 +69,14 @@ export default function OptInForm({
 
     if (mockOptIn) {
       setIsOptedIn(true)
+      setShowConsentDialog(false)
       return
     }
 
     setIsLoading(true)
 
     try {
+      const nextOptedIn = !isOptedIn
       const response = await fetch('/api/opt-in', {
         method: 'POST',
         headers: {
@@ -81,8 +86,10 @@ export default function OptInForm({
           userId,
           username: twitterUsername.toLowerCase(),
           twitterUserId: twitterUserId || null,
-          optedIn: !isOptedIn,
-          termsVersion: 'v1.0',
+          optedIn: nextOptedIn,
+          termsAccepted: nextOptedIn,
+          termsVersion: CURRENT_TERMS_VERSION,
+          consentSource: 'opt_in_page',
         }),
       })
 
@@ -92,7 +99,8 @@ export default function OptInForm({
         throw new Error(data.error || 'Failed to update opt-in status')
       }
 
-      setIsOptedIn(!isOptedIn)
+      setIsOptedIn(nextOptedIn)
+      setShowConsentDialog(false)
 
       router.refresh()
     } catch (err: any) {
@@ -120,9 +128,9 @@ export default function OptInForm({
           Tweet Streaming Opt-In
         </h1>
         <p className="mx-auto max-w-2xl text-lg text-muted-foreground">
-          Allow your public tweets to be automatically preserved in the
-          Community Archive through our browser extension for historical and
-          research purposes.
+          Allow your public tweets to be preserved in the Community Archive and
+          kept up to date daily for historical, community, and research
+          purposes.
         </p>
       </div>
 
@@ -142,7 +150,10 @@ export default function OptInForm({
       <div className="py-8">
         <div>
           <Button
-            onClick={handleSubmit}
+            onClick={() => {
+              setError('')
+              setShowConsentDialog(true)
+            }}
             disabled={isLoading}
             size="lg"
             className="min-w-[280px] px-12 py-6 text-xl font-semibold"
@@ -160,14 +171,24 @@ export default function OptInForm({
 
       <div className="border-t border-border pt-6">
         <p className="text-sm text-muted-foreground">
-          By opting in, you agree to our{' '}
+          See our{' '}
           <Link href="/data-policy" className="text-brand">
             Data Policy
           </Link>
-          . Your public tweets will be archived and may persist even after
-          deletion from Twitter/X.
+          . You can delete your data or opt out at any time.
         </p>
       </div>
+
+      <OptInConsentDialog
+        isOpen={showConsentDialog}
+        onOpenChange={(open) => {
+          setShowConsentDialog(open)
+          if (!open) setError('')
+        }}
+        onConfirm={handleSubmit}
+        isLoading={isLoading}
+        error={error || null}
+      />
     </section>
   ) : (
     <section className="mx-auto max-w-4xl overflow-hidden rounded-lg border border-green-200 bg-green-50/60 p-6 text-left shadow-sm dark:border-green-900 dark:bg-green-950/20 sm:p-8">

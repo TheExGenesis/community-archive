@@ -2,6 +2,8 @@ export interface OptInMutation {
   username: string
   optedIn: boolean
   termsVersion: string
+  termsAccepted?: boolean
+  consentSource?: string
   explicitOptOut?: boolean
   optOutReason?: string | null
 }

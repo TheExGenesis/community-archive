@@ -1,51 +1,86 @@
 import React from 'react'
+import Link from 'next/link'
+import {
+  CURRENT_TERMS_EFFECTIVE_DATE,
+  CURRENT_TERMS_VERSION,
+} from '@/lib/terms'
 
 export const metadata = {
-  title: 'Privacy policy · Community Archive',
+  title: 'Data & Privacy Policy · Community Archive',
   description:
-    'What Community Archive stores from an uploaded Twitter archive, what stays private, and how to opt out or delete your data.',
+    'What Community Archive collects from archive uploads and opt-in accounts, what stays private, website analytics, and how to opt out or delete your data.',
 }
 
 export default function DataPolicyPage() {
   return (
     <div className="container mx-auto max-w-3xl px-4 py-8">
-      <h1 className="mb-6 text-3xl font-bold">
-        Community Archive Privacy Policy
-      </h1>
+      <div className="mb-6">
+        <h1 className="text-3xl font-bold">
+          Community Archive Data &amp; Privacy Policy
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Version {CURRENT_TERMS_VERSION} • Effective{' '}
+          {CURRENT_TERMS_EFFECTIVE_DATE}
+        </p>
+      </div>
 
       <p className="mb-6">
-        We are committed to preserving the public history of Twitter
-        conversations while respecting your privacy. This policy outlines how we
-        handle your data and the options available to you.
+        We are committed to preserving the public history of Twitter/X
+        conversations while giving contributors clear control over their data.
+        This policy explains what data we collect, how it is made public, what
+        analytics we run on this website, and how you can delete your data or
+        opt out at any time.
       </p>
 
       <h2 className="mb-4 mt-8 text-2xl font-semibold">
-        Data Collection Methods
+        How We Collect Twitter/X Data
       </h2>
 
-      <p className="mb-4">We collect Twitter/X data through two methods:</p>
+      <p className="mb-4">
+        Community Archive collects public Twitter/X data from people who upload
+        their archives or explicitly opt in:
+      </p>
 
       <h3 className="mb-3 mt-6 text-xl font-semibold">
-        1. Twitter Archive Upload
+        1. Twitter/X Archive Upload
       </h3>
       <p className="mb-4">
-        You can upload your complete Twitter archive file. The information we
-        collect includes:
+        You can request your archive from X and upload the <code>.zip</code>{' '}
+        file here. Your archive is parsed locally in your browser before
+        anything is sent to us. The files we upload are:
       </p>
 
       <ol className="my-5 list-inside list-decimal space-y-2 pl-4">
-        <li>Profile information</li>
-        <li>Tweets</li>
-        <li>Likes</li>
-        <li>Followers/following lists</li>
+        <li>Profile and basic account metadata (with your email stripped)</li>
+        <li>Tweets, long-form note tweets, and community tweets</li>
+        <li>Likes (optional — you can exclude likes before uploading)</li>
+        <li>Followers and following lists</li>
       </ol>
 
+      <div className="mb-6 rounded-lg border border-yellow-300 bg-yellow-50 p-4 dark:border-yellow-800 dark:bg-yellow-900/20">
+        <p className="mb-1 font-semibold">
+          Important note on Twitter Circle &amp; protected tweets
+        </p>
+        <p className="text-sm">
+          If your archive contains Twitter Circle tweets (or tweets from a
+          protected account), we do <strong>not</strong> currently detect or
+          filter them out, and we do not have firm plans to add Circle-tweet
+          detection. If you do not want Circle tweets in the archive,{' '}
+          <strong>opt in instead of uploading your archive</strong> — when you
+          opt in without uploading an archive, we have no way to access Circle
+          tweets and will only collect public tweets.
+        </p>
+      </div>
+
       <h3 className="mb-3 mt-6 text-xl font-semibold">
-        2. Browser Extension (Real-time Streaming)
+        2. Opt-In Live Preservation (Browser Extension &amp; Daily Updates)
       </h3>
       <p className="mb-4">
-        With your explicit consent, our browser extension can automatically
-        collect your public tweets in real-time. This includes:
+        When you explicitly opt in, we preserve your new public tweets going
+        forward through our passive browser extension (which reads public tweets
+        as extension users browse X, without making extra requests to X) and we
+        also do our best to keep opted-in accounts&apos; public tweets up to
+        date daily. This includes:
       </p>
 
       <ul className="my-5 list-inside list-disc space-y-2 pl-4">
@@ -55,66 +90,153 @@ export default function DataPolicyPage() {
         <li>Reply chains and quote tweets</li>
       </ul>
 
-      <p className="mb-4 rounded-lg border border-border bg-muted p-4">
-        <strong>Important:</strong> The browser extension only works with users
-        who have explicitly opted in to tweet streaming. You maintain full
-        control and can opt out at any time through this website.
+      <h3 className="mb-3 mt-6 text-xl font-semibold">
+        Conversation Context (Replies &amp; Quotes)
+      </h3>
+      <p className="mb-4">
+        In addition to tweets authored by people who have uploaded an archive or
+        opted in, we also collect public tweets that are replied to or quoted by
+        people in the archive, as well as public tweets replying to people in
+        the archive, so conversations remain readable in context. We consider
+        this fair for preserving public threads, and anyone — whether or not
+        they have ever signed up — can sign in and explicitly opt out to remove
+        their data and prevent future collection.
       </p>
 
       <h3 className="mb-3 mt-6 text-xl font-semibold">
-        What Tweet Collection Does Not Include
+        Account Information &amp; What We Do Not Publish
       </h3>
       <p className="mb-4">
-        Archive upload and browser-extension tweet collection never access:
+        We strip email addresses from uploaded Twitter/X archives and never
+        publish them. When you sign in to Community Archive, we do store the
+        account email and authentication details associated with your login so
+        you can manage your settings, uploads, and deletion requests.
       </p>
+      <p className="mb-4">We do not collect or publish:</p>
 
       <ul className="my-5 list-inside list-disc space-y-2 pl-4">
-        <li>Direct messages</li>
-        <li>Email addresses</li>
-        <li>Private account data</li>
-        <li>Protected tweets</li>
-        <li>Personal information beyond what&apos;s publicly visible</li>
+        <li>Direct messages (DMs)</li>
+        <li>Email addresses in public datasets or API responses</li>
+        <li>
+          Twitter Circle or protected tweets via opt-in (we can only see public
+          tweets when you opt in)
+        </li>
       </ul>
 
       <h2 className="mb-4 mt-8 text-2xl font-semibold">
-        Public Database and API
+        Public Database, API &amp; Bulk Downloads
       </h2>
 
       <p className="mb-4">
-        By default, your uploaded archive becomes part of our public database
-        and API. This means:
+        By uploading an archive or opting in, you confirm that you control the
+        X/Twitter account and give Community Archive permission to host, index,
+        and publish your contributed data as part of our open public dataset.
+        This means:
       </p>
 
       <ul className="my-5 list-inside list-disc space-y-2 pl-4">
-        <li>Your tweets and likes will be visible to anyone.</li>
         <li>
-          Researchers, developers, and other users can access and analyze this
-          data.
+          Your contributed tweets (and likes/social graph if uploaded) are
+          publicly viewable, searchable, and accessible via our website, API,
+          and downloadable bulk data exports.
         </li>
         <li>
-          This data may be used for various purposes, including digital
-          anthropology research and fine-tuning language models.
+          Researchers, developers, community members, and other third parties
+          can download and analyze this data for a wide variety of purposes,
+          including digital anthropology, apps, and training or fine-tuning
+          language models.
+        </li>
+        <li>
+          <strong>No take-backs on third-party copies:</strong> While you can
+          delete your data from Community Archive and opt out at any time, we
+          cannot recall or erase copies that third parties have already
+          downloaded from our API or public data dumps.
         </li>
       </ul>
 
       <p className="mb-6">
-        API docs & instructions for downloading the data{' '}
+        API docs &amp; instructions for downloading the data{' '}
         <a
           href="https://github.com/TheExGenesis/community-archive/tree/main/docs#docs"
+          target="_blank"
+          rel="noopener noreferrer"
           className="text-brand"
         >
-          are in the GitHub repo.
+          are in the GitHub repo
         </a>
+        .
       </p>
+
+      <h2 className="mb-4 mt-8 text-2xl font-semibold">
+        Deleting Your Data &amp; Opting Out
+      </h2>
+
+      <p className="mb-4">
+        You remain in control of your participation in Community Archive and can
+        delete your data or opt out at any time from your{' '}
+        <Link href="/settings" className="text-brand">
+          Settings
+        </Link>
+        :
+      </p>
+
+      <ol className="my-5 list-inside list-decimal space-y-2 pl-4">
+        <li>
+          <strong>Turn off Opt-In:</strong> Toggle off ongoing collection at any
+          time to stop collecting new tweets while leaving existing uploads in
+          place.
+        </li>
+        <li>
+          <strong>Delete Specific Tweets, an Archive, or All Your Data:</strong>{' '}
+          Permanently remove individual tweets, delete an uploaded archive, or
+          wipe all of your data held by Community Archive (including uploaded
+          archives, stored raw archive files, tweets, likes, followers/following,
+          profile data, and tweets collected through opt-in/extension
+          pipelines).
+        </li>
+        <li>
+          <strong>Explicit Opt-Out:</strong> Add your account to our explicit
+          opt-out list (optionally deleting all existing data at the same time)
+          so we permanently exclude your account from future collection and
+          serving.
+        </li>
+      </ol>
+
+      <p className="mb-4 text-sm text-muted-foreground">
+        Again, deletion removes your data from Community Archive&apos;s systems
+        and stops future exports from including it, but cannot undo copies
+        already downloaded elsewhere.
+      </p>
+
+      <h2 className="mb-4 mt-8 text-2xl font-semibold">
+        Upload Privacy Options
+      </h2>
+
+      <ol className="my-5 list-inside list-decimal space-y-2 pl-4">
+        <li>
+          <strong>Exclude Likes:</strong> You can turn off uploading likes in
+          the upload dialog before submitting.
+        </li>
+        <li>
+          <strong>Date Filtering:</strong> You can choose a specific date range
+          of tweets to upload.
+        </li>
+        <li>
+          <strong>Remove DMs Locally:</strong> Our uploader never reads direct
+          messages, and you can also remove <code>direct-messages.js</code>{' '}
+          before uploading if you prefer.
+        </li>
+      </ol>
 
       <h2 className="mb-4 mt-8 text-2xl font-semibold">Website Analytics</h2>
 
       <p className="mb-4">
-        We use PostHog to understand website use and reliability. PostHog
-        records page views (including URLs, search parameters, referrers, and
-        campaign parameters), clicks and other page interactions, manually
-        defined product events, browser and device context, Web Vitals, network
-        timing, and unhandled browser errors with diagnostic context.
+        We use PostHog and Vercel Analytics to understand website use and
+        reliability. PostHog records page views (including URLs, search
+        parameters, referrers, and campaign parameters), clicks and other page
+        interactions, manually defined product events, browser and device
+        context, Web Vitals, network timing, and unhandled browser errors with
+        diagnostic context.
       </p>
 
       <p className="mb-4">
@@ -144,140 +266,35 @@ export default function DataPolicyPage() {
       </p>
 
       <h2 className="mb-4 mt-8 text-2xl font-semibold">
-        Important Considerations
+        Important Considerations &amp; Risks
       </h2>
 
       <ul className="my-5 list-inside list-disc space-y-2 pl-4">
         <li>
-          <strong>Data Accessibility</strong>: While your tweets are already
-          public on Twitter, our platform makes them more easily accessible to a
-          wider audience.
+          <strong>Easier Accessibility:</strong> While your public tweets are
+          already public on X, Community Archive makes them much easier to
+          search, download, and analyze at scale.
         </li>
         <li>
-          <strong>Potential Risks</strong>: Be aware that malicious actors could
-          potentially use this data in various ways, such as making inferences
-          about your psychology or for targeted phishing attempts, among other
-          potential risks.
+          <strong>Potential Misuse:</strong> Making public posts easier to
+          access means third parties could use them in ways we did not intend
+          (such as taking posts out of context, profiling an account, or
+          targeted outreach). Do not upload an archive or opt in if making your
+          public tweets easier to access would put you at risk.
+        </li>
+        <li>
+          <strong>Browser Extension Privacy:</strong> If you use the browser
+          extension to help archive opted-in accounts, we keep internal
+          contributor IDs only to detect and remove bad actors; they are not
+          published publicly.
         </li>
       </ul>
-
-      <h2 className="mb-4 mt-8 text-2xl font-semibold">
-        Frequently Asked Questions
-      </h2>
-
-      <div className="mb-8">
-        <h3 className="mb-3 mt-6 text-xl font-semibold">
-          Do we stream every single tweet?
-        </h3>
-        <p className="mb-4">
-          No. We have a temporary policy, and one we&apos;re aiming to adopt
-          eventually.
-        </p>
-        <p className="mb-2">
-          <strong>The policy we&apos;re currently running:</strong> streaming
-          tweets from people who&apos;ve been mentioned in the community
-          archive.
-        </p>
-        <p className="mb-4">
-          <strong>The policy we&apos;re moving towards:</strong> only streaming
-          tweets written by people who have explicitly opted in.
-        </p>
-        <p className="mb-4">
-          The reasoning for this is that streaming only opted-in users would
-          severely affect utility at the beginning, as this would be very few
-          tweets.
-        </p>
-
-        <h3 className="mb-3 mt-6 text-xl font-semibold">
-          Will the stream be exhaustive?
-        </h3>
-        <p className="mb-4">
-          The stream won&apos;t be exhaustive because it only knows about tweets
-          if an extension user has seen them.
-        </p>
-
-        <h3 className="mb-3 mt-6 text-xl font-semibold">
-          Will others know what my feed looks like?
-        </h3>
-        <p className="mb-4">
-          No. We keep the ids of scrapers so we can detect and remove bad actors
-          but these are not public.
-        </p>
-      </div>
-
-      <h2 className="mb-4 mt-8 text-2xl font-semibold">
-        Browser Extension: How It Works
-      </h2>
-
-      <p className="mb-4">
-        Our browser extension is designed with privacy and consent as core
-        principles:
-      </p>
-
-      <ol className="my-5 list-inside list-decimal space-y-2 pl-4">
-        <li>
-          <strong>Explicit Opt-In Required</strong>: The extension only collects
-          tweets from users who have explicitly opted in through this website
-          after signing in with Twitter.
-        </li>
-        <li>
-          <strong>Public API Check</strong>: Before collecting any tweet, the
-          extension checks our public API to verify the user has opted in and
-          their consent is current.
-        </li>
-        <li>
-          <strong>Real-time Collection</strong>: When you post a public tweet,
-          users with the extension installed can automatically save it to the
-          Community Archive.
-        </li>
-        <li>
-          <strong>Distributed Preservation</strong>: This creates a distributed
-          network of tweet preservation, helping maintain historical records
-          even if tweets are later deleted.
-        </li>
-      </ol>
-
-      <h2 className="mb-4 mt-8 text-2xl font-semibold">Privacy Options</h2>
-
-      <p className="mb-4">
-        We offer several options to give you more control over your data:
-      </p>
-
-      <ol className="my-5 list-inside list-decimal space-y-2 pl-4">
-        <li>
-          <strong>Tweet Streaming Opt-In/Opt-Out</strong>: You can enable or
-          disable real-time tweet collection through the extension at any time
-          via your account settings.
-        </li>
-        <li>
-          <strong>Exclude Likes</strong>: You can opt to leave out your likes
-          when uploading your archive.
-        </li>
-        <li>
-          <strong>Date Filtering</strong>: You can choose to make only a
-          specific date range of your archive public.
-        </li>
-        <li>
-          <strong>Manual Deletion</strong>: We are planning to implement the
-          ability to delete specific tweets from the archive, but this feature
-          is not yet active.
-        </li>
-        <li>
-          <strong>Future Controls</strong>: We plan to implement more granular
-          permission settings in the future, such as allowing access to mutuals
-          or specific individuals.
-        </li>
-      </ol>
 
       <h2 className="mb-4 mt-8 text-2xl font-semibold">Contact Us</h2>
 
       <p className="mb-4">
-        {`If you have any questions or concerns about our data policy, please
-        don't hesitate to contact us.`}
-      </p>
-
-      <p className="mb-4">
-        You can reach out to us on Twitter at{' '}
+        If you have questions, privacy concerns, or need help removing data,
+        reach out to us on X at{' '}
         <a
           href="https://x.com/exgenesis"
           target="_blank"
@@ -286,29 +303,31 @@ export default function DataPolicyPage() {
         >
           @exgenesis
         </a>
-        . Or find us on{' '}
-        <a href="https://discord.gg/RArTGrUawX" className="text-brand">
+        , on{' '}
+        <a
+          href="https://discord.gg/RArTGrUawX"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-brand"
+        >
           Discord
-        </a>{' '}
-        or{' '}
+        </a>
+        , or on{' '}
         <a
           href="https://github.com/TheExGenesis/community-archive"
+          target="_blank"
+          rel="noopener noreferrer"
           className="text-brand"
         >
           GitHub
         </a>
-      </p>
-
-      <p className="mb-8">
-        By using the Community Archive, you acknowledge that you understand and
-        agree to this privacy policy.
+        .
       </p>
 
       <div className="mt-8 border-t border-border pt-6">
         <p className="text-md text-muted-foreground">
-          For more detailed information on the specific data fields processed
-          from your Twitter archive, including examples, please see our
-          documentation:{' '}
+          For more detailed information on the specific archive files processed
+          from your Twitter/X export, including examples, see{' '}
           <a
             href="https://github.com/TheExGenesis/community-archive/blob/main/docs/archive_data.md"
             target="_blank"

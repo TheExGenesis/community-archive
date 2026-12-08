@@ -42,6 +42,8 @@ import { capturePostHogEvent } from '@/lib/posthog'
 import { updateOptIn } from '@/lib/optInApi'
 import { deleteOwnArchiveFiles } from '@/lib/archiveStorageApi'
 import { updateDownloadArchiveVisibility } from '@/app/user/[account_id]/actions'
+import { OptInConsentDialog } from '@/components/OptInConsentDialog'
+import { CURRENT_TERMS_VERSION } from '@/lib/terms'
 
 interface ProfileContentProps {
   user: User
@@ -81,8 +83,13 @@ export default function ProfileContent({
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [deletingArchive, setDeletingArchive] = useState<string | null>(null)
+  const [deletingMode, setDeletingMode] = useState<
+    'delete_only' | 'delete_and_opt_out' | null
+  >(null)
   const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false)
   const [showOptOutDialog, setShowOptOutDialog] = useState(false)
+  const [showOptInDialog, setShowOptInDialog] = useState(false)
+  const [optInDialogError, setOptInDialogError] = useState<string | null>(null)
   const [optOutReason, setOptOutReason] = useState('')
   const [tweetsTabOpened, setTweetsTabOpened] = useState(false)
   const supabase = createBrowserClient()
@@ -106,8 +113,55 @@ export default function ProfileContent({
   }
 
   const handleOptInToggle = async (checked: boolean) => {
+    setError(null)
+    setSuccess(null)
+
+    if (checked) {
+      setOptInDialogError(null)
+      setShowOptInDialog(true)
+      return
+    }
+
     if (!beginPreferenceMutation()) return
 
+    try {
+      if (!twitterUsername) {
+        throw new Error(
+          'Twitter username not found. Please sign in with Twitter to manage opt-in settings.',
+        )
+      }
+
+      await updateOptIn({
+        username: twitterUsername,
+        optedIn: false,
+        termsVersion: CURRENT_TERMS_VERSION,
+        consentSource: 'profile_settings',
+      })
+
+      setOptInStatus(false)
+      setExplicitOptOut(false)
+      setSuccess('Successfully opted out from tweet streaming')
+      capturePostHogEvent('tweet_streaming_preference_updated', {
+        opted_in: false,
+      })
+
+      await logUserAction('opt_out_streaming')
+
+      // Skip router.refresh() — the only thing that changed is the optin row, and we
+      // already updated the local state above. Refreshing here re-mounts the whole
+      // server-rendered page, which the user perceives as a full reload.
+    } catch (err: any) {
+      setError(err.message || 'Failed to update opt-in status')
+      setOptInStatus(true) // Revert on error
+    } finally {
+      endPreferenceMutation()
+    }
+  }
+
+  const confirmOptIn = async () => {
+    if (!beginPreferenceMutation()) return
+
+    setOptInDialogError(null)
     setError(null)
     setSuccess(null)
 
@@ -120,29 +174,24 @@ export default function ProfileContent({
 
       await updateOptIn({
         username: twitterUsername,
-        optedIn: checked,
-        termsVersion: 'v1.0',
+        optedIn: true,
+        termsAccepted: true,
+        termsVersion: CURRENT_TERMS_VERSION,
+        consentSource: 'profile_settings',
       })
 
-      setOptInStatus(checked)
+      setOptInStatus(true)
       setExplicitOptOut(false)
-      setSuccess(
-        checked
-          ? 'Successfully opted in to tweet streaming'
-          : 'Successfully opted out from tweet streaming',
-      )
+      setShowOptInDialog(false)
+      setSuccess('Successfully opted in to tweet streaming')
       capturePostHogEvent('tweet_streaming_preference_updated', {
-        opted_in: checked,
+        opted_in: true,
       })
-
-      await logUserAction(checked ? 'opt_in' : 'opt_out_streaming')
-
-      // Skip router.refresh() — the only thing that changed is the optin row, and we
-      // already updated the local state above. Refreshing here re-mounts the whole
-      // server-rendered page, which the user perceives as a full reload.
+      // Authoritative 'opt_in' consent row is recorded server-side by /api/opt-in.
     } catch (err: any) {
-      setError(err.message || 'Failed to update opt-in status')
-      setOptInStatus(!checked) // Revert on error
+      const message = err.message || 'Failed to update opt-in status'
+      setOptInDialogError(message)
+      setError(message)
     } finally {
       endPreferenceMutation()
     }
@@ -202,7 +251,8 @@ export default function ProfileContent({
     await updateOptIn({
       username: twitterUsername,
       optedIn: false,
-      termsVersion: 'v1.0',
+      termsVersion: CURRENT_TERMS_VERSION,
+      consentSource: 'profile_settings',
       explicitOptOut: checked,
       optOutReason: checked
         ? optOutReason.trim() ||
@@ -342,17 +392,38 @@ export default function ProfileContent({
     }
   }
 
-  const handleDeleteAllArchives = async () => {
+  const handleDeleteAllArchives = async (alsoOptOut = false) => {
     if (!ownAccountId) {
       setError('Unable to identify user account')
       return
     }
 
     setDeletingArchive('all')
+    setDeletingMode(alsoOptOut ? 'delete_and_opt_out' : 'delete_only')
     setError(null)
     setSuccess(null)
 
+    let optOutSaved = false
     try {
+      if (alsoOptOut) {
+        // Persist explicit opt-out first so scraping is blocked immediately even
+        // if storage cleanup fails; the DB policy trigger also tombstones rows.
+        await persistOptOut(true)
+        optOutSaved = true
+        setExplicitOptOut(true)
+        setOptInStatus(false)
+        await deleteOwnArchiveFiles()
+
+        setShowDeleteAllDialog(false)
+        setSuccess('Data deleted and added to explicit opt-out list')
+        capturePostHogEvent('explicit_opt_out_confirmed', {
+          delete_archives: true,
+        })
+        await logUserAction('opt_out_and_delete')
+        router.refresh()
+        return
+      }
+
       await deleteArchive(supabase, ownAccountId)
       await deleteOwnArchiveFiles()
 
@@ -362,9 +433,14 @@ export default function ProfileContent({
       await logUserAction('delete_all_archives')
       router.refresh()
     } catch (err: any) {
-      setError(err.message || 'Failed to delete data')
+      setError(
+        optOutSaved
+          ? `Opt-out saved and scraping blocked, but data deletion failed: ${err.message || 'unknown error'}`
+          : err.message || 'Failed to delete data',
+      )
     } finally {
       setDeletingArchive(null)
+      setDeletingMode(null)
     }
   }
 
@@ -644,7 +720,7 @@ export default function ProfileContent({
             </DialogDescription>
           </DialogHeader>
           <ul className="list-disc space-y-1 pl-6 text-sm text-muted-foreground">
-            <li>All uploaded archives</li>
+            <li>All uploaded archives (including raw archive files in storage)</li>
             <li>All tweets, likes, followers, and following data</li>
             <li>Profile information</li>
             <li>Data added by the scraper or browser extension</li>
@@ -652,20 +728,80 @@ export default function ProfileContent({
           <p className="text-sm font-medium text-destructive">
             This action is irreversible.
           </p>
-          <DialogFooter className="gap-2 sm:gap-0">
+          {explicitOptOut ? (
+            <p className="text-sm text-muted-foreground">
+              You are already on the explicit opt-out list, so future public
+              tweets will not be collected.
+            </p>
+          ) : (
+            <div className="space-y-3 rounded-md border p-3 text-sm text-muted-foreground">
+              <p className="font-medium text-foreground">
+                Do you also want to opt out of future collection?
+              </p>
+              <p>
+                Deleting existing data alone does not opt you out. If you stay
+                opted in, future public tweets may still be collected
+                automatically.
+              </p>
+              <div>
+                <p className="font-medium text-foreground">
+                  Delete &amp; opt out
+                </p>
+                <p>
+                  Permanently delete all existing data and add you to the
+                  explicit opt-out list so future public tweets are not
+                  collected.
+                </p>
+              </div>
+              <div>
+                <p className="font-medium text-foreground">Delete data only</p>
+                <p>
+                  Permanently delete all existing data, but keep your current
+                  privacy preferences.
+                </p>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-end">
             <Button
               variant="outline"
               onClick={() => setShowDeleteAllDialog(false)}
+              disabled={deletingArchive === 'all'}
             >
               Cancel
             </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDeleteAllArchives}
-              disabled={deletingArchive === 'all'}
-            >
-              {deletingArchive === 'all' ? 'Deleting...' : 'Delete Everything'}
-            </Button>
+            {explicitOptOut ? (
+              <Button
+                variant="destructive"
+                onClick={() => handleDeleteAllArchives(false)}
+                disabled={deletingArchive === 'all'}
+              >
+                {deletingArchive === 'all'
+                  ? 'Deleting...'
+                  : 'Delete Everything'}
+              </Button>
+            ) : (
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={() => handleDeleteAllArchives(false)}
+                  disabled={deletingArchive === 'all'}
+                >
+                  {deletingMode === 'delete_only'
+                    ? 'Deleting...'
+                    : 'Delete data only'}
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => handleDeleteAllArchives(true)}
+                  disabled={deletingArchive === 'all'}
+                >
+                  {deletingMode === 'delete_and_opt_out'
+                    ? 'Deleting...'
+                    : 'Delete & opt out'}
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -742,6 +878,17 @@ export default function ProfileContent({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <OptInConsentDialog
+        isOpen={showOptInDialog}
+        onOpenChange={(open) => {
+          setShowOptInDialog(open)
+          if (!open) setOptInDialogError(null)
+        }}
+        onConfirm={confirmOptIn}
+        isLoading={isPreferenceSaving}
+        error={optInDialogError}
+      />
 
       {error && (
         <Alert variant="destructive">

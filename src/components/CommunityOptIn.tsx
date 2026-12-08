@@ -5,6 +5,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -17,12 +18,14 @@ import { updateOptIn } from '@/lib/optInApi'
 import { isTwitterIosInAppBrowser } from '@/lib/inAppBrowser'
 import OpenInSafariNotice from '@/components/OpenInSafariNotice'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog'
+import { CURRENT_TERMS_VERSION, DATA_POLICY_PATH } from '@/lib/terms'
 
 const INTENT_KEY = 'community-archive-opt-in'
 const MAX_INTENT_AGE = 30 * 60 * 1000
@@ -30,17 +33,9 @@ const THANKS = 'Thanks for opting in to the Community Archive!'
 export function OptInDisclosure() {
   return (
     <p>
-      This lets us keep and share your public tweets. You can always opt out
-      later. By opting in, you agree to our{' '}
-      <Link
-        href="/data-policy"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="underline"
-      >
-        <strong>Data Policy</strong>
-      </Link>
-      .
+      Opting in lets Community Archive preserve your public tweets and keep them
+      up to date daily in our public database and API, and you can opt out or
+      delete your data at any time.
     </p>
   )
 }
@@ -62,8 +57,16 @@ export function CommunityOptInProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [inTwitterIos, setInTwitterIos] = useState(false)
   const [confirmAfterReturn, setConfirmAfterReturn] = useState(false)
+  const [agreed, setAgreed] = useState(false)
+  const checkboxId = useId()
   const inFlight = useRef(false)
   const resumed = useRef(false)
+
+  useEffect(() => {
+    if (dialog === null) {
+      setAgreed(false)
+    }
+  }, [dialog])
 
   useEffect(() => {
     setInTwitterIos(isTwitterIosInAppBrowser())
@@ -86,7 +89,13 @@ export function CommunityOptInProvider({ children }: { children: ReactNode }) {
       throw new Error(
         'Your Twitter username is unavailable. Please sign in again.',
       )
-    await updateOptIn({ username, optedIn: true, termsVersion: 'v1.0' })
+    await updateOptIn({
+      username,
+      optedIn: true,
+      termsAccepted: true,
+      termsVersion: CURRENT_TERMS_VERSION,
+      consentSource: 'hero_opt_in',
+    })
     return true
   }
 
@@ -239,17 +248,40 @@ export function CommunityOptInProvider({ children }: { children: ReactNode }) {
         }}
       >
         <DialogContent>
-          <DialogTitle>
-            Opt in to the Community Archive to find yourself on the map!
-          </DialogTitle>
+          <DialogTitle>Opt in to Community Archive</DialogTitle>
           <DialogDescription asChild>
             <div>
               <OptInDisclosure />
             </div>
           </DialogDescription>
+          <div className="flex items-start space-x-3 rounded-md border p-3">
+            <Checkbox
+              id={checkboxId}
+              checked={agreed}
+              onCheckedChange={(checked) => setAgreed(checked === true)}
+              disabled={busy}
+              className="mt-0.5"
+            />
+            <label
+              htmlFor={checkboxId}
+              className="cursor-pointer select-none text-sm leading-snug"
+            >
+              I agree to the{' '}
+              <Link
+                href={DATA_POLICY_PATH}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-brand underline hover:no-underline"
+              >
+                Data Policy
+              </Link>
+              .
+            </label>
+          </div>
           {confirmAfterReturn && (
             <p className="text-sm font-medium text-foreground">
-              You&apos;re signed in — tap Opt In below to finish.
+              You&apos;re signed in — check the box and tap Opt In below to
+              finish.
             </p>
           )}
           {showOpenInSafari && <OpenInSafariNotice />}
@@ -266,7 +298,7 @@ export function CommunityOptInProvider({ children }: { children: ReactNode }) {
                 ? undefined
                 : 'bg-brand text-brand-foreground hover:bg-brand/90'
             }
-            disabled={busy}
+            disabled={busy || !agreed}
             onClick={() => void confirm(dialog === true)}
           >
             {busy

@@ -51,13 +51,15 @@ it('discloses consent before OAuth and saves pending intent only after confirmat
   renderFlow()
   fireEvent.click(screen.getByRole('button', { name: 'Opt in' }))
   expect(await screen.findByRole('dialog')).toHaveTextContent(
-    'Opt in to the Community Archive to find yourself on the map!',
+    'Opt in to Community Archive',
   )
   expect(screen.getByRole('link', { name: 'Data Policy' })).toHaveAttribute(
     'href',
     '/data-policy',
   )
+  expect(screen.getByRole('button', { name: 'Opt In' })).toBeDisabled()
   expect(signInWithOAuth).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('checkbox'))
   fireEvent.click(screen.getByRole('button', { name: 'Opt In' }))
   await waitFor(() =>
     expect(signInWithOAuth).toHaveBeenCalledWith({
@@ -86,7 +88,9 @@ it('completes consent after OAuth once and thanks the user without a second prom
       body: JSON.stringify({
         username: 'exampleuser',
         optedIn: true,
-        termsVersion: 'v1.0',
+        termsAccepted: true,
+        termsVersion: 'v2.0',
+        consentSource: 'hero_opt_in',
       }),
     }),
   )
@@ -104,11 +108,12 @@ it.each([null, { at: Date.now() - 31 * 60 * 1000 }])(
     renderFlow()
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent(
-      "You're signed in — tap Opt In below to finish.",
+      "You're signed in — check the box and tap Opt In below to finish.",
     )
     expect(fetchMock).not.toHaveBeenCalled()
     expect(replace).toHaveBeenCalledWith('/?findme=1')
 
+    fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(screen.getByRole('button', { name: 'Opt In' }))
     await screen.findByText('Thanks for opting in to the Community Archive!')
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -149,6 +154,7 @@ it('prompts Twitter for iPhone in-app browser users to open in Safari with a cop
     expect(writeText).toHaveBeenCalledWith(window.location.href)
     expect(signInWithOAuth).not.toHaveBeenCalled()
 
+    fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(
       screen.getByRole('button', { name: 'Try signing in here anyway' }),
     )
@@ -182,6 +188,7 @@ it('simulates the whole shared login and consent without OAuth or a consent writ
   })
   expect(screen.getByText('Account menu: signed out')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Opt in' }))
+  fireEvent.click(await screen.findByRole('checkbox'))
   fireEvent.click(
     await screen.findByRole('button', { name: 'Opt In' }),
   )
@@ -207,6 +214,7 @@ it('reports a failed consent write without thanking the user', async () => {
   })
   renderFlow()
   fireEvent.click(screen.getByRole('button', { name: 'Opt in' }))
+  fireEvent.click(await screen.findByRole('checkbox'))
   fireEvent.click(
     await screen.findByRole('button', { name: 'Opt In' }),
   )

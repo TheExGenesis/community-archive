@@ -1,10 +1,13 @@
 'use client'
 import { usePreviewSession } from '@/components/PreviewSession'
 import type { MapLookup } from '@/lib/hexMap/gateway'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { createBrowserClient } from '@/utils/supabase'
 import { OptInDisclosure, useCommunityOptIn } from '@/components/CommunityOptIn'
+import { Checkbox } from '@/components/ui/checkbox'
+import { DATA_POLICY_PATH } from '@/lib/terms'
 import { mapUrl } from '@/lib/hexMap/version'
 import styles from './hero.module.css'
 import { parseMapUsernames } from '@/lib/hexMap/usernames'
@@ -37,6 +40,8 @@ export default function WhereAmI({
   const [name, setName] = useState('')
   const [result, setResult] = useState<Result | null>(null)
   const [busy, setBusy] = useState(false)
+  const [agreedToPolicy, setAgreedToPolicy] = useState(false)
+  const policyCheckboxId = useId()
   const pending = useRef<AbortController | null>(null)
   const generation = useRef(0)
   const callback = useRef(onLocated)
@@ -50,6 +55,7 @@ export default function WhereAmI({
     cancel()
     setBusy(false)
     setResult(null)
+    setAgreedToPolicy(false)
     setName('')
     callback.current([])
   }, [cancel])
@@ -272,9 +278,35 @@ export default function WhereAmI({
             (result?.status === 'sign_in' || result?.status === 'opt_in') && (
               <>
                 <OptInDisclosure />
+                <div className="my-2 flex items-start space-x-2 text-left">
+                  <Checkbox
+                    id={policyCheckboxId}
+                    checked={agreedToPolicy}
+                    onCheckedChange={(checked) =>
+                      setAgreedToPolicy(checked === true)
+                    }
+                    className="mt-0.5"
+                  />
+                  <label
+                    htmlFor={policyCheckboxId}
+                    className="cursor-pointer select-none text-xs leading-snug"
+                  >
+                    I agree to the{' '}
+                    <Link
+                      href={DATA_POLICY_PATH}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline"
+                    >
+                      Data Policy
+                    </Link>
+                    .
+                  </label>
+                </div>
                 {optIn.error && <p role="alert">{optIn.error}</p>}
                 <button
                   type="button"
+                  disabled={!agreedToPolicy}
                   onClick={() => void optIn.confirm(true)}
                   className={styles.finderAction}
                 >

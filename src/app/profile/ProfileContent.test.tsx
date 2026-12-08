@@ -139,12 +139,14 @@ describe('ProfileContent opt-in preference', () => {
       name: /opt-in to tweet streaming/i,
     })
     fireEvent.click(optInSwitch)
+    fireEvent.click(await screen.findByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Opt in' }))
 
     expect(
-      await screen.findByText(
+      await screen.findAllByText(
         'Too many requests. Please wait 1 minute and try again.',
       ),
-    ).toBeInTheDocument()
+    ).not.toHaveLength(0)
     expect(optInSwitch).not.toBeChecked()
     await waitFor(() => expect(optInSwitch).toBeEnabled())
   })
@@ -164,7 +166,10 @@ describe('ProfileContent opt-in preference', () => {
       name: /opt-in to tweet streaming/i,
     })
     fireEvent.click(optInSwitch)
-    fireEvent.click(optInSwitch)
+    fireEvent.click(await screen.findByRole('checkbox'))
+    const confirmButton = screen.getByRole('button', { name: 'Opt in' })
+    fireEvent.click(confirmButton)
+    fireEvent.click(confirmButton)
 
     expect(mockFetch).toHaveBeenCalledTimes(1)
     expect(optInSwitch).toBeDisabled()
@@ -218,7 +223,7 @@ describe('ProfileContent opt-in preference', () => {
       screen.getByRole('button', { name: /delete all your data/i }),
     )
     await interaction.click(
-      screen.getByRole('button', { name: 'Delete Everything' }),
+      screen.getByRole('button', { name: 'Delete data only' }),
     )
 
     await screen.findByText('All data deleted successfully')
@@ -229,6 +234,41 @@ describe('ProfileContent opt-in preference', () => {
     expect(mockStorageFrom).not.toHaveBeenCalled()
     expect(mockLogInsert).toHaveBeenCalledWith(
       expect.objectContaining({ account_id: '123' }),
+    )
+  })
+
+  it('offers opting out from the Delete All Your Data dialog', async () => {
+    mockFetch
+      .mockResolvedValueOnce(new Response('{}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{"removed":1}', { status: 200 }))
+    render(<ProfileContent user={user} initialOptInData={null} archives={[]} />)
+
+    const interaction = userEvent.setup()
+    await interaction.click(screen.getByRole('tab', { name: 'My Archives' }))
+    await interaction.click(
+      screen.getByRole('button', { name: /delete all your data/i }),
+    )
+    expect(
+      screen.getByText(/do you also want to opt out of future collection/i),
+    ).toBeVisible()
+    await interaction.click(
+      screen.getByRole('button', { name: 'Delete & opt out' }),
+    )
+
+    await screen.findByText('Data deleted and added to explicit opt-out list')
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toMatchObject({
+      username: 'exampleuser',
+      optedIn: false,
+      explicitOptOut: true,
+    })
+    expect(mockFetch).toHaveBeenNthCalledWith(2, '/api/archive', {
+      method: 'DELETE',
+    })
+    expect(mockLogInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        account_id: '123',
+        action_type: 'opt_out_and_delete',
+      }),
     )
   })
 
@@ -487,7 +527,7 @@ describe('ProfileContent data deletion', () => {
       screen.getByRole('button', { name: 'Delete All Your Data' }),
     )
     await userEvent.click(
-      screen.getByRole('button', { name: 'Delete Everything' }),
+      screen.getByRole('button', { name: 'Delete data only' }),
     )
   }
 

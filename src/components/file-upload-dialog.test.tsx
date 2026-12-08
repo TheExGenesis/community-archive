@@ -92,6 +92,7 @@ test('shows one concise upload status while progress is active', async () => {
       archive={archive}
     />,
   )
+  await user.click(screen.getByRole('checkbox'))
   await user.click(screen.getByRole('button', { name: 'Upload' }))
 
   expect(
@@ -122,6 +123,8 @@ test('saves archive-only before starting the upload', async () => {
   expect(
     await screen.findByLabelText('Collection after this upload'),
   ).toHaveValue('archive-only')
+  expect(screen.getByRole('button', { name: 'Upload' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('checkbox'))
   await userEvent.click(screen.getByRole('button', { name: 'Upload' }))
   expect(saveCollectionPreference).toHaveBeenCalledWith('42', false)
   expect(order).toEqual(['preference', 'upload'])
@@ -139,6 +142,7 @@ test('does not upload when saving consent fails', async () => {
       archive={archive}
     />,
   )
+  await userEvent.click(screen.getByRole('checkbox'))
   await userEvent.click(screen.getByRole('button', { name: 'Upload' }))
   expect(
     await screen.findByText('Could not save collection settings'),
@@ -164,6 +168,7 @@ test('preserves the existing reupload choice and allows an affirmative change', 
   expect(select).toHaveValue('ongoing')
   await userEvent.selectOptions(select, 'archive-only')
   expect(select).toHaveValue('archive-only')
+  await userEvent.click(screen.getByRole('checkbox'))
   await userEvent.click(screen.getByRole('button', { name: 'Upload' }))
   expect(saveCollectionPreference).toHaveBeenCalledWith('42', false)
 })

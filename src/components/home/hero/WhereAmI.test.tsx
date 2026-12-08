@@ -53,9 +53,11 @@ it('shows the requested disclosure before proceeding straight to Twitter', async
     'Opt in to the Community Archive to find yourself on the map!',
   )
   expect(
-    screen.getByText(/lets us keep and share your public tweets/),
+    screen.getByText(/preserve your public tweets/),
   ).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Opt In' })).toBeDisabled()
   expect(signInWithOAuth).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('checkbox'))
   fireEvent.click(screen.getByRole('button', { name: 'Opt In' }))
   await waitFor(() =>
     expect(signInWithOAuth).toHaveBeenCalledWith({
@@ -85,6 +87,7 @@ it('simulates one consent action, plots a public member, and resets on sign-out'
     target: { value: 'exgenesis' },
   })
   submit()
+  fireEvent.click(await screen.findByRole('checkbox'))
   fireEvent.click(await screen.findByRole('button', { name: 'Opt In' }))
   await screen.findByText('@exgenesis is here.')
   expect(
@@ -274,6 +277,7 @@ it('plots immediately after the signed-in visitor saves consent', async () => {
     </CommunityOptInProvider>,
   )
   submit()
+  fireEvent.click(await screen.findByRole('checkbox'))
   fireEvent.click(await screen.findByRole('button', { name: 'Opt In' }))
   await screen.findByText('You are here, @me_one.')
   expect(onLocated).toHaveBeenLastCalledWith([{ username: 'me_one', cell: 4 }])

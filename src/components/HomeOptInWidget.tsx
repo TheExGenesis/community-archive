@@ -9,6 +9,8 @@ import { Card, CardContent } from '@/components/ui/card'
 import { useAuthAndArchive } from '@/hooks/useAuthAndArchive'
 import { createBrowserClient } from '@/utils/supabase'
 import { Users, CheckCircle } from 'lucide-react'
+import { OptInConsentDialog } from '@/components/OptInConsentDialog'
+import { CURRENT_TERMS_VERSION } from '@/lib/terms'
 
 export default function HomeOptInWidget() {
   const router = useRouter()
@@ -19,6 +21,7 @@ export default function HomeOptInWidget() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [checkingStatus, setCheckingStatus] = useState(true)
+  const [showConsentDialog, setShowConsentDialog] = useState(false)
   const supabase = createBrowserClient()
 
   // Get Twitter info from authenticated user metadata
@@ -99,7 +102,9 @@ export default function HomeOptInWidget() {
           username: twitterUsername.toLowerCase(),
           twitterUserId: twitterUserId || null,
           optedIn: true,
-          termsVersion: 'v1.0',
+          termsAccepted: true,
+          termsVersion: CURRENT_TERMS_VERSION,
+          consentSource: 'home_widget',
         }),
       })
 
@@ -110,6 +115,7 @@ export default function HomeOptInWidget() {
       }
 
       setIsOptedIn(true)
+      setShowConsentDialog(false)
       setSuccess('Successfully opted in to tweet streaming!')
       router.refresh()
     } catch (err: any) {
@@ -242,13 +248,27 @@ export default function HomeOptInWidget() {
         )}
 
         <Button
-          onClick={handleOptIn}
+          onClick={() => {
+            setError('')
+            setShowConsentDialog(true)
+          }}
           disabled={isLoading}
           className="bg-brand text-brand-foreground hover:bg-brand/90"
         >
           <Users className="mr-2 h-4 w-4" />
           {isLoading ? 'Processing...' : 'Opt In to Tweet Streaming'}
         </Button>
+
+        <OptInConsentDialog
+          isOpen={showConsentDialog}
+          onOpenChange={(open) => {
+            setShowConsentDialog(open)
+            if (!open) setError('')
+          }}
+          onConfirm={handleOptIn}
+          isLoading={isLoading}
+          error={error || null}
+        />
       </CardContent>
     </Card>
   )

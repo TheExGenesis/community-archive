@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useId } from 'react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -33,6 +34,7 @@ import {
   saveCollectionPreference,
 } from '@/lib/collectionPreference'
 import { capturePostHogEvent } from '@/lib/posthog'
+import { CURRENT_TERMS_VERSION, DATA_POLICY_PATH } from '@/lib/terms'
 
 interface FileUploadDialogState {
   showAdvancedOptions: boolean
@@ -94,6 +96,8 @@ export function FileUploadDialog({
     }
   }, [isOpen, archive])
   const [state, setState] = useState<FileUploadDialogState>(initialState)
+  const [agreedToPolicy, setAgreedToPolicy] = useState(false)
+  const policyCheckboxId = useId()
   const [archiveStats, setArchiveStats] = useState<ArchiveStats>(() =>
     calculateArchiveStats(archive),
   )
@@ -130,7 +134,7 @@ export function FileUploadDialog({
     }
 
   const handleUpload = async () => {
-    if (!collectionLoaded) return
+    if (!collectionLoaded || !agreedToPolicy) return
     setState((prev) => ({ ...prev, uploadStatus: 'uploading', error: null }))
     const options: UploadOptions = {
       keepPrivate: false,
@@ -164,6 +168,40 @@ export function FileUploadDialog({
           setState((prev) => ({ ...prev, progress: progressUpdate })),
         archiveWithOptions,
       )
+      // Record consent paper trail in user_action_log (best-effort so a log
+      // hiccup never obscures an already-completed archive upload).
+      try {
+        if (supabase?.auth?.getUser && supabase?.from) {
+          const {
+            data: { user },
+          } = await supabase.auth.getUser()
+          const accountId =
+            archiveWithOptions.account?.[0]?.account?.accountId ?? null
+          const { error: logError } = await supabase
+            .from('user_action_log')
+            .insert({
+              account_id: accountId,
+              user_id: user?.id ?? null,
+              action_type: 'archive_upload_consent',
+              metadata: {
+                username: archiveStats.username,
+                terms_version: CURRENT_TERMS_VERSION,
+                terms_accepted: true,
+                accepted_at: new Date().toISOString(),
+                upload_likes: state.uploadLikes,
+                start_date: dateRange.start.toISOString(),
+                end_date: dateRange.end.toISOString(),
+                tweet_count: filteredStats.tweetCount,
+                likes_count: state.uploadLikes ? filteredStats.likesCount : 0,
+              } as unknown as never,
+            })
+          if (logError) {
+            console.warn('archive_upload_consent log failed:', logError)
+          }
+        }
+      } catch (logErr) {
+        console.warn('archive_upload_consent log threw:', logErr)
+      }
       const stats = {
         uploadedTweets: filteredStats.tweetCount,
         uploadedLikes: state.uploadLikes ? filteredStats.likesCount : 0,
@@ -195,6 +233,7 @@ export function FileUploadDialog({
 
   const resetDialog = () => {
     setState(initialState)
+    setAgreedToPolicy(false)
     onClose()
   }
 
@@ -267,10 +306,15 @@ export function FileUploadDialog({
                   Important Notice Regarding Twitter Circle Tweets:
                 </p>
                 <p className="text-sm">
-                  Your archive may contain tweets from before October 31, 2023.
-                  Any Twitter Circle tweets from this period will be treated as
-                  public tweets and will be visible to everyone in this archive.
-                  By proceeding, you acknowledge this.
+                  Your archive includes tweets from before October 31, 2023. We
+                  do not currently detect or filter out Twitter Circle tweets
+                  and do not have firm plans to — any Circle tweets in this
+                  archive will be published publicly. If you don&apos;t want
+                  Circle tweets included, cancel and{' '}
+                  <Link href="/opt-in" className="font-medium underline">
+                    opt in
+                  </Link>{' '}
+                  instead (opt-in only collects public tweets).
                 </p>
               </div>
             )}
@@ -402,15 +446,38 @@ export function FileUploadDialog({
               )}
             </div>
 
-            {/* Privacy Policy Link */}
-            <div className="mt-4 text-center text-sm">
-              <Link
-                href="/data-policy"
-                className="text-primary"
-                target="_blank"
-              >
-                Read our Data Policy
-              </Link>
+            {/* Data Policy Consent */}
+            <div className="mt-4 space-y-2 rounded-md border p-3 text-sm">
+              <p className="text-xs text-muted-foreground">
+                Uploading adds your selected archive data to our public
+                database, API, and bulk downloads, and you can delete your data
+                or opt out at any time.
+              </p>
+              <div className="flex items-start space-x-2.5 pt-1">
+                <Checkbox
+                  id={policyCheckboxId}
+                  checked={agreedToPolicy}
+                  onCheckedChange={(checked) =>
+                    setAgreedToPolicy(checked === true)
+                  }
+                  className="mt-0.5"
+                />
+                <label
+                  htmlFor={policyCheckboxId}
+                  className="cursor-pointer select-none text-sm leading-snug"
+                >
+                  I agree to the{' '}
+                  <Link
+                    href={DATA_POLICY_PATH}
+                    className="text-brand underline hover:no-underline"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Data Policy
+                  </Link>
+                  .
+                </label>
+              </div>
             </div>
           </div>
         ) : state.uploadStatus === 'uploading' ? (
@@ -468,10 +535,13 @@ export function FileUploadDialog({
         <DialogFooter>
           {state.uploadStatus === 'not_started' && (
             <>
-              <Button variant="outline" onClick={onClose}>
+              <Button variant="outline" onClick={resetDialog}>
                 Cancel
               </Button>
-              <Button onClick={handleUpload} disabled={!collectionLoaded}>
+              <Button
+                onClick={handleUpload}
+                disabled={!collectionLoaded || !agreedToPolicy}
+              >
                 Upload
               </Button>
             </>

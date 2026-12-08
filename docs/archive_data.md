@@ -9,7 +9,7 @@ If you want to be 100% sure about your privacy, you can remove everything else f
 | tweets.js          | Tweet data, including text, timestamps, and metadata   | Core content for user's timeline                   |
 | following.js       | List of accounts user follows                          | Show user's network, interests                     |
 | follower.js        | List of accounts following user                        | Show user's influence, popularity                  |
-| account.js         | Basic account info like email, username, creation date | Identify user, show account age                    |
+| account.js         | Basic account info like username and creation date (`email` is stripped locally in your browser before upload) | Identify user, show account age |
 | profile.js         | User's profile data like bio, location, avatar         | Display user info in UI                            |
 | note-tweet.js      | Full text of long tweets                               | Complete content for tweets truncated in tweets.js |
 | community-tweet.js | Tweets from twitter communities, which are all public  | Same reason as we need other tweets                |

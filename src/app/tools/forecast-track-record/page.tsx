@@ -1,18 +1,18 @@
 import type { Metadata } from 'next'
-import { requireAdmin } from '@/app/admin/data'
 import { MUTED, SERIF } from '@/components/portal/styles'
 import ForecastReport from './ForecastReport'
 
-export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {
   title: 'Forecast track record · Community Archive',
+  description:
+    'Forecasts members made in their tweets, checked against what happened and scored per author.',
   robots: { index: false, follow: false },
 }
 
-// Admin-only: the report grades named members. Its data comes from ./data,
-// which checks admin access again.
-export default async function ForecastTrackRecordPage() {
-  await requireAdmin('/tools/forecast-track-record')
+// Unlisted: open to anyone with the link, absent from the navigation for
+// non-admins and from search engines. The page is static; its data comes from
+// ./data.
+export default function ForecastTrackRecordPage() {
   return (
     <main className="min-h-screen bg-zinc-100/80 dark:bg-transparent">
       <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-6">
@@ -21,7 +21,7 @@ export default async function ForecastTrackRecordPage() {
         </h1>
         <p className={`mb-[18px] text-[13px] ${MUTED}`}>
           Forecasts members made in their tweets, checked against what happened
-          and scored per author. Admins only.
+          and scored per author.
         </p>
         <ForecastReport />
       </div>

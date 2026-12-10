@@ -29,15 +29,10 @@ export default function ForecastReport() {
   useEffect(() => {
     const controller = new AbortController()
     void fetch('/tools/forecast-track-record/data', {
-      cache: 'no-store',
       credentials: 'same-origin',
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (response.status === 401)
-          throw new Error(
-            'Your session has ended. Sign in again to see this report.',
-          )
         if (!response.ok) throw new Error(LOAD_ERROR)
         const report = (await response.json().catch(() => undefined)) as unknown
         if (report === undefined) throw new Error(LOAD_ERROR)

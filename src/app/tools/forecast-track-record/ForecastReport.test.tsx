@@ -137,7 +137,7 @@ describe('ForecastReport', () => {
     ])
   })
 
-  it('explains an empty store, an ended session and a failed load', async () => {
+  it('explains an empty store and a failed load', async () => {
     fetchMock.mockResolvedValueOnce(respond(null))
     const first = render(<ForecastReport />)
     expect(
@@ -145,9 +145,11 @@ describe('ForecastReport', () => {
     ).toBeInTheDocument()
     first.unmount()
 
-    fetchMock.mockResolvedValueOnce(respond({}, 401))
+    fetchMock.mockResolvedValueOnce(respond({}, 503))
     const second = render(<ForecastReport />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sign in again')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'could not be loaded',
+    )
     second.unmount()
 
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))

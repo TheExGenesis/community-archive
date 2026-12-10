@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { getDisplayUsername, requireAdmin } from '@/app/admin/data'
+import { getLocalAdminPreview } from '@/lib/localAdminPreview'
 import { UNLISTED_POSTS } from '@/lib/unlistedPosts'
 import { MUTED, SERIF } from '@/components/portal/styles'
 import { UnlistedDirectoryClient } from './UnlistedDirectoryClient'
@@ -17,8 +18,10 @@ export const metadata: Metadata = {
 }
 
 export default async function AdminUnlistedDirectoryPage() {
-  const { user } = await requireAdmin('/admin/unlisted')
-  const twitterUsername = getDisplayUsername(user)
+  const isLocalAdminPreview = (await getLocalAdminPreview()) === 'admin'
+  const twitterUsername = isLocalAdminPreview
+    ? null
+    : getDisplayUsername((await requireAdmin('/admin/unlisted')).user)
 
   return (
     <main className="min-h-screen bg-zinc-100/80 dark:bg-transparent">
@@ -45,6 +48,8 @@ export default async function AdminUnlistedDirectoryPage() {
           </div>
           {twitterUsername ? (
             <Badge variant="secondary">@{twitterUsername}</Badge>
+          ) : isLocalAdminPreview ? (
+            <Badge variant="secondary">Local admin</Badge>
           ) : null}
         </div>
 

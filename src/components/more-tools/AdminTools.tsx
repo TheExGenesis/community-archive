@@ -7,8 +7,8 @@ import { getAdminTools } from '@/lib/navigation'
 /** Admin research tools. /more-tools stays a static public page; this section
  *  appears once the navigation audience check says the viewer is an admin. */
 export function AdminTools() {
-  const { isAdmin } = useNavigationAudience()
-  if (!isAdmin) return null
+  const { isAdmin, localPreview } = useNavigationAudience()
+  if (!isAdmin && localPreview !== 'admin') return null
   return (
     <section className="mt-10" aria-labelledby="admin-tools-heading">
       <h2

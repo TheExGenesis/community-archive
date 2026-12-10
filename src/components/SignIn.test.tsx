@@ -1,21 +1,33 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import SignIn from './SignIn'
 
 const push = jest.fn()
 const signInWithOAuth = jest.fn()
+const setView = jest.fn()
+let mockSearchParams = new URLSearchParams()
+let mockPreviewState = {
+  enabled: false,
+  view: 'actual' as 'actual' | 'signed-in' | 'signed-out',
+  setView,
+}
+let mockUserMetadata: {
+  provider_id: string | null
+  user_name: string | null
+  avatar_url: string | null
+} | null = null
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => mockSearchParams,
 }))
 jest.mock('@/components/NavigationAudience', () => ({
   useNavigationAudience: () => ({ localPreview: null }),
 }))
 jest.mock('@/components/PreviewSession', () => ({
-  usePreviewSession: () => ({ enabled: false, setView: jest.fn() }),
+  usePreviewSession: () => mockPreviewState,
 }))
 jest.mock('@/hooks/useAuthAndArchive', () => ({
-  useAuthAndArchive: () => ({ userMetadata: null }),
+  useAuthAndArchive: () => ({ userMetadata: mockUserMetadata }),
 }))
 jest.mock('@/utils/supabase', () => ({
   createBrowserClient: () => ({
@@ -25,12 +37,34 @@ jest.mock('@/utils/supabase', () => ({
 
 describe('SignIn in-app browser prompt', () => {
   const originalUa = navigator.userAgent
+  const originalStagingFlag = process.env.NEXT_PUBLIC_ENABLE_STAGING_DEV_LOGIN
+  const originalSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const originalFetch = global.fetch
+
+  beforeEach(() => {
+    mockSearchParams = new URLSearchParams()
+    mockPreviewState = { enabled: false, view: 'actual', setView }
+    mockUserMetadata = null
+    delete process.env.NEXT_PUBLIC_ENABLE_STAGING_DEV_LOGIN
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL
+  })
 
   afterEach(() => {
     Object.defineProperty(navigator, 'userAgent', {
       configurable: true,
       value: originalUa,
     })
+    if (originalStagingFlag === undefined) {
+      delete process.env.NEXT_PUBLIC_ENABLE_STAGING_DEV_LOGIN
+    } else {
+      process.env.NEXT_PUBLIC_ENABLE_STAGING_DEV_LOGIN = originalStagingFlag
+    }
+    if (originalSupabaseUrl === undefined) {
+      delete process.env.NEXT_PUBLIC_SUPABASE_URL
+    } else {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = originalSupabaseUrl
+    }
+    global.fetch = originalFetch
     jest.clearAllMocks()
   })
 
@@ -75,6 +109,67 @@ describe('SignIn in-app browser prompt', () => {
 
     expect(
       screen.queryByText('Open in Safari to sign in with X'),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /Sign in/i }),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps dev/staging admin login available on /login even when Preview view is simulated signed-in', async () => {
+    process.env.NEXT_PUBLIC_ENABLE_STAGING_DEV_LOGIN = 'true'
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://staging-example.supabase.co'
+    mockSearchParams = new URLSearchParams('redirect=/admin/unlisted')
+    mockPreviewState = { enabled: true, view: 'signed-in', setView }
+    mockUserMetadata = {
+      user_name: 'preview_user',
+      provider_id: null,
+      avatar_url: null,
+    }
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true }),
+    })
+    global.fetch = fetchMock as typeof fetch
+
+    render(<SignIn fullPage />)
+
+    const picker = screen.getByRole('combobox', {
+      name: /Pick dev or staging user/i,
+    })
+    expect(picker).toHaveValue('xiq_dev')
+    expect(
+      screen.getByText(/Preview view is set to simulated sign-in/i),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in as XIQ Dev' }))
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/auth/dev-login',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({
+            username: 'xiq_dev',
+            providerId: 'mock_xiq',
+            displayName: 'XIQ Dev',
+          }),
+        }),
+      )
+    })
+    expect(setView).toHaveBeenCalledWith('actual')
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('never exposes dev/staging user picker against the production Supabase host', () => {
+    process.env.NEXT_PUBLIC_ENABLE_STAGING_DEV_LOGIN = 'true'
+    process.env.NEXT_PUBLIC_SUPABASE_URL =
+      'https://fabxmporizzqflnftavs.supabase.co'
+    mockSearchParams = new URLSearchParams('redirect=/admin/unlisted')
+
+    render(<SignIn fullPage />)
+
+    expect(
+      screen.queryByRole('combobox', { name: /Pick dev or staging user/i }),
     ).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: /Sign in/i }),

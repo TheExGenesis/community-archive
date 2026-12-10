@@ -10,8 +10,8 @@ import { UNLISTED_POSTS } from '@/lib/unlistedPosts'
  * keeping /research completely static and hiding unlisted posts from public nav.
  */
 export function AdminUnlistedShortcut() {
-  const { isAdmin } = useNavigationAudience()
-  if (!isAdmin) return null
+  const { isAdmin, localPreview } = useNavigationAudience()
+  if (!isAdmin && localPreview !== 'admin') return null
 
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed border-zinc-300 bg-white/70 px-4 py-2.5 text-sm dark:border-[#323238] dark:bg-[#1b1b1e]/70">

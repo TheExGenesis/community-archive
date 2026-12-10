@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
 import { checkIsAdmin } from '@/app/admin/data'
+import { getLocalAdminPreview } from '@/lib/localAdminPreview'
 
 export const dynamic = 'force-dynamic'
 
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic'
  * directory: non-admins get 404, while admins are redirected to `/admin/unlisted`.
  */
 export default async function UnlistedIndexGuardPage() {
-  if (await checkIsAdmin()) {
+  if ((await getLocalAdminPreview()) === 'admin' || (await checkIsAdmin())) {
     redirect('/admin/unlisted')
   }
   notFound()

@@ -93,8 +93,8 @@ export async function POST(request: NextRequest) {
     const displayName =
       (body.displayName as string | undefined) ?? stagingConfig.displayName
 
-    const email = isDevelopment()
-      ? (body.email ?? stagingConfig.email)
+    const email = body.email
+      ? body.email
       : body.username
         ? `${username}@${STAGING_EMAIL_DOMAIN}`
         : stagingConfig.email

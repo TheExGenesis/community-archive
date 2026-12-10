@@ -72,8 +72,8 @@ export function NavigationAudienceProvider({
 }
 
 export function AdminNavigationLink() {
-  const { isAdmin } = useContext(NavigationAudienceContext)
-  if (!isAdmin) return null
+  const { isAdmin, localPreview } = useNavigationAudience()
+  if (!isAdmin && localPreview !== 'admin') return null
 
   return (
     <Link

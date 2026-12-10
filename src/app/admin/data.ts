@@ -104,7 +104,8 @@ const isKnownProductionSupabase = () =>
   false
 
 const isStagingAdminAccessEnabled = () =>
-  process.env.ENABLE_STAGING_DEV_LOGIN === 'true' &&
+  (process.env.ENABLE_STAGING_DEV_LOGIN === 'true' ||
+    process.env.NODE_ENV === 'development') &&
   process.env.ALLOW_STAGING_ADMIN_ON_PROD_SUPABASE !== 'true' &&
   !isKnownProductionSupabase()
 

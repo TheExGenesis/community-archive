@@ -37,13 +37,36 @@ export function LocalAdminMenu({ active }: { active: boolean }) {
           {active ? 'Local admin preview' : 'Local preview is signed out'}
         </p>
         <p className="text-muted-foreground">
-          Browse Birdseye as an admin. This local preview does not grant
-          production write access.
+          Browse read-only admin previews locally. This local preview does not
+          grant production write access.
         </p>
         {active && (
-          <Link href="/birdseye" className="block font-semibold text-brand">
-            Choose a Birdseye profile →
-          </Link>
+          <div className="space-y-1.5">
+            <Link
+              href="/admin/unlisted"
+              className="block font-semibold text-brand hover:underline"
+            >
+              Unlisted posts →
+            </Link>
+            <Link
+              href="/admin/bulletin"
+              className="block font-semibold text-brand hover:underline"
+            >
+              Bulletin runs →
+            </Link>
+            <Link
+              href="/admin/backfill"
+              className="block font-semibold text-brand hover:underline"
+            >
+              Backfill progress →
+            </Link>
+            <Link
+              href="/birdseye"
+              className="block font-semibold text-brand hover:underline"
+            >
+              Choose a Birdseye profile →
+            </Link>
+          </div>
         )}
         <button
           disabled={busy}

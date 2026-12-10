@@ -17,11 +17,12 @@ export function EpistemicStatusBanner({
   createdAt,
   dataNote = 'Based on Community Archive data',
 }: EpistemicStatusBannerProps) {
-  const { isAdmin } = useNavigationAudience()
+  const { isAdmin, localPreview } = useNavigationAudience()
+  const canViewAdmin = isAdmin || localPreview === 'admin'
 
   return (
     <div className="mb-7 space-y-3">
-      {isAdmin ? (
+      {canViewAdmin ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-[#a7a7b4]">
           <Link
             href="/admin/unlisted"

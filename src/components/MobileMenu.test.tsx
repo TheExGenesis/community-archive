@@ -4,6 +4,11 @@ import MobileMenu from './MobileMenu'
 import type { SessionAccount } from '@/hooks/useAuthAndArchive'
 
 const mockSignOut = jest.fn()
+let mockAudience = { isAdmin: false, localPreview: null as 'admin' | 'signed-out' | null }
+
+jest.mock('@/components/NavigationAudience', () => ({
+  useNavigationAudience: () => mockAudience,
+}))
 
 jest.mock('@/hooks/useAuthAndArchive', () => ({
   useAuthAndArchive: () => ({
@@ -51,4 +56,22 @@ test('uses the signed-in avatar and links Profile separately from Settings', asy
     'href',
     '/settings',
   )
+  expect(
+    screen.queryByRole('menuitem', { name: 'Admin dashboard' }),
+  ).not.toBeInTheDocument()
+})
+
+test('shows admin dashboard and unlisted posts links inside account menu for admins', async () => {
+  mockAudience = { isAdmin: true, localPreview: null }
+  const user = userEvent.setup()
+  render(<MobileMenu />)
+
+  await user.click(screen.getByRole('button', { name: 'Open account menu' }))
+
+  expect(
+    screen.getByRole('menuitem', { name: 'Admin dashboard' }),
+  ).toHaveAttribute('href', '/admin')
+  expect(
+    screen.getByRole('menuitem', { name: 'Unlisted posts' }),
+  ).toHaveAttribute('href', '/admin/unlisted')
 })

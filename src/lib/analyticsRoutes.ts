@@ -75,6 +75,7 @@ export const analyticsRoutes = {
   '/admin/bulletin': ['admin_opportunities', 'admin'],
   '/admin/unlisted': ['admin_unlisted', 'admin'],
   '/unlisted': ['unlisted_index', 'admin'],
+  '/unlisted/tpot-contemplative-waves': ['unlisted_post', 'product'],
   '/unlisted/posting-consistency': ['unlisted_post', 'product'],
   '/unlisted/tpot-funding-case': ['unlisted_post', 'product'],
   '/unlisted/[slug]': ['unlisted_post', 'product'],

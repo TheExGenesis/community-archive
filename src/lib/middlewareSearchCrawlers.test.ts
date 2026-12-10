@@ -68,14 +68,32 @@ describe('search crawler middleware handling', () => {
     },
   )
 
-  it.each(['/profile', '/login', '/settings', '/admin/digest'])(
-    'marks %s noindex',
-    async (pathname) => {
-      const response = await request(pathname, googlebot, '203.0.113.115')
+  it.each([
+    '/profile',
+    '/login',
+    '/settings',
+    '/admin/digest',
+    '/spread-explorer',
+    '/tools/forecast-track-record',
+    '/tools/forecast-track-record/data',
+  ])('marks %s noindex', async (pathname) => {
+    const response = await request(pathname, googlebot, '203.0.113.115')
 
-      expect(response.headers.get('x-robots-tag')).toBe('noindex')
-    },
-  )
+    expect(response.headers.get('x-robots-tag')).toBe('noindex')
+  })
+
+  it('serves unlisted forecast track record without login or private no-store override', async () => {
+    const response = await request(
+      '/tools/forecast-track-record',
+      googlebot,
+      '203.0.113.117',
+    )
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-middleware-next')).toBe('1')
+    expect(response.headers.get('cache-control')).toBeNull()
+    expect(response.headers.get('x-robots-tag')).toBe('noindex')
+  })
 
   it('leaves public pages indexable', async () => {
     const response = await request('/about', googlebot, '203.0.113.116')

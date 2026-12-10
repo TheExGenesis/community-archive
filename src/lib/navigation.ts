@@ -222,8 +222,9 @@ export const getMoreTools = (): NavMenuItem[] => [
 ]
 
 /**
- * Research tools listed on /more-tools for admins only. Their routes check
- * admin access on the server; hiding the cards is only presentation.
+ * Research tools listed on /more-tools for admins only. Admin-only routes
+ * check admin access on the server; unlisted tools are open by link and only
+ * hidden from navigation for non-admins.
  */
 export const getAdminTools = (): NavMenuItem[] => [
   {
@@ -235,10 +236,11 @@ export const getAdminTools = (): NavMenuItem[] => [
     requiresAdmin: true,
   },
   {
+    // Open to anyone with the link, but listed only for admins.
     href: '/tools/forecast-track-record',
     label: 'Forecast track record',
     description:
-      'Forecasts members made in their tweets, resolved and scored per author.',
+      'Unlisted: forecasts members made in their tweets, resolved and scored per author.',
     icon: 'forecasts',
     requiresAdmin: true,
   },

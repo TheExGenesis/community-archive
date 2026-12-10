@@ -173,8 +173,7 @@ export async function requireAdmin(
     | '/admin/backfill'
     | '/social-graph'
     | '/settings'
-    | '/tools/warm-paths'
-    | '/tools/forecast-track-record' = '/admin',
+    | '/tools/warm-paths' = '/admin',
 ) {
   // getCurrentUser is request-cached, so the root layout, page, and streamed
   // admin sections share one Supabase Auth round trip.

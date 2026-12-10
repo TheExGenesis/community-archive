@@ -73,38 +73,6 @@ const ORIGINAL_QUESTION_TWEET: PortalTweet = {
 }
 
 const DATA = rawData as unknown as {
-  xs_shapley: Record<
-    string,
-    Record<
-      string,
-      {
-        n: number
-        r2_full: number
-        shapley_share_pct: Record<string, number>
-      }
-    >
-  >
-  long_shapley: {
-    scale_free_insight: Record<
-      string,
-      Record<
-        string,
-        {
-          n: number
-          r2_incremental_total: number
-          shapley_share_pct: Record<string, number>
-        }
-      >
-    >
-  }
-  check1_notail: Record<
-    string,
-    Record<string, { n: number; r2_full: number; shares: Record<string, number> }>
-  >
-  check1_long_notail: Record<
-    string,
-    { n: number; r2_inc: number; shares: Record<string, number> }
-  >
   region_with_tail: Array<{
     region: string
     n: number
@@ -207,39 +175,37 @@ const TPOT_REGS = new Set([
   'Rationalists & EA',
 ])
 
+// Aligned with the 2x2 quadrants above: "comet" accounts sit inside the
+// Rare Sniper quadrant (low exposure + high quality, posting in bursts around
+// long breaks), so they share the Rare Sniper color family and explicit label.
 const STYLE_META: Record<
   ArchetypeCode,
   {
     label: string
-    short: string
     color: string
     pillCls: string
   }
 > = {
   wellspring: {
     label: 'Consistent Wellspring',
-    short: 'Steady + high-signal',
     color: C_INS,
     pillCls:
       'bg-emerald-500/12 text-emerald-700 border-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
   },
   oracle: {
     label: 'Rare Sniper',
-    short: 'Sparse + high-signal',
     color: C_PURPLE,
     pillCls:
       'bg-purple-500/12 text-purple-700 border-purple-500/25 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/30',
   },
   comet: {
-    label: 'Bursty Comet',
-    short: 'Long breaks + strong returns',
-    color: C_EXP,
+    label: 'Rare Sniper · Bursty',
+    color: C_PURPLE,
     pillCls:
-      'bg-sky-500/12 text-sky-700 border-sky-500/25 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
+      'bg-purple-500/12 text-purple-700 border-purple-500/25 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/30',
   },
   grinder: {
     label: 'Volume Grinder',
-    short: 'Very high volume',
     color: C_CONS,
     pillCls:
       'bg-amber-500/12 text-amber-800 border-amber-500/25 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
@@ -283,168 +249,122 @@ function PillGroup<T extends string>({
   )
 }
 
-/**
- * Clean 3-column aligned mini-bar matrix so each habit starts at 0% on a shared
- * left edge (much easier to compare vertically and horizontally than stacked bars).
- */
-function ShareBarMatrix({
-  rows,
-  maxPct = 80,
+/** Tiny 104-week barcode used inside the Figure 1 summary slide. */
+function MiniBarcode({
+  weeks,
+  color,
+  isDark,
 }: {
-  rows: Array<{
-    label: string
-    sub?: string
-    highlight?: boolean
-    dim?: boolean
-    exp: number
-    cons: number
-    ins: number
-  }>
-  maxPct?: number
+  weeks: number[]
+  color: string
+  isDark: boolean
 }) {
-  const barWidth = (v: number) => `${Math.min(100, Math.max(2, (v / maxPct) * 100))}%`
+  const maxW = Math.max(1, ...weeks)
   return (
-    <div className="overflow-x-auto">
-      <div className="min-w-[460px]">
-        <div className="grid grid-cols-[minmax(145px,1.25fr)_1fr_1fr_1fr] gap-3 border-b border-zinc-200 pb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:border-[#26262a] dark:text-[#a7a7b4]">
-          <div />
-          <div className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: C_INS }} />
-            Good tweets
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: C_CONS }} />
-            Steadiness
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: C_EXP }} />
-            Raw volume
-          </div>
-        </div>
-
-        <div className="divide-y divide-zinc-100 dark:divide-[#232328]">
-          {rows.map((row) => {
-            const topVal = Math.max(row.ins, row.cons, row.exp)
-            return (
-              <div
-                key={row.label}
-                className={`grid grid-cols-[minmax(145px,1.25fr)_1fr_1fr_1fr] items-center gap-3 py-2.5 text-xs sm:text-[13px] ${
-                  row.dim ? 'opacity-80' : ''
-                }`}
-              >
-                <div className="pr-1">
-                  <div
-                    className={`leading-snug ${
-                      row.highlight
-                        ? 'font-semibold text-zinc-900 dark:text-zinc-100'
-                        : 'text-zinc-600 dark:text-[#b5b5c0]'
-                    }`}
-                  >
-                    {row.label}
-                  </div>
-                  {row.sub ? (
-                    <div className="text-[11px] text-zinc-500 dark:text-[#8f8f9d]">
-                      {row.sub}
-                    </div>
-                  ) : null}
-                </div>
-
-                {[
-                  { v: row.ins, col: C_INS },
-                  { v: row.cons, col: C_CONS },
-                  { v: row.exp, col: C_EXP },
-                ].map((cell, ci) => {
-                  const isWinner = cell.v === topVal
-                  return (
-                    <div key={ci} className="flex items-center gap-2">
-                      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900">
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: barWidth(cell.v),
-                            backgroundColor: cell.col,
-                            opacity: isWinner ? 0.95 : 0.6,
-                          }}
-                        />
-                      </div>
-                      <span
-                        className={`w-9 text-right tabular-nums ${
-                          isWinner
-                            ? 'font-bold text-zinc-900 dark:text-zinc-100'
-                            : 'text-zinc-500 dark:text-[#a7a7b4]'
-                        }`}
-                      >
-                        {Math.round(cell.v)}%
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>
+    <svg
+      viewBox="0 0 208 24"
+      className="block h-6 w-full rounded bg-zinc-100/80 dark:bg-zinc-900/90"
+      aria-hidden="true"
+    >
+      {weeks.map((cnt, i) => {
+        const h =
+          cnt > 0 ? Math.max(2.5, (Math.sqrt(cnt) / Math.sqrt(maxW)) * 20) : 1
+        return (
+          <rect
+            key={i}
+            x={i * 2}
+            y={23 - h}
+            width={1.45}
+            height={h}
+            fill={cnt > 0 ? color : isDark ? '#27272A' : '#E4E4E7'}
+            opacity={cnt > 0 ? 0.92 : 0.65}
+          />
+        )
+      })}
+    </svg>
   )
 }
 
 /**
- * Clean 2-bar-per-volume-bucket chart with explicit vertical dividers between
- * volume buckets so Steady vs Bursty and Save-Worthy vs Low-Signal are each
- * readable at a glance.
+ * Clean 2-bar-per-volume-bucket chart with semantic colors (good habit vs.
+ * harmful habit), explicit "Grew ↑ / Shrank ↓" cue, and clean vertical bucket
+ * dividers so the takeaway reads in a single glance.
  */
 function VolumeFixedComparisonChart({
   title,
   subtitle,
-  leftLabel,
-  rightLabel,
-  leftColor,
-  rightColor,
-  rightFill,
+  goodLabel,
+  badLabel,
+  goodColor,
+  badColor,
   rows,
   isDark,
 }: {
   title: string
   subtitle: string
-  leftLabel: string
-  rightLabel: string
-  leftColor: string
-  rightColor: string
-  rightFill: string
-  rows: Array<{ bin: string; sub: string; n: number; left: number; right: number }>
+  goodLabel: string
+  badLabel: string
+  goodColor: string
+  badColor: string
+  rows: Array<{ bin: string; n: number; good: number; bad: number }>
   isDark: boolean
 }) {
-  const yS = (v: number) => 38 + (190 * (42 - v)) / 92
+  const yS = (v: number) => 38 + (192 * (42 - v)) / 92
   const y0 = yS(0)
-  const plotL = 44
+  const plotL = 50
   const plotR = 524
   const gw = (plotR - plotL) / rows.length
 
   return (
     <div className={`${CARD} p-5 sm:p-6`}>
-      <h3 className="text-lg font-semibold">{title}</h3>
+      <h3 className="text-base font-semibold sm:text-lg">{title}</h3>
       <p className={`mt-1 text-xs leading-relaxed sm:text-sm ${MUTED}`}>
         {subtitle}
       </p>
 
-      <div className="mt-3 flex flex-wrap gap-4 text-xs font-medium text-zinc-700 dark:text-zinc-300">
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="h-3 w-3 rounded-sm"
-            style={{ backgroundColor: leftColor }}
-          />
-          {leftLabel}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="h-3 w-3 rounded-sm border"
-            style={{ backgroundColor: rightFill, borderColor: rightColor }}
-          />
-          {rightLabel}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs font-medium">
+        <div className="flex flex-wrap gap-4 text-zinc-700 dark:text-zinc-300">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-3 w-3 rounded-sm"
+              style={{ backgroundColor: goodColor }}
+            />
+            {goodLabel}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-3 w-3 rounded-sm"
+              style={{ backgroundColor: badColor }}
+            />
+            {badLabel}
+          </span>
+        </div>
+        <span className={`text-[11px] ${MUTED}`}>
+          Above 0% = grew · Below 0% = shrank
         </span>
       </div>
 
-      <svg viewBox="0 0 540 278" className="mt-3 block h-auto w-full">
+      <svg viewBox="0 0 540 282" className="mt-3 block h-auto w-full">
+        {/* Subtle grew / shrank zone cues */}
+        <text
+          x={plotL + 6}
+          y={yS(36)}
+          fontSize="10"
+          fontWeight={600}
+          fill={isDark ? '#52525B' : '#A1A1AA'}
+        >
+          GREW ↑
+        </text>
+        <text
+          x={plotL + 6}
+          y={yS(-36)}
+          fontSize="10"
+          fontWeight={600}
+          fill={isDark ? '#52525B' : '#A1A1AA'}
+        >
+          SHRANK ↓
+        </text>
+
         {/* Horizontal gridlines */}
         {[-40, -20, 0, 20, 40].map((g) => {
           const yy = yS(g)
@@ -458,20 +378,29 @@ function VolumeFixedComparisonChart({
                 stroke={
                   g === 0
                     ? isDark
-                      ? '#71717A'
-                      : '#3F3F46'
+                      ? '#A1A1AA'
+                      : '#27272A'
                     : isDark
                       ? '#27272A'
                       : '#E4E4E7'
                 }
-                strokeWidth={g === 0 ? 1.3 : 0.75}
+                strokeWidth={g === 0 ? 1.5 : 0.75}
               />
               <text
                 x={plotL - 7}
                 y={yy + 4}
                 textAnchor="end"
                 fontSize="10.5"
-                fill={isDark ? '#A1A1AA' : '#52525B'}
+                fontWeight={g === 0 ? 700 : 400}
+                fill={
+                  g === 0
+                    ? isDark
+                      ? '#E4E4E7'
+                      : '#18181B'
+                    : isDark
+                      ? '#A1A1AA'
+                      : '#52525B'
+                }
               >
                 {g > 0 ? `+${g}%` : `${g}%`}
               </text>
@@ -479,34 +408,36 @@ function VolumeFixedComparisonChart({
           )
         })}
 
-        {/* Subtle alternating bucket panels + vertical dividers */}
+        {/* Cleanly delineated volume buckets */}
         {rows.map((r, idx) => {
           const xStart = plotL + idx * gw
           const cx = xStart + gw / 2
           const bw = Math.min(34, gw * 0.28)
           const gap = 8
           const bars = [
-            { v: r.left, fill: leftColor, stroke: 'none', x: cx - bw - gap / 2 },
-            { v: r.right, fill: rightFill, stroke: rightColor, x: cx + gap / 2 },
+            { v: r.good, fill: goodColor, x: cx - bw - gap / 2 },
+            { v: r.bad, fill: badColor, x: cx + gap / 2 },
           ]
           return (
             <g key={r.bin}>
               {idx % 2 === 1 ? (
                 <rect
                   x={xStart + 2}
-                  y={24}
+                  y={22}
                   width={gw - 4}
-                  height={216}
+                  height={220}
                   rx={6}
-                  fill={isDark ? 'rgba(255,255,255,0.025)' : 'rgba(24,24,27,0.025)'}
+                  fill={
+                    isDark ? 'rgba(255,255,255,0.025)' : 'rgba(24,24,27,0.025)'
+                  }
                 />
               ) : null}
               {idx > 0 ? (
                 <line
                   x1={xStart}
                   x2={xStart}
-                  y1={24}
-                  y2={240}
+                  y1={22}
+                  y2={242}
                   stroke={isDark ? '#27272A' : '#E4E4E7'}
                   strokeDasharray="3,3"
                   strokeWidth={1}
@@ -526,8 +457,7 @@ function VolumeFixedComparisonChart({
                       height={bh}
                       rx={3}
                       fill={b.fill}
-                      stroke={b.stroke}
-                      strokeWidth={b.stroke === 'none' ? 0 : 1.2}
+                      opacity={0.92}
                     />
                     <text
                       x={b.x + bw / 2}
@@ -535,9 +465,9 @@ function VolumeFixedComparisonChart({
                       textAnchor="middle"
                       fontSize="11"
                       fontWeight={700}
-                      fill={isDark ? '#E4E4E7' : '#18181B'}
+                      fill={b.fill}
                     >
-                      {b.v >= 0 ? `+${Math.round(b.v)}%` : `${Math.round(b.v)}%`}
+                      {b.v > 0 ? `+${Math.round(b.v)}%` : `${Math.round(b.v)}%`}
                     </text>
                   </g>
                 )
@@ -545,7 +475,7 @@ function VolumeFixedComparisonChart({
 
               <text
                 x={cx}
-                y={257}
+                y={260}
                 textAnchor="middle"
                 fontSize="11.5"
                 fontWeight={700}
@@ -555,7 +485,7 @@ function VolumeFixedComparisonChart({
               </text>
               <text
                 x={cx}
-                y={271}
+                y={274}
                 textAnchor="middle"
                 fontSize="10"
                 fill={isDark ? '#A1A1AA' : '#71717A'}
@@ -574,7 +504,7 @@ export default function PostingConsistencyReport() {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme !== 'light'
 
-  // Section 4 scatter state (kept interactive because hovering/clicking dots explores the landscape)
+  // Scatter plot interactive state
   const [activeQuad, setActiveQuad] = useState<QuadCode | null>(null)
   const [activeAxis, setActiveAxis] = useState<'pw_geo' | 'ex_in' | 'bm_geo'>('pw_geo')
   const [caOnly, setCaOnly] = useState(false)
@@ -582,79 +512,42 @@ export default function PostingConsistencyReport() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const screenPtsRef = useRef<Array<{ p: ScatterPoint; x: number; y: number }>>([])
 
-  // Section 5 archetype gallery filter (defaults to mixed view of all 4 styles)
+  // Example gallery filter (defaults to mixed view of all styles)
   const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>('all')
 
-  // Part 1: Outcome breakdown rows (using Shapley R² shares)
-  const shapRows = useMemo(() => {
-    const extract = (sh: Record<string, number>) => {
-      const ks = Object.keys(sh)
-      return { exp: sh[ks[0]], cons: sh[ks[1]], ins: sh[ks[2]] }
-    }
-    return [
-      {
-        label: 'Follower count (TPOT)',
-        sub: '7,323 TPOT accounts',
-        highlight: true,
-        ...extract(DATA.xs_shapley['Core TPOT'].log_f.shapley_share_pct),
-      },
-      {
-        label: 'Follower count (Rest of X)',
-        sub: '79,260 other accounts',
-        highlight: false,
-        dim: true,
-        ...extract(DATA.xs_shapley['Non-TPOT 1-hop'].log_f.shapley_share_pct),
-      },
-      {
-        label: 'Typical likes per tweet',
-        sub: 'TPOT accounts',
-        highlight: true,
-        ...extract(DATA.xs_shapley['Core TPOT'].log_geo.shapley_share_pct),
-      },
-      {
-        label: 'Quoted by TPOT members',
-        sub: 'Distinct CA quoters',
-        highlight: true,
-        ...extract(DATA.xs_shapley['Core TPOT'].log_quoters_ca.shapley_share_pct),
-      },
-      {
-        label: '2.5-year likes growth',
-        sub: '2023 → 2026 on TPOT',
-        highlight: true,
-        ...extract(
-          DATA.long_shapley.scale_free_insight['Core TPOT'].d_log_imp_f
-            .shapley_share_pct,
-        ),
-      },
-      {
-        label: '2.5-year views growth',
-        sub: '2023 → 2026 on TPOT',
-        highlight: true,
-        ...extract(
-          DATA.long_shapley.scale_free_insight['Core TPOT'].d_log_vp25
-            .shapley_share_pct,
-        ),
-      },
-    ]
-  }, [])
+  // Community comparison sorted by tweet quality share
+  const sortedRegions = useMemo(
+    () => [...DATA.region_with_tail].sort((a, b) => b.ins_share - a.ins_share),
+    [],
+  )
 
-  // Part 1: Community comparison sorted by Good tweets share (predicting follower count)
-  const regionRows = useMemo(
-    () =>
-      [...DATA.region_with_tail]
-        .sort((a, b) => b.ins_share - a.ins_share)
-        .map((r) => {
-          const isT = TPOT_REGS.has(r.region)
-          return {
-            label: `${isT ? '★ ' : ''}${r.region}`,
-            sub: `${fmtInt(r.n)} accounts`,
-            highlight: isT,
-            dim: !isT,
-            exp: r.exp_share,
-            cons: r.cons_share,
-            ins: r.ins_share,
-          }
-        }),
+  // Compact subset of communities for Figure 1 summary slide
+  const slideRegions = useMemo(() => {
+    const keep = new Set([
+      'TPOT vibecamp',
+      'Meditation & psychedelics',
+      'Rationalists & EA',
+      'Startups & VC',
+      'Ethereum',
+      'Indie hackers',
+    ])
+    return sortedRegions.filter((r) => keep.has(r.region))
+  }, [sortedRegions])
+
+  // Representative 104-week barcodes for the Figure 1 summary slide
+  const slideBarcodes = useMemo(
+    () => ({
+      wellspring:
+        DATA.exemplar_cards.wellspring.find((c) => c.handle === 'vividvoid')
+          ?.weeks ?? DATA.exemplar_cards.wellspring[0]?.weeks ?? [],
+      oracle:
+        DATA.exemplar_cards.oracle.find((c) => c.handle === 'sdand')?.weeks ??
+        DATA.exemplar_cards.oracle[0]?.weeks ??
+        [],
+      grinder:
+        DATA.exemplar_cards.grinder.find((c) => c.handle === 'krishnanrohit')
+          ?.weeks ?? DATA.exemplar_cards.grinder[0]?.weeks ?? [],
+    }),
     [],
   )
 
@@ -667,8 +560,9 @@ export default function PostingConsistencyReport() {
     return [
       {
         code: 'oracle' as QuadCode,
-        title: 'Rare Snipers / Oracles',
-        sub: 'Posts rarely · Hits hard',
+        title: 'Rare Snipers',
+        sub: 'Low volume · High quality (incl. bursty returners)',
+        shortSub: 'Sparse or bursty · High quality',
         col: C_PURPLE,
         boxCls:
           'border-purple-300/80 bg-purple-50/70 dark:border-purple-500/35 dark:bg-purple-950/25',
@@ -678,7 +572,8 @@ export default function PostingConsistencyReport() {
       {
         code: 'wellspring' as QuadCode,
         title: 'Consistent Wellsprings',
-        sub: 'Posts steadily · Hits hard',
+        sub: 'Steady volume · High quality',
+        shortSub: 'Steady volume · High quality',
         col: C_INS,
         boxCls:
           'border-emerald-300/80 bg-emerald-50/70 dark:border-emerald-500/35 dark:bg-emerald-950/25',
@@ -688,7 +583,8 @@ export default function PostingConsistencyReport() {
       {
         code: 'casual' as QuadCode,
         title: 'Quiet / Casual',
-        sub: 'Posts rarely · Low signal',
+        sub: 'Low volume · Low signal',
+        shortSub: 'Low volume · Low signal',
         col: '#71717A',
         boxCls:
           'border-zinc-300/80 bg-zinc-100/80 dark:border-zinc-700/70 dark:bg-zinc-900/50',
@@ -698,7 +594,8 @@ export default function PostingConsistencyReport() {
       {
         code: 'grinder' as QuadCode,
         title: 'Volume Grinders',
-        sub: 'Posts constantly · Low signal',
+        sub: 'High volume · Low signal',
+        shortSub: 'High volume · Low signal',
         col: C_CONS,
         boxCls:
           'border-amber-300/80 bg-amber-50/70 dark:border-amber-500/35 dark:bg-amber-950/25',
@@ -935,16 +832,14 @@ export default function PostingConsistencyReport() {
     if (best) setSelectedPt(best)
   }
 
-  // Section 5: Mixed gallery showing all 4 posting styles by default, with optional single-style filter
+  // Mixed gallery showing all styles aligned with the 2x2 quadrants
   const visibleSchedules = useMemo(() => {
-    const order: ArchetypeCode[] = ['wellspring', 'oracle', 'comet', 'grinder']
     if (galleryFilter !== 'all') {
       return (DATA.exemplar_cards[galleryFilter] ?? []).map((card) => ({
         archetype: galleryFilter,
         card,
       }))
     }
-    // 2 representative opted-in CA accounts per style so every rhythm is visible side by side
     const picks: Array<{ archetype: ArchetypeCode; handle: string }> = [
       { archetype: 'wellspring', handle: 'vividvoid' },
       { archetype: 'wellspring', handle: 'LinkofSunshine' },
@@ -962,13 +857,7 @@ export default function PostingConsistencyReport() {
       )
       if (found) out.push({ archetype: pick.archetype, card: found })
     }
-    if (out.length > 0) return out
-    return order.flatMap((arch) =>
-      (DATA.exemplar_cards[arch] ?? []).slice(0, 2).map((card) => ({
-        archetype: arch,
-        card,
-      })),
-    )
+    return out
   }, [galleryFilter])
 
   const visibleTweets = useMemo(() => {
@@ -976,11 +865,13 @@ export default function PostingConsistencyReport() {
     return DATA.example_tweets.filter((t) => t.archetype === galleryFilter)
   }, [galleryFilter])
 
+  const topVolRow = DATA.prosp_vol_fixed[DATA.prosp_vol_fixed.length - 1]
+
   return (
     <div className="space-y-16 pb-20">
-      {/* HERO */}
-      <header className="space-y-8 border-b border-zinc-200 pb-12 dark:border-[#26262a]">
-        <div className="space-y-4">
+      {/* HERO: TITLE + ORIGINAL QUESTION + COMPACT SHORT ANSWER */}
+      <header className="space-y-7">
+        <div className="space-y-3.5">
           <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             Community Archive Data Exploration · 195 Million Tweets · 7,323 TPOT Accounts
           </p>
@@ -992,15 +883,14 @@ export default function PostingConsistencyReport() {
             Just Need Good Tweets?
           </h1>
           <p className={`max-w-3xl text-base leading-relaxed sm:text-lg ${BODY}`}>
-            We tested how much influence on TPOT comes from{' '}
-            <strong>raw posting volume</strong>,{' '}
-            <strong>posting steadily week after week</strong>, or{' '}
-            <strong>posting things people actually want to save and share</strong>.
+            <strong>Volume really matters, but it isn&apos;t sufficient</strong>
+            —and tweet quality explains growth on TPOT far more than in other
+            corners of Twitter.
           </p>
         </div>
 
         {/* Original question rendered as an archive tweet */}
-        <div className="max-w-2xl space-y-2">
+        <div className="max-w-2xl space-y-1.5">
           <p className={`text-[11px] font-semibold uppercase tracking-wider ${MUTED}`}>
             The original question
           </p>
@@ -1015,235 +905,451 @@ export default function PostingConsistencyReport() {
           </div>
         </div>
 
-        {/* Simple, spacious Short Answer (3 distinct takeaways) */}
-        <div className={`${CARD} p-6 sm:p-8`}>
-          <p className="mb-5 text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-            The Short Answer
-          </p>
-          <div className="space-y-6">
-            <div className="space-y-1.5">
-              <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 sm:text-[17px]">
-                1. Good tweets are the engine—and TPOT has unusually good taste.
-              </h2>
-              <p className={`max-w-3xl text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
-                Compared with other corners of Twitter, TPOT rewards save-worthy
-                and quote-worthy posts far more than daily grinding. Accounts
-                that rarely post but land strong ideas still grow; high-volume
-                accounts posting filler actually lose reach (−42% at 10+
-                tweets/week).
+        {/* Compact, ~1-sentence Short Answers with numbers */}
+        <ul className={`max-w-3xl space-y-2 border-l-2 border-emerald-600/80 pl-4 text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
+          <li>
+            <strong>Volume matters, but isn&apos;t enough:</strong> Typical TPOT
+            growth turns positive above <strong>~3–5 posts/week</strong> and
+            climbs to <strong>+22%</strong> at 50+/wk—yet high-volume low-signal
+            posters shrink <strong>−42%</strong>.
+          </li>
+          <li>
+            <strong>Quality matters more on TPOT than elsewhere:</strong> Tweet
+            quality explains up to <strong>60%</strong> of predictable follower
+            count in TPOT subcultures, vs. <strong>30%</strong> in Indie Hackers
+            (where steadiness leads at 43%) and <strong>31%</strong> in Ethereum
+            (volume leads at 37%).
+          </li>
+          <li>
+            <strong>Reaching the top takes both:</strong>{' '}
+            <strong>73%</strong> of 10k+ TPOT accounts and{' '}
+            <strong>80%</strong> of the most-quoted voices combine steady
+            volume with save-worthy posts—and high-bookmark accounts lose{' '}
+            <strong>0%</strong> reach after 2+ months off (vs.{' '}
+            <strong>−13.5%</strong> for low-bookmark accounts).
+          </li>
+        </ul>
+
+        {/* FIGURE 1: SINGLE SHAREABLE SUMMARY SLIDE */}
+        <figure
+          aria-label="Figure 1: Summary slide of posting frequency, pacing and quality, TPOT posting styles, and community comparison"
+          className="overflow-hidden rounded-2xl border border-zinc-300/90 bg-white shadow-sm dark:border-[#2e2e36] dark:bg-[#141417]"
+        >
+          {/* Slide Header */}
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-zinc-200 px-5 py-4 dark:border-[#26262a] sm:px-6">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">
+                Figure 1 · Overview
               </p>
+              <h2
+                className="mt-0.5 text-xl font-semibold tracking-tight sm:text-2xl"
+                style={SERIF}
+              >
+                Volume Opens the Door—Quality &amp; Pacing Decide Who Grows on TPOT
+              </h2>
+            </div>
+            <span className={`text-[11px] ${MUTED}`}>
+              195M tweets · 7,323 TPOT accounts · 2023–2026
+            </span>
+          </div>
+
+          {/* Slide 2x2 Body */}
+          <div className="grid grid-cols-1 divide-y divide-zinc-200 dark:divide-[#26262a] lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+            {/* LEFT COLUMN: Top-Left (Frequency) + Bottom-Left (Same Volume) */}
+            <div className="divide-y divide-zinc-200 dark:divide-[#26262a]">
+              {/* Panel A: Frequency vs Growth */}
+              <div className="p-5 sm:p-6">
+                <div className="mb-2 flex items-baseline justify-between gap-2">
+                  <h3 className="text-sm font-bold">
+                    1. Posting more connects strongly to growth
+                  </h3>
+                  <span className={`text-[11px] ${MUTED}`}>
+                    Median 6-mo change
+                  </span>
+                </div>
+                <svg viewBox="0 0 420 155" className="block h-auto w-full">
+                  {[-15, 0, 15, 25].map((g) => {
+                    const yy = 18 + (108 * (27 - g)) / 46
+                    return (
+                      <g key={g}>
+                        <line
+                          x1={32}
+                          x2={410}
+                          y1={yy}
+                          y2={yy}
+                          stroke={
+                            g === 0
+                              ? isDark
+                                ? '#A1A1AA'
+                                : '#3F3F46'
+                              : isDark
+                                ? '#27272A'
+                                : '#E4E4E7'
+                          }
+                          strokeWidth={g === 0 ? 1.2 : 0.7}
+                        />
+                        <text
+                          x={27}
+                          y={yy + 3.5}
+                          textAnchor="end"
+                          fontSize="9.5"
+                          fill={isDark ? '#A1A1AA' : '#52525B'}
+                        >
+                          {g > 0 ? `+${g}%` : `${g}%`}
+                        </text>
+                      </g>
+                    )
+                  })}
+                  <line
+                    x1={32 + ((410 - 32) * 3) / 8}
+                    x2={32 + ((410 - 32) * 3) / 8}
+                    y1={16}
+                    y2={126}
+                    stroke={C_CONS}
+                    strokeDasharray="3,3"
+                    strokeWidth={1.2}
+                  />
+                  <text
+                    x={37 + ((410 - 32) * 3) / 8}
+                    y={27}
+                    fontSize="9.5"
+                    fontWeight={700}
+                    fill={isDark ? '#FBBF24' : '#B45309'}
+                  >
+                    Flips positive ~3/wk
+                  </text>
+                  {DATA.cadence_curve.map((r, idx) => {
+                    const gw = (410 - 32) / DATA.cadence_curve.length
+                    const bw = gw * 0.62
+                    const cx = 32 + gw * (idx + 0.5)
+                    const yS = (v: number) => 18 + (108 * (27 - v)) / 46
+                    const y0 = yS(0)
+                    const v = r.med_growth_pct
+                    const yTop = v >= 0 ? yS(v) : y0
+                    const bh = Math.max(2, Math.abs(yS(v) - y0))
+                    const ty = v >= 0 ? yTop - 4 : yTop + bh + 10
+                    const lbls = ['<1', '~1', '1.5–3', '3–6', '6–12', '12–25', '25–50', '50+']
+                    return (
+                      <g key={r.bin}>
+                        <rect
+                          x={cx - bw / 2}
+                          y={yTop}
+                          width={bw}
+                          height={bh}
+                          rx={2.5}
+                          fill={v >= 0 ? C_INS : C_CORAL}
+                          opacity={0.92}
+                        />
+                        <text
+                          x={cx}
+                          y={ty}
+                          textAnchor="middle"
+                          fontSize="9.5"
+                          fontWeight={700}
+                          fill={isDark ? '#E4E4E7' : '#18181B'}
+                        >
+                          {v > 0 ? `+${Math.round(v)}%` : `${Math.round(v)}%`}
+                        </text>
+                        <text
+                          x={cx}
+                          y={146}
+                          textAnchor="middle"
+                          fontSize="9.5"
+                          fill={isDark ? '#A1A1AA' : '#52525B'}
+                        >
+                          {lbls[idx]}
+                        </text>
+                      </g>
+                    )
+                  })}
+                </svg>
+                <p className={`mt-1 text-[11.5px] ${MUTED}`}>
+                  5 posts/wk is already positive (+4%); growth keeps climbing
+                  through 25–50/wk (+20%) and 50+/wk (+22%).
+                </p>
+              </div>
+
+              {/* Panel B: Same Volume (10+/wk), Opposite Fates */}
+              <div className="p-5 sm:p-6">
+                <div className="mb-3 flex items-baseline justify-between gap-2">
+                  <h3 className="text-sm font-bold">
+                    2. …but volume alone fails without pacing &amp; quality
+                  </h3>
+                  <span className={`text-[11px] ${MUTED}`}>
+                    At 10+ tweets/wk (2-yr growth)
+                  </span>
+                </div>
+                <div className="space-y-3 text-xs">
+                  {[
+                    {
+                      label: 'Steady pacing (top 25%)',
+                      val: topVolRow.cons_pct,
+                      col: C_INS,
+                    },
+                    {
+                      label: 'Bursty binges (bottom 25%)',
+                      val: topVolRow.burst_pct,
+                      col: C_CORAL,
+                    },
+                    {
+                      label: 'Save-worthy posts (top 25%)',
+                      val: topVolRow.hi_ins_pct,
+                      col: C_INS,
+                    },
+                    {
+                      label: 'Low-signal filler (bottom 25%)',
+                      val: topVolRow.lo_ins_pct,
+                      col: C_CORAL,
+                    },
+                  ].map((row) => {
+                    // Diverging bar centered at 50% (range -50% to +50%)
+                    const pct = Math.min(48, (Math.abs(row.val) / 50) * 48)
+                    const isPos = row.val >= 0
+                    return (
+                      <div
+                        key={row.label}
+                        className="grid grid-cols-[165px_1fr_44px] items-center gap-2.5"
+                      >
+                        <span className="truncate font-medium text-zinc-700 dark:text-zinc-300">
+                          {row.label}
+                        </span>
+                        <div className="relative h-4 rounded bg-zinc-100 dark:bg-zinc-900">
+                          <div className="absolute bottom-0 left-1/2 top-0 w-px bg-zinc-400 dark:bg-zinc-600" />
+                          <div
+                            className="absolute bottom-0.5 top-0.5 rounded-sm"
+                            style={{
+                              backgroundColor: row.col,
+                              left: isPos ? '50%' : `${50 - pct}%`,
+                              width: `${Math.max(2, pct)}%`,
+                            }}
+                          />
+                        </div>
+                        <span
+                          className="text-right font-bold tabular-nums"
+                          style={{ color: row.col }}
+                        >
+                          {row.val > 0
+                            ? `+${Math.round(row.val)}%`
+                            : `${Math.round(row.val)}%`}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+                <p className={`mt-3 text-[11.5px] ${MUTED}`}>
+                  Among heavy posters (10+/wk), steady beats bursty by 52 points
+                  and low-signal grinding actively shrinks your reach (−42%).
+                </p>
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 sm:text-[17px]">
-                2. Reaching the top still takes both quality and steady output.
-              </h2>
-              <p className={`max-w-3xl text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
-                Nearly 3 in 4 TPOT accounts above 10k followers—and 4 in 5 of
-                the most-quoted voices—combine steady weekly posting (~5+
-                tweets/week and up) with high-signal posts.
-              </p>
-            </div>
+            {/* RIGHT COLUMN: Top-Right (2x2 + Mini Barcodes) + Bottom-Right (TPOT vs Other Corners) */}
+            <div className="divide-y divide-zinc-200 dark:divide-[#26262a]">
+              {/* Panel C: 2x2 + Mini Posting Styles */}
+              <div className="p-5 sm:p-6">
+                <div className="mb-2.5 flex items-baseline justify-between gap-2">
+                  <h3 className="text-sm font-bold">
+                    3. The 4 TPOT posting styles (2×2 &amp; 2-yr rhythms)
+                  </h3>
+                  <span className={`text-[11px] ${MUTED}`}>
+                    Share of 10k+ · 2.5-yr growth
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {/* Top-Left: Rare Snipers */}
+                  <div className="rounded-lg border border-purple-300/70 bg-purple-50/50 p-2.5 dark:border-purple-500/30 dark:bg-purple-950/20">
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span
+                        className="text-xs font-bold"
+                        style={{ color: C_PURPLE }}
+                      >
+                        Rare Snipers
+                      </span>
+                      <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                        +4%
+                      </span>
+                    </div>
+                    <div className={`mb-1.5 text-[10.5px] ${MUTED}`}>
+                      11% of 10k+ · Low vol, high qual
+                    </div>
+                    <MiniBarcode
+                      weeks={slideBarcodes.oracle}
+                      color={C_PURPLE}
+                      isDark={isDark}
+                    />
+                  </div>
 
-            <div className="space-y-1.5">
-              <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 sm:text-[17px]">
-                3. Taking 2+ months off hurts most accounts—just not high-bookmark ones.
-              </h2>
-              <p className={`max-w-3xl text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
-                Across 27,763 real breaks, typical accounts (and especially
-                bigger 20k+ accounts) really do lose exposure and take months to
-                rebuild. The surprise: accounts in the top third of bookmarks
-                per like lose <strong>0%</strong>.
-              </p>
+                  {/* Top-Right: Consistent Wellsprings */}
+                  <div className="rounded-lg border border-emerald-300/80 bg-emerald-50/60 p-2.5 dark:border-emerald-500/35 dark:bg-emerald-950/25">
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span
+                        className="text-xs font-bold"
+                        style={{ color: C_INS }}
+                      >
+                        Consistent Wellsprings
+                      </span>
+                      <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                        +7%
+                      </span>
+                    </div>
+                    <div className={`mb-1.5 text-[10.5px] ${MUTED}`}>
+                      <strong>73% of 10k+</strong> · Steady + high qual
+                    </div>
+                    <MiniBarcode
+                      weeks={slideBarcodes.wellspring}
+                      color={C_INS}
+                      isDark={isDark}
+                    />
+                  </div>
+
+                  {/* Bottom-Left: Quiet / Casual */}
+                  <div className="rounded-lg border border-zinc-300/70 bg-zinc-100/60 p-2.5 dark:border-zinc-700/60 dark:bg-zinc-900/40">
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
+                        Quiet / Casual
+                      </span>
+                      <span className="text-[11px] font-bold text-rose-500">
+                        −15%
+                      </span>
+                    </div>
+                    <div className={`text-[10.5px] ${MUTED}`}>
+                      2% of 10k+ · Low vol, low signal
+                    </div>
+                  </div>
+
+                  {/* Bottom-Right: Volume Grinders */}
+                  <div className="rounded-lg border border-amber-300/70 bg-amber-50/50 p-2.5 dark:border-amber-500/30 dark:bg-amber-950/20">
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span
+                        className="text-xs font-bold"
+                        style={{ color: C_CONS }}
+                      >
+                        Volume Grinders
+                      </span>
+                      <span className="text-[11px] font-bold text-rose-500">
+                        −18%
+                      </span>
+                    </div>
+                    <div className={`mb-1.5 text-[10.5px] ${MUTED}`}>
+                      15% of 10k+ · High vol, low signal
+                    </div>
+                    <MiniBarcode
+                      weeks={slideBarcodes.grinder}
+                      color={C_CONS}
+                      isDark={isDark}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Panel D: TPOT vs Other Corners of Twitter */}
+              <div className="p-5 sm:p-6">
+                <div className="mb-2.5 flex items-baseline justify-between gap-2">
+                  <h3 className="text-sm font-bold">
+                    4. TPOT rewards tweet quality more than other corners of X
+                  </h3>
+                  <span className={`text-[11px] ${MUTED}`}>
+                    Share predicting followers
+                  </span>
+                </div>
+                <div className="space-y-2 text-xs">
+                  {slideRegions.map((r) => {
+                    const isT = TPOT_REGS.has(r.region)
+                    const otherWinner =
+                      !isT && r.cons_share > r.ins_share
+                        ? `steadiness ${Math.round(r.cons_share)}%`
+                        : !isT && r.exp_share > r.ins_share
+                          ? `volume ${Math.round(r.exp_share)}%`
+                          : null
+                    return (
+                      <div
+                        key={r.region}
+                        className="grid grid-cols-[140px_1fr_36px] items-center gap-2"
+                      >
+                        <span
+                          className={`truncate ${
+                            isT
+                              ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                              : 'text-zinc-600 dark:text-zinc-400'
+                          }`}
+                        >
+                          {isT ? '★ ' : ''}
+                          {r.region}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <div className="h-3 flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${(r.ins_share / 65) * 100}%`,
+                                backgroundColor: isT
+                                  ? C_INS
+                                  : isDark
+                                    ? '#52525B'
+                                    : '#A1A1AA',
+                              }}
+                            />
+                          </div>
+                          {otherWinner ? (
+                            <span
+                              className={`hidden whitespace-nowrap text-[10px] sm:inline ${MUTED}`}
+                            >
+                              ({otherWinner})
+                            </span>
+                          ) : null}
+                        </div>
+                        <span
+                          className={`text-right font-bold tabular-nums ${
+                            isT
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-zinc-500 dark:text-zinc-400'
+                          }`}
+                        >
+                          {Math.round(r.ins_share)}%
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
             </div>
           </div>
-        </div>
+
+          {/* Slide Footer */}
+          <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 bg-zinc-50/80 px-5 py-2.5 text-[11px] text-zinc-500 dark:border-[#26262a] dark:bg-[#111114] dark:text-[#8f8f9d] sm:px-6">
+            <span>
+              community-archive.org/unlisted/posting-consistency · Unvetted
+              AI-assisted draft from Community Archive data
+            </span>
+            <span>Scroll below for full charts, break recovery &amp; real examples ↓</span>
+          </figcaption>
+        </figure>
       </header>
 
-      {/* PART 1: WHAT MATTERS MOST */}
-      <section className="space-y-6">
+      {/* PART 1: HOW OFTEN DO YOU NEED TO POST TO GROW? (CLEAREST FIRST DEEP-DIVE) */}
+      <section className="space-y-5">
         <div className="space-y-2">
           <p className={`text-xs font-bold uppercase tracking-wider ${MUTED}`}>
-            Part 1 · Volume vs. Steadiness vs. Quality
+            Part 1 · Posting Frequency
           </p>
           <h2 className="text-2xl font-semibold sm:text-3xl" style={SERIF}>
-            What Actually Predicts Influence on TPOT?
+            How Often Do You Need to Post to Grow?
           </h2>
           <p className={`max-w-3xl text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
-            To avoid confusing &ldquo;posts every week&rdquo; with &ldquo;posts
-            50 times a week,&rdquo; we grouped every account&apos;s habits into
-            three buckets: <strong>Raw Volume</strong> (total main-feed tweets
-            and replies), <strong>Steadiness</strong> (how evenly those posts
-            are spaced across weeks, without long droughts), and{' '}
-            <strong>Good Tweets</strong> (bookmarks per like, retweets per like,
-            likes per view, post depth, and breakout hits).
-          </p>
-          <p className={`max-w-3xl text-xs leading-relaxed sm:text-[13.5px] ${MUTED}`}>
-            <strong>How the percentages below work:</strong> For each outcome
-            (follower count, likes per post, TPOT quoters, or 2.5-year growth),
-            we fit a model using all three habit buckets together and ask how
-            much predictive power (R²) each bucket adds on average across every
-            possible order you could enter them (a Shapley decomposition). That
-            splits 100% of what posting habits can explain fairly across
-            overlapping habits.
+            Start with the simplest question: does posting more actually track
+            with growing your audience on TPOT? Yes—quite strongly. Using each
+            account&apos;s typical likes per tweet as a proxy for historical
+            audience size across 36,780 half-year periods on TPOT, median growth
+            rises steadily across every frequency tier.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-          {/* Card 1A: Outcomes on TPOT vs Rest of X */}
-          <div className={`${CARD} flex flex-col justify-between p-5 sm:p-6`}>
-            <div>
-              <h3 className="text-lg font-semibold">
-                How Much Each Bucket Explains
-              </h3>
-              <p className={`mb-5 mt-1 text-xs leading-relaxed sm:text-sm ${MUTED}`}>
-                Share of predictable variation explained by each habit bucket
-                (rows sum to 100%).
-              </p>
-              <ShareBarMatrix rows={shapRows} maxPct={75} />
-            </div>
-
-            <div className="mt-5 rounded-md border-l-2 border-l-emerald-600 bg-zinc-100/80 px-3.5 py-3 text-xs leading-relaxed text-zinc-700 dark:bg-zinc-900/70 dark:text-zinc-300 sm:text-[13px]">
-              <strong>Read this as:</strong> Building followers and getting
-              quoted on TPOT draws on all three buckets—but{' '}
-              <strong>likes per post (72%)</strong> and{' '}
-              <strong>2.5-year growth (53%–60%)</strong> are driven mostly by
-              tweet quality. Even in a strict check that throws out viral spikes
-              completely and counts only bookmarks, RTs, and post depth, TPOT
-              still weights quality far higher than the rest of Twitter (35% vs.
-              22% for followers; 51% vs. 34% for likes).
-            </div>
-          </div>
-
-          {/* Card 1B: TPOT vs other corners of Twitter */}
-          <div className={`${CARD} flex flex-col justify-between p-5 sm:p-6`}>
-            <div>
-              <h3 className="text-lg font-semibold">
-                TPOT vs. Other Corners of Twitter
-              </h3>
-              <p className={`mb-5 mt-1 text-xs leading-relaxed sm:text-sm ${MUTED}`}>
-                Within each Twitter subculture, which habit best predicts{' '}
-                <strong className="text-zinc-800 dark:text-zinc-200">
-                  who has more followers
-                </strong>{' '}
-                (comparing accounts of the same age)?
-              </p>
-              <ShareBarMatrix rows={regionRows} maxPct={65} />
-            </div>
-
-            <div className="mt-5 rounded-md border-l-2 border-l-emerald-600 bg-zinc-100/80 px-3.5 py-3 text-xs leading-relaxed text-zinc-700 dark:bg-zinc-900/70 dark:text-zinc-300 sm:text-[13px]">
-              <strong>A strong case that TPOT has good taste:</strong> In{' '}
-              <em>TPOT vibecamp</em>, <em>Meditation &amp; psychedelics</em>,
-              and <em>Rationalists</em>, tweet quality explains roughly{' '}
-              <strong>60%</strong> of who ends up with larger follower counts,
-              while clockwork steadiness explains the least. By contrast, in{' '}
-              <em>Indie hackers</em> (&ldquo;build in public&rdquo;) steady
-              weekly presence is the #1 predictor of followers (43%), and in{' '}
-              <em>Ethereum</em> raw volume leads (37%).
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* PART 2: SAME VOLUME DIFFERENT RESULTS + CADENCE CURVE */}
-      <section className="space-y-6">
-        <div className="space-y-2">
-          <p className={`text-xs font-bold uppercase tracking-wider ${MUTED}`}>
-            Part 2 · Pacing &amp; Posting Frequency
-          </p>
-          <h2 className="text-2xl font-semibold sm:text-3xl" style={SERIF}>
-            Same Number of Tweets, Very Different Outcomes
-          </h2>
-          <p className={`max-w-3xl text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
-            Because Twitter doesn&apos;t keep a public history of past follower
-            counts, we track each account&apos;s{' '}
-            <strong>typical likes per tweet</strong> from 2023 to 2026 (which
-            tracks real audience views closely, <em>r</em> = 0.85). Grouping
-            TPOT accounts that posted the exact same total number of tweets over
-            18 months lets us separate pacing and quality from raw volume.
-          </p>
-        </div>
-
-        {/* Clear plain-English definitions of the 4 labels */}
-        <div className="grid grid-cols-1 gap-3 rounded-lg border border-zinc-200/90 bg-zinc-50/70 p-4 text-xs leading-relaxed text-zinc-700 dark:border-[#26262a] dark:bg-[#18181b]/70 dark:text-zinc-300 sm:grid-cols-2 sm:text-[13px]">
-          <div>
-            <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-              Steady vs. Bursty:
-            </span>{' '}
-            Within each posting-volume bucket, we compare the{' '}
-            <strong>top 25% most evenly paced</strong> accounts (posting a
-            similar amount each week with few gaps) against the{' '}
-            <strong>bottom 25% most bursty</strong> accounts (clumping the same
-            number of tweets into spikes and droughts).
-          </div>
-          <div>
-            <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-              Save-worthy vs. Low-signal:
-            </span>{' '}
-            Within each volume bucket, we compare the{' '}
-            <strong>top 25%</strong> vs. <strong>bottom 25%</strong> on a
-            follower-size-free quality index averaging{' '}
-            <em>bookmarks per like</em>, <em>retweets per like</em>,{' '}
-            <em>long-post share</em>, and <em>median tweet length</em>.
-          </div>
-        </div>
-
-        {/* Two cleanly separated side-by-side charts instead of one cramped 4-bar chart */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <VolumeFixedComparisonChart
-            title="Pacing: Steady vs. Bursty (Same Volume)"
-            subtitle="Median 2-year audience growth among TPOT accounts posting the exact same total tweets."
-            leftLabel="Steady (top 25%)"
-            rightLabel="Bursty (bottom 25%)"
-            leftColor={C_CONS}
-            rightColor={C_CONS}
-            rightFill={isDark ? '#4B3219' : '#F5CDA3'}
-            rows={DATA.prosp_vol_fixed.map((r) => ({
-              bin: r.bin,
-              sub: r.sub,
-              n: r.n,
-              left: r.cons_pct,
-              right: r.burst_pct,
-            }))}
-            isDark={isDark}
-          />
-          <VolumeFixedComparisonChart
-            title="Quality: Save-Worthy vs. Low-Signal (Same Volume)"
-            subtitle="Median 2-year audience growth among TPOT accounts posting the exact same total tweets."
-            leftLabel="Save-worthy (top 25%)"
-            rightLabel="Low-signal (bottom 25%)"
-            leftColor={C_INS}
-            rightColor={C_INS}
-            rightFill={isDark ? '#163B32' : '#B2DFD3'}
-            rows={DATA.prosp_vol_fixed.map((r) => ({
-              bin: r.bin,
-              sub: r.sub,
-              n: r.n,
-              left: r.hi_ins_pct,
-              right: r.lo_ins_pct,
-            }))}
-            isDark={isDark}
-          />
-        </div>
-
-        <p className={`max-w-3xl text-xs leading-relaxed sm:text-sm ${MUTED}`}>
-          Notice the rightmost bucket (<strong>10+ tweets/week</strong>): among
-          heavy posters, steady accounts grew <strong>+34%</strong> while bursty
-          binge-posters shrank <strong>−18%</strong>—and low-signal grinders
-          crashed <strong>−42%</strong>. Meanwhile, even at just 0.3–1
-          tweet/week, save-worthy posters still grew <strong>+25%</strong>.
-        </p>
-
-        {/* Cadence Curve (full-width calm card with prose beside it) */}
         <div className={`${CARD} p-5 sm:p-6`}>
           <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[1.35fr_0.9fr]">
             <div>
-              <h3 className="text-lg font-semibold">
-                How Often Do You Need to Post to Grow?
-              </h3>
-              <p className={`mb-3 mt-1 text-xs sm:text-sm ${MUTED}`}>
-                Typical 6-month audience change on TPOT by main-feed tweets per
-                week (36,780 half-year periods).
+              <p className={`mb-3 text-xs sm:text-sm ${MUTED}`}>
+                Median 6-month audience change on TPOT by main-feed tweets per
+                week.
               </p>
               <svg viewBox="0 0 540 278" className="block h-auto w-full">
                 {[-15, -10, -5, 0, 5, 10, 15, 20, 25].map((g) => {
@@ -1264,7 +1370,7 @@ export default function PostingConsistencyReport() {
                               ? '#27272A'
                               : '#E4E4E7'
                         }
-                        strokeWidth={g === 0 ? 1.2 : 0.7}
+                        strokeWidth={g === 0 ? 1.3 : 0.7}
                       />
                       {(g % 10 === 0 || g === -15 || g === 25) && (
                         <text
@@ -1365,512 +1471,134 @@ export default function PostingConsistencyReport() {
 
             <div className={`space-y-4 text-sm leading-relaxed ${BODY}`}>
               <p>
-                <strong>Five posts a week is already a real inflection point.</strong>{' '}
-                Below ~3 main-feed tweets a week, the typical TPOT account
-                slowly drifts down. Once you reach 3–6 posts/week, median
-                6-month growth flips positive (+4%).
+                <strong>Five posts a week is already a clear inflection point.</strong>{' '}
+                Below ~3 main-feed tweets a week, typical accounts slowly drift
+                down. Once you cross 3–6 posts/week, median 6-month growth flips
+                positive (+4%).
               </p>
               <p>
-                <strong>Growth doesn&apos;t hit a ceiling at 25 or 50 posts/week.</strong>{' '}
-                25–50 posts/week (~5 a day) is already a lot of tweeting, yet
-                median growth climbs to <strong>+20%</strong>—and keeps rising
-                to <strong>+22%</strong> even above 50 posts/week (as long as
-                your posts aren&apos;t low-signal filler).
+                <strong>And growth keeps climbing past 25–50 and 50+ posts/week.</strong>{' '}
+                25–50 tweets a week (~5 a day) is already heavy posting, yet
+                median growth rises to <strong>+20%</strong>—and reaches{' '}
+                <strong>+22%</strong> above 50 posts/week.
               </p>
               <p className={`text-xs sm:text-[13px] ${MUTED}`}>
-                <strong>Replies count too:</strong> Staying active in replies
-                correlates with TPOT audience growth just as strongly as
-                main-feed posts—and is one of the strongest predictors of
-                getting quoted by other TPOT accounts.
+                <strong>Replies help too:</strong> Being active in replies
+                tracks with TPOT audience growth just as strongly as main-feed
+                posts, and strongly predicts getting quoted by other TPOT
+                accounts.
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* PART 3: THE DISAPPEARING TEST (FULLY EXPOSITORY, NO HIDDEN TABS) */}
-      <section className="space-y-6">
+      {/* PART 2: SAME NUMBER OF TWEETS, VERY DIFFERENT OUTCOMES */}
+      <section className="space-y-5">
         <div className="space-y-2">
           <p className={`text-xs font-bold uppercase tracking-wider ${MUTED}`}>
-            Part 3 · The Disappearing Test
+            Part 2 · Why Volume Alone Isn&apos;t Enough
           </p>
           <h2 className="text-2xl font-semibold sm:text-3xl" style={SERIF}>
-            What Happens If You Log Off for 2+ Months?
+            Same Number of Tweets, Very Different Outcomes
           </h2>
           <p className={`max-w-3xl text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
-            Most people who step away from Twitter feel a real drop in exposure
-            when they come back—and our data across{' '}
-            <strong>27,763 real breaks</strong> (including 2,800 on TPOT) backs
-            that up. Recovery after a long break is slow, and bigger accounts
-            take the hardest hit. The surprise is <em>who</em> avoids the
-            penalty altogether.
+            If you only looked at Part 1, you might think &ldquo;just tweet
+            more.&rdquo; But when we hold total tweets fixed over 18 months and
+            track who actually grew from 2023 to 2026, two things flip the
+            outcome completely: <strong>being steady beats being bursty</strong>
+            , and <strong>being save-worthy grows while low-signal posts
+            actively shrink your audience</strong>.
           </p>
         </div>
 
-        {/* 3A: Recovery trajectory over months */}
-        <div className={`${CARD} p-5 sm:p-6`}>
-          <h3 className="text-lg font-semibold">
-            1. After a Long Break, Reach Takes Months to Rebuild
-          </h3>
-          <p className={`mb-4 mt-1 max-w-3xl text-xs leading-relaxed sm:text-sm ${MUTED}`}>
-            Change in typical likes per tweet after returning from a break,
-            compared against continuously active accounts over the exact same
-            calendar months.
-          </p>
-          <svg
-            viewBox="0 0 840 315"
-            className="mx-auto block h-auto w-full max-w-[860px]"
-          >
-            {[-20, -15, -10, -5, 0, 5, 10].map((g) => {
-              const yy = 24 + (242 * (12 - g)) / 34
-              return (
-                <g key={g}>
-                  <line
-                    x1={52}
-                    x2={645}
-                    y1={yy}
-                    y2={yy}
-                    stroke={
-                      g === 0
-                        ? isDark
-                          ? '#71717A'
-                          : '#3F3F46'
-                        : isDark
-                          ? '#27272A'
-                          : '#E4E4E7'
-                    }
-                    strokeWidth={g === 0 ? 1.3 : 0.8}
-                  />
-                  <text
-                    x={44}
-                    y={yy + 4}
-                    textAnchor="end"
-                    fontSize="11"
-                    fill={isDark ? '#A1A1AA' : '#52525B'}
-                  >
-                    {g > 0 ? `+${g}%` : `${g}%`}
-                  </text>
-                </g>
-              )
-            })}
-            {[
-              'Before break',
-              'First 2 wks',
-              'First month',
-              'Months 2–3',
-              'Months 4–6',
-            ].map((lbl, i) => (
-              <text
-                key={lbl}
-                x={52 + ((645 - 52) * i) / 4}
-                y={298}
-                textAnchor="middle"
-                fontSize="11.5"
-                fontWeight={600}
-                fill={isDark ? '#D4D4D8' : '#3F3F46'}
-              >
-                {lbl}
-              </text>
-            ))}
-            {[
-              ...DATA.hiatus['Core TPOT'].map((r, idx) => ({
-                name: `TPOT · ${r.bin.split(' (')[0]} (${fmtInt(r.n)})`,
-                pts: [
-                  0,
-                  r.d0_14_pct,
-                  r.d0_30_pct,
-                  r.d30_90_pct,
-                  r.d90_180_pct ?? r.d30_90_pct,
-                ],
-                col: [C_EXP, C_CONS, '#C96D4A', C_CORAL][idx],
-                dash: '',
-              })),
-              (() => {
-                const last = DATA.hiatus.All[DATA.hiatus.All.length - 1]
-                return {
-                  name: `Rest of X · 9+ mo (${fmtInt(last.n)})`,
-                  pts: [
-                    0,
-                    last.d0_14_pct,
-                    last.d0_30_pct,
-                    last.d30_90_pct,
-                    last.d90_180_pct ?? last.d30_90_pct,
-                  ],
-                  col: isDark ? '#9CA3AF' : '#52525B',
-                  dash: '5,4',
-                }
-              })(),
-            ].map((s, si) => {
-              const xS = (i: number) => 52 + ((645 - 52) * i) / 4
-              const yS = (v: number) => 24 + (242 * (12 - v)) / 34
-              const d = s.pts
-                .map((v, i) => `${i === 0 ? 'M' : 'L'}${xS(i)},${yS(v)}`)
-                .join(' ')
-              const ly = 44 + si * 28
-              return (
-                <g key={s.name}>
-                  <path
-                    d={d}
-                    fill="none"
-                    stroke={s.col}
-                    strokeWidth={s.dash ? 2 : 2.6}
-                    strokeDasharray={s.dash}
-                  />
-                  {s.pts.map((v, i) => (
-                    <circle
-                      key={i}
-                      cx={xS(i)}
-                      cy={yS(v)}
-                      r={4.5}
-                      fill={s.col}
-                      stroke={isDark ? '#18181B' : '#FFFFFF'}
-                      strokeWidth={1.3}
-                    />
-                  ))}
-                  <line
-                    x1={662}
-                    x2={680}
-                    y1={ly}
-                    y2={ly}
-                    stroke={s.col}
-                    strokeWidth={2.5}
-                    strokeDasharray={s.dash}
-                  />
-                  <text
-                    x={686}
-                    y={ly + 4}
-                    fontSize="11"
-                    fontWeight={600}
-                    fill={s.col}
-                  >
-                    {s.name}
-                  </text>
-                </g>
-              )
-            })}
-            <text
-              x={52 + (645 - 52) / 4 + 10}
-              y={24 + (242 * (12 - 8.4)) / 34 + 4}
-              fontSize="11.5"
-              fontWeight={700}
-              fill={C_CORAL}
-            >
-              +8.4% &ldquo;welcome back!&rdquo; spike
-            </text>
-          </svg>
-          <p className={`mt-3 text-xs leading-relaxed sm:text-sm ${MUTED}`}>
-            On mainstream Twitter, disappearing for 9+ months leaves accounts
-            down <strong>−18.5%</strong> even 4–6 months after coming back. TPOT
-            is kinder—returning after 9+ months often gets an initial{' '}
-            <strong>+8.4% &ldquo;welcome back&rdquo;</strong> bump in the first
-            two weeks—yet after 3–6+ months away, accounts still sit below their
-            old baseline months later.
-          </p>
-        </div>
-
-        {/* 3B: Bigger accounts get hit harder + Reply-lurking */}
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div className={`${CARD} p-5 sm:p-6`}>
-            <h3 className="text-base font-semibold">
-              2. Bigger Accounts Get Hit Harder by a 2+ Month Break
-            </h3>
-            <p className={`mb-3 mt-1 text-xs leading-relaxed ${MUTED}`}>
-              Once you have 20k+ followers, stepping away for 2+ months costs
-              more than twice as much reach as it does for a small account.
-            </p>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-zinc-200 text-xs text-zinc-500 dark:border-zinc-800">
-                  <th className="py-2 text-left">Size before break</th>
-                  <th className="py-2 text-right">Breaks</th>
-                  <th className="py-2 text-right">Likes (mo 2–3)</th>
-                  <th className="py-2 text-right">Views (mo 2–3)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {DATA.hiatus_het.by_size.map((r, i) => (
-                  <tr
-                    key={r.tier}
-                    className="border-b border-zinc-100 last:border-b-0 dark:border-zinc-800/60"
-                  >
-                    <td className="py-2.5 font-medium">
-                      {['500–1.5k', '1.5k–5k', '5k–20k', '20k+'][i]}
-                    </td>
-                    <td className="py-2.5 text-right tabular-nums">
-                      {fmtInt(r.n)}
-                    </td>
-                    <td
-                      className={`py-2.5 text-right font-semibold tabular-nums ${
-                        r.d30_90 < -10 ? 'text-rose-500' : ''
-                      }`}
-                    >
-                      {fmtPct(r.d30_90, 1)}
-                    </td>
-                    <td
-                      className={`py-2.5 text-right tabular-nums ${
-                        r.dv30_90 < -10 ? 'font-semibold text-rose-500' : ''
-                      }`}
-                    >
-                      {fmtPct(r.dv30_90, 1)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {/* Concise definitions of the 4 labels */}
+        <div className="grid grid-cols-1 gap-3 rounded-lg border border-zinc-200/90 bg-zinc-50/70 p-4 text-xs leading-relaxed text-zinc-700 dark:border-[#26262a] dark:bg-[#18181b]/70 dark:text-zinc-300 sm:grid-cols-2 sm:text-[13px]">
+          <div>
+            <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+              How Steady vs. Bursty are defined:
+            </span>{' '}
+            Within each volume bucket, the{' '}
+            <strong>steadiest 25%</strong> (even weekly posting with few gaps)
+            vs. the <strong>burstiest 25%</strong> (the same tweet count
+            clumped into spikes and silences).
           </div>
-
-          <div className={`${CARD} p-5 sm:p-6`}>
-            <h3 className="text-base font-semibold">
-              Does Lurking in Replies Cushion the Drop?
-            </h3>
-            <p className={`mb-3 mt-1 text-xs leading-relaxed ${MUTED}`}>
-              Comparing accounts that went completely silent vs. accounts that
-              stopped posting main-feed tweets but kept replying.
-            </p>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-zinc-200 text-xs text-zinc-500 dark:border-zinc-800">
-                  <th className="py-2 text-left">During a 2+ month break</th>
-                  <th className="py-2 text-right">Breaks</th>
-                  <th className="py-2 text-right">Likes (mo 2–3)</th>
-                  <th className="py-2 text-right">Views (mo 2–3)</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="border-b border-zinc-100 dark:border-zinc-800/60">
-                  <td className="py-2.5 font-medium">
-                    Went totally dark (0 replies)
-                  </td>
-                  <td className="py-2.5 text-right tabular-nums">
-                    {fmtInt(DATA.hiatus['Total Silence vs Reply-Lurking'][0].n)}
-                  </td>
-                  <td className="py-2.5 text-right font-semibold tabular-nums">
-                    {fmtPct(
-                      DATA.hiatus['Total Silence vs Reply-Lurking'][0].d30_90_pct,
-                      1,
-                    )}
-                  </td>
-                  <td className="py-2.5 text-right tabular-nums">
-                    {fmtPct(
-                      DATA.hiatus['Total Silence vs Reply-Lurking'][0]
-                        .views_30_90_pct,
-                      1,
-                    )}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-2.5 font-medium">
-                    Kept replying (10+ replies)
-                  </td>
-                  <td className="py-2.5 text-right tabular-nums">
-                    {fmtInt(DATA.hiatus['Total Silence vs Reply-Lurking'][1].n)}
-                  </td>
-                  <td className="py-2.5 text-right font-semibold text-rose-500 tabular-nums">
-                    {fmtPct(
-                      DATA.hiatus['Total Silence vs Reply-Lurking'][1].d30_90_pct,
-                      1,
-                    )}
-                  </td>
-                  <td className="py-2.5 text-right tabular-nums">
-                    {fmtPct(
-                      DATA.hiatus['Total Silence vs Reply-Lurking'][1]
-                        .views_30_90_pct,
-                      1,
-                    )}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <p className={`mt-3 text-xs leading-relaxed ${MUTED}`}>
-              Surprisingly, no: staying active in replies while quiet on your
-              main feed did not protect main-feed reach when you returned.
-            </p>
+          <div>
+            <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+              How Save-worthy vs. Low-signal are defined:
+            </span>{' '}
+            Within each volume bucket, the <strong>top 25%</strong> vs.{' '}
+            <strong>bottom 25%</strong> on a follower-size-free quality score
+            combining <em>bookmarks per like</em>, <em>retweets per like</em>,{' '}
+            <em>long-post share</em>, and <em>median tweet length</em>.
           </div>
         </div>
 
-        {/* 3C: The surprise — High-bookmark vs Low-bookmark accounts */}
-        <div className={`${CARD} p-5 sm:p-6`}>
-          <h3 className="text-lg font-semibold">
-            3. The Surprise: High-Bookmark Accounts Lose Literally 0%
-          </h3>
-          <p className={`mb-4 mt-1 max-w-3xl text-xs leading-relaxed sm:text-sm ${MUTED}`}>
-            Split the exact same 2+ month breaks by how often people bookmarked
-            the account&apos;s posts <em>before</em> they left (top third vs.
-            bottom third of bookmarks per like).
-          </p>
-          <svg
-            viewBox="0 0 780 290"
-            className="mx-auto block h-auto w-full max-w-[820px]"
-          >
-            {[-15, -10, -5, 0, 5].map((g) => {
-              const yy = 40 + (200 * (8 - g)) / 25
-              return (
-                <g key={g}>
-                  <line
-                    x1={58}
-                    x2={754}
-                    y1={yy}
-                    y2={yy}
-                    stroke={
-                      g === 0
-                        ? isDark
-                          ? '#71717A'
-                          : '#3F3F46'
-                        : isDark
-                          ? '#27272A'
-                          : '#E4E4E7'
-                    }
-                    strokeWidth={g === 0 ? 1.3 : 0.8}
-                  />
-                  <text
-                    x={48}
-                    y={yy + 4}
-                    textAnchor="end"
-                    fontSize="11.5"
-                    fill={isDark ? '#A1A1AA' : '#52525B'}
-                  >
-                    {g > 0 ? `+${g}%` : `${g}%`}
-                  </text>
-                </g>
-              )
-            })}
-            <rect x={58} y={10} width={13} height={13} rx={3} fill={C_INS} />
-            <text
-              x={77}
-              y={21}
-              fontSize="12.5"
-              fontWeight={600}
-              fill={isDark ? '#E4E4E7' : '#18181B'}
-            >
-              High-bookmark accounts ({fmtInt(DATA.hiatus_het.by_bm_tier[1].n)}{' '}
-              breaks)
-            </text>
-            <rect x={390} y={10} width={13} height={13} rx={3} fill={C_CORAL} />
-            <text
-              x={409}
-              y={21}
-              fontSize="12.5"
-              fontWeight={600}
-              fill={isDark ? '#E4E4E7' : '#18181B'}
-            >
-              Low-bookmark accounts ({fmtInt(DATA.hiatus_het.by_bm_tier[0].n)}{' '}
-              breaks)
-            </text>
-            {[
-              {
-                lbl: 'First Month Back',
-                sub: 'Typical likes per post',
-                hi: DATA.hiatus_het.by_bm_tier[1].d0_30,
-                lo: DATA.hiatus_het.by_bm_tier[0].d0_30,
-              },
-              {
-                lbl: '2–3 Months Back',
-                sub: 'Typical likes per post',
-                hi: DATA.hiatus_het.by_bm_tier[1].d30_90,
-                lo: DATA.hiatus_het.by_bm_tier[0].d30_90,
-              },
-              {
-                lbl: '2–3 Months Back (Views)',
-                sub: 'Typical views per post',
-                hi: DATA.hiatus_het.by_bm_tier[1].dv30_90,
-                lo: DATA.hiatus_het.by_bm_tier[0].dv30_90,
-              },
-            ].map((m, i) => {
-              const gw = (754 - 58) / 3
-              const cx = 58 + gw * (i + 0.5)
-              const bw = 62
-              const yS = (v: number) => 40 + (200 * (8 - v)) / 25
-              const y0 = yS(0)
-              return (
-                <g key={m.lbl}>
-                  {[
-                    { v: m.hi, col: C_INS, x: cx - bw - 6 },
-                    { v: m.lo, col: C_CORAL, x: cx + 6 },
-                  ].map((b, j) => {
-                    const yTop = b.v >= 0 ? yS(b.v) : y0
-                    const bh = Math.max(2, Math.abs(yS(b.v) - y0))
-                    const ty = b.v >= 0 ? yTop - 6 : yTop + bh + 15
-                    return (
-                      <g key={j}>
-                        <rect
-                          x={b.x}
-                          y={yTop}
-                          width={bw}
-                          height={bh}
-                          rx={4}
-                          fill={b.col}
-                          opacity={0.92}
-                        />
-                        <text
-                          x={b.x + bw / 2}
-                          y={ty}
-                          textAnchor="middle"
-                          fontSize="13.5"
-                          fontWeight={700}
-                          fill={b.col}
-                        >
-                          {fmtPct(b.v, 1)}
-                        </text>
-                      </g>
-                    )
-                  })}
-                  <text
-                    x={cx}
-                    y={266}
-                    textAnchor="middle"
-                    fontSize="12.5"
-                    fontWeight={700}
-                    fill={isDark ? '#FAFAFA' : '#18181B'}
-                  >
-                    {m.lbl}
-                  </text>
-                  <text
-                    x={cx}
-                    y={281}
-                    textAnchor="middle"
-                    fontSize="11"
-                    fill={isDark ? '#A1A1AA' : '#71717A'}
-                  >
-                    {m.sub}
-                  </text>
-                </g>
-              )
-            })}
-          </svg>
-          <div className="mt-4 rounded-md border-l-2 border-l-emerald-600 bg-zinc-100/80 px-4 py-3 text-xs leading-relaxed text-zinc-700 dark:bg-zinc-900/70 dark:text-zinc-300 sm:text-[13.5px]">
-            <strong>Why this splits so sharply:</strong> If your engagement
-            depends on being a daily habit in people&apos;s feeds, taking 2+
-            months off costs you <strong>−13.5% of your likes</strong> (and
-            −9.6% of views). If people are bookmarking your posts to re-read and
-            share, your audience remembers you when you come back (
-            <strong>0.0% drop</strong> in likes, <strong>+3.7%</strong> in
-            views).
-          </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <VolumeFixedComparisonChart
+            title="At the same volume, steady beats bursty"
+            subtitle="Median 2-year audience growth: steadiest 25% vs. burstiest 25% posting the same total tweets."
+            goodLabel="Steady pacing"
+            badLabel="Bursty binges"
+            goodColor={C_EXP}
+            badColor={C_CORAL}
+            rows={DATA.prosp_vol_fixed.map((r) => ({
+              bin: r.bin,
+              n: r.n,
+              good: r.cons_pct,
+              bad: r.burst_pct,
+            }))}
+            isDark={isDark}
+          />
+          <VolumeFixedComparisonChart
+            title="At the same volume, save-worthy grows—low-signal shrinks"
+            subtitle="Median 2-year audience growth: top 25% vs. bottom 25% on saves, shares, and post depth."
+            goodLabel="Save-worthy posts"
+            badLabel="Low-signal filler"
+            goodColor={C_INS}
+            badColor={C_CORAL}
+            rows={DATA.prosp_vol_fixed.map((r) => ({
+              bin: r.bin,
+              n: r.n,
+              good: r.hi_ins_pct,
+              bad: r.lo_ins_pct,
+            }))}
+            isDark={isDark}
+          />
         </div>
+
+        <p className={`max-w-3xl text-xs leading-relaxed sm:text-sm ${MUTED}`}>
+          Look at the rightmost bucket (<strong>10+ tweets/week</strong>): among
+          heavy posters, steady accounts grew <strong>+34%</strong> while bursty
+          accounts shrank <strong>−18%</strong>—and low-signal grinders crashed{' '}
+          <strong>−42%</strong>. On the flip side, even at less than 1 post a
+          week, save-worthy accounts still grew <strong>+25%</strong>.
+        </p>
       </section>
 
-      {/* PART 4: THE 4 TYPES + SCATTER MAP */}
+      {/* PART 3: THE 2x2 + SCATTER MAP + REAL 2-YEAR POSTING STYLES */}
       <section className="space-y-6">
         <div className="space-y-2">
           <p className={`text-xs font-bold uppercase tracking-wider ${MUTED}`}>
-            Part 4 · The 4 TPOT Posting Styles
+            Part 3 · The 4 TPOT Posting Styles
           </p>
           <h2 className="text-2xl font-semibold sm:text-3xl" style={SERIF}>
-            Where Every TPOT Account Lands
+            Where Every TPOT Account Lands—and What Their Schedules Look Like
           </h2>
           <p className={`max-w-3xl text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
-            Notice the shape of the cloud below: <strong>Consistent Wellsprings</strong>{' '}
-            cluster solidly near the top, while <strong>Rare Snipers</strong>{' '}
-            span the entire vertical gamut—from tiny accounts all the way up to
-            some of the highest-engagement voices on TPOT.
+            Splitting TPOT accounts by <strong>volume &amp; steadiness</strong>{' '}
+            vs. <strong>tweet quality</strong> gives four clear groups.{' '}
+            <strong>Consistent Wellsprings</strong> cluster near the top and
+            account for <strong>73% of 10k+ TPOT accounts</strong>, while{' '}
+            <strong>Rare Snipers</strong> span the entire vertical range—from
+            tiny accounts all the way up to major voices.
           </p>
           <p className={`max-w-3xl text-xs leading-relaxed sm:text-[13px] ${MUTED}`}>
-            <strong>Why only 24 dots show usernames:</strong> To protect
-            privacy (and avoid shipping the full member list in a static page),
-            only our 24 featured <strong>opted-in Community Archive members</strong>{' '}
-            (the larger ringed dots) display handles. All other ~1,150 plotted
-            TPOT accounts remain anonymous dots. Click any box to highlight a
-            group, or click any dot to inspect its stats.
+            <strong>Why only 24 dots show usernames:</strong> Only our 24
+            featured <strong>opted-in Community Archive members</strong> (larger
+            ringed dots) display handles, both to protect non-members&apos;
+            privacy and to keep the full member list out of a static page. All
+            other ~1,150 plotted TPOT accounts remain anonymous dots.
           </p>
         </div>
 
@@ -1878,10 +1606,10 @@ export default function PostingConsistencyReport() {
           <div className={`${CARD} p-5 sm:p-6`}>
             <div className="mb-3.5 flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-lg font-semibold">The 4 Groups on TPOT</h3>
+                <h3 className="text-lg font-semibold">The 2×2 on TPOT</h3>
                 <p className={`text-xs ${MUTED}`}>
-                  7,028 active TPOT accounts (2024–2026) · click a box to filter
-                  the scatter plot.
+                  7,028 active TPOT accounts (2024–2026) · click any box to
+                  highlight it on the plot.
                 </p>
               </div>
               {activeQuad ? (
@@ -2051,50 +1779,34 @@ export default function PostingConsistencyReport() {
             </div>
           </div>
         </div>
-      </section>
 
-      {/* PART 5: REAL 2-YEAR SCHEDULES ACROSS ALL STYLES + EXAMPLE TWEETS */}
-      <section className="space-y-6">
-        <div className="space-y-2">
-          <p className={`text-xs font-bold uppercase tracking-wider ${MUTED}`}>
-            Part 5 · Real Examples From the Archive
-          </p>
-          <h2 className="text-2xl font-semibold sm:text-3xl" style={SERIF}>
-            What Different Posting Styles Actually Look Like
-          </h2>
-          <p className={`max-w-3xl text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
-            Every account below is an opted-in Community Archive member. By
-            default we show a mix of all four posting styles side by side—from
-            steady weekly posters to rare snipers, bursty returners, and
-            high-volume grinders—so you can see how different real-world
-            two-year rhythms look.
-          </p>
-        </div>
-
-        <PillGroup
-          value={galleryFilter}
-          onChange={setGalleryFilter}
-          options={[
-            { value: 'all', label: 'All 4 styles (mixed)' },
-            { value: 'wellspring', label: 'Consistent Wellsprings' },
-            { value: 'oracle', label: 'Rare Snipers' },
-            { value: 'comet', label: 'Bursty Comets' },
-            { value: 'grinder', label: 'Volume Grinders' },
-          ]}
-        />
-
-        {/* 104-Week Posting Barcodes — mixed across all 4 styles by default, every card style-badged */}
-        <div className="space-y-3">
-          <div>
-            <h3 className="text-base font-semibold">
-              2-year weekly posting schedules (Aug 2024 – Aug 2026)
-            </h3>
-            <p className={`mt-0.5 text-xs ${MUTED}`}>
-              {galleryFilter === 'all'
-                ? 'Two opted-in Community Archive members from each posting style. Each vertical bar is one week of main-feed tweets.'
-                : `Six opted-in Community Archive examples of ${STYLE_META[galleryFilter].label}s. Each vertical bar is one week of main-feed tweets.`}
-            </p>
+        {/* 2-Year Weekly Schedules & Example Tweets — aligned with the 2x2 colors/labels */}
+        <div className="space-y-4 pt-2">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-semibold">
+                Real 2-year weekly posting schedules (Aug 2024 – Aug 2026)
+              </h3>
+              <p className={`mt-0.5 text-xs sm:text-sm ${MUTED}`}>
+                Opted-in Community Archive members from the 2×2 above, labeled
+                with their posting style. (<em>Rare Sniper · Bursty</em> shows
+                high-quality accounts that take 3–5 month breaks and still land
+                strong when they return.)
+              </p>
+            </div>
+            <PillGroup
+              value={galleryFilter}
+              onChange={setGalleryFilter}
+              options={[
+                { value: 'all', label: 'All styles (mixed)' },
+                { value: 'wellspring', label: 'Consistent Wellsprings' },
+                { value: 'oracle', label: 'Rare Snipers' },
+                { value: 'comet', label: 'Rare Snipers · Bursty' },
+                { value: 'grinder', label: 'Volume Grinders' },
+              ]}
+            />
           </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {visibleSchedules.map(({ archetype, card: c }) => {
               const style = STYLE_META[archetype]
@@ -2111,14 +1823,12 @@ export default function PostingConsistencyReport() {
                       {fmtInt(c.followers)} flw
                     </span>
                   </div>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <Link
-                      href={`/user/${encodeURIComponent(c.handle)}`}
-                      className="text-sm font-bold hover:text-brand hover:underline"
-                    >
-                      @{c.handle}
-                    </Link>
-                  </div>
+                  <Link
+                    href={`/user/${encodeURIComponent(c.handle)}`}
+                    className="text-sm font-bold hover:text-brand hover:underline"
+                  >
+                    @{c.handle}
+                  </Link>
                   <div className={`mb-2.5 mt-0.5 text-[11px] ${MUTED}`}>
                     Active {c.active_wks}/104 wks · Max break: {c.max_gap_d}d
                   </div>
@@ -2153,7 +1863,9 @@ export default function PostingConsistencyReport() {
                       )
                     })}
                   </svg>
-                  <div className={`mt-1 flex justify-between text-[10px] ${MUTED}`}>
+                  <div
+                    className={`mt-1 flex justify-between text-[10px] ${MUTED}`}
+                  >
                     <span>Aug 2024</span>
                     <span>Aug 2025</span>
                     <span>Aug 2026</span>
@@ -2184,9 +1896,9 @@ export default function PostingConsistencyReport() {
           </div>
         </div>
 
-        {/* Native Archive Tweets — style-badged */}
+        {/* Native Archive Tweets */}
         <div className="space-y-3 pt-2">
-          <h3 className="text-base font-semibold">Example tweets</h3>
+          <h3 className="text-lg font-semibold">Example tweets</h3>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             {visibleTweets.map((item) => {
               const style = STYLE_META[item.archetype]
@@ -2223,6 +1935,561 @@ export default function PostingConsistencyReport() {
               )
             })}
           </div>
+        </div>
+      </section>
+
+      {/* PART 4: THE DISAPPEARING TEST (FULLY EXPOSITORY) */}
+      <section className="space-y-6">
+        <div className="space-y-2">
+          <p className={`text-xs font-bold uppercase tracking-wider ${MUTED}`}>
+            Part 4 · The Disappearing Test
+          </p>
+          <h2 className="text-2xl font-semibold sm:text-3xl" style={SERIF}>
+            What Happens If You Log Off for 2+ Months?
+          </h2>
+          <p className={`max-w-3xl text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
+            Most people who step away from Twitter feel a real drop in exposure
+            when they come back—and across{' '}
+            <strong>27,763 real breaks</strong> (including 2,800 on TPOT),
+            recovery after a long break is slow and bigger accounts take the
+            hardest hit. The surprise is <em>who</em> avoids the penalty.
+          </p>
+        </div>
+
+        {/* 4A: Recovery trajectory over months */}
+        <div className={`${CARD} p-5 sm:p-6`}>
+          <h3 className="text-lg font-semibold">
+            1. After a Long Break, Reach Takes Months to Rebuild
+          </h3>
+          <p className={`mb-4 mt-1 max-w-3xl text-xs leading-relaxed sm:text-sm ${MUTED}`}>
+            Change in typical likes per tweet after returning from a break,
+            compared against continuously active accounts over the same calendar
+            months.
+          </p>
+          <svg
+            viewBox="0 0 840 315"
+            className="mx-auto block h-auto w-full max-w-[860px]"
+          >
+            {[-20, -15, -10, -5, 0, 5, 10].map((g) => {
+              const yy = 24 + (242 * (12 - g)) / 34
+              return (
+                <g key={g}>
+                  <line
+                    x1={52}
+                    x2={645}
+                    y1={yy}
+                    y2={yy}
+                    stroke={
+                      g === 0
+                        ? isDark
+                          ? '#71717A'
+                          : '#3F3F46'
+                        : isDark
+                          ? '#27272A'
+                          : '#E4E4E7'
+                    }
+                    strokeWidth={g === 0 ? 1.3 : 0.8}
+                  />
+                  <text
+                    x={44}
+                    y={yy + 4}
+                    textAnchor="end"
+                    fontSize="11"
+                    fill={isDark ? '#A1A1AA' : '#52525B'}
+                  >
+                    {g > 0 ? `+${g}%` : `${g}%`}
+                  </text>
+                </g>
+              )
+            })}
+            {[
+              'Before break',
+              'First 2 wks',
+              'First month',
+              'Months 2–3',
+              'Months 4–6',
+            ].map((lbl, i) => (
+              <text
+                key={lbl}
+                x={52 + ((645 - 52) * i) / 4}
+                y={298}
+                textAnchor="middle"
+                fontSize="11.5"
+                fontWeight={600}
+                fill={isDark ? '#D4D4D8' : '#3F3F46'}
+              >
+                {lbl}
+              </text>
+            ))}
+            {[
+              ...DATA.hiatus['Core TPOT'].map((r, idx) => ({
+                name: `TPOT · ${r.bin.split(' (')[0]} (${fmtInt(r.n)})`,
+                pts: [
+                  0,
+                  r.d0_14_pct,
+                  r.d0_30_pct,
+                  r.d30_90_pct,
+                  r.d90_180_pct ?? r.d30_90_pct,
+                ],
+                col: [C_EXP, C_CONS, '#C96D4A', C_CORAL][idx],
+                dash: '',
+              })),
+              (() => {
+                const last = DATA.hiatus.All[DATA.hiatus.All.length - 1]
+                return {
+                  name: `Rest of X · 9+ mo (${fmtInt(last.n)})`,
+                  pts: [
+                    0,
+                    last.d0_14_pct,
+                    last.d0_30_pct,
+                    last.d30_90_pct,
+                    last.d90_180_pct ?? last.d30_90_pct,
+                  ],
+                  col: isDark ? '#9CA3AF' : '#52525B',
+                  dash: '5,4',
+                }
+              })(),
+            ].map((s, si) => {
+              const xS = (i: number) => 52 + ((645 - 52) * i) / 4
+              const yS = (v: number) => 24 + (242 * (12 - v)) / 34
+              const d = s.pts
+                .map((v, i) => `${i === 0 ? 'M' : 'L'}${xS(i)},${yS(v)}`)
+                .join(' ')
+              const ly = 44 + si * 28
+              return (
+                <g key={s.name}>
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke={s.col}
+                    strokeWidth={s.dash ? 2 : 2.6}
+                    strokeDasharray={s.dash}
+                  />
+                  {s.pts.map((v, i) => (
+                    <circle
+                      key={i}
+                      cx={xS(i)}
+                      cy={yS(v)}
+                      r={4.5}
+                      fill={s.col}
+                      stroke={isDark ? '#18181B' : '#FFFFFF'}
+                      strokeWidth={1.3}
+                    />
+                  ))}
+                  <line
+                    x1={662}
+                    x2={680}
+                    y1={ly}
+                    y2={ly}
+                    stroke={s.col}
+                    strokeWidth={2.5}
+                    strokeDasharray={s.dash}
+                  />
+                  <text
+                    x={686}
+                    y={ly + 4}
+                    fontSize="11"
+                    fontWeight={600}
+                    fill={s.col}
+                  >
+                    {s.name}
+                  </text>
+                </g>
+              )
+            })}
+            <text
+              x={52 + (645 - 52) / 4 + 10}
+              y={24 + (242 * (12 - 8.4)) / 34 + 4}
+              fontSize="11.5"
+              fontWeight={700}
+              fill={C_CORAL}
+            >
+              +8.4% &ldquo;welcome back!&rdquo; spike
+            </text>
+          </svg>
+          <p className={`mt-3 text-xs leading-relaxed sm:text-sm ${MUTED}`}>
+            On mainstream Twitter, disappearing for 9+ months leaves accounts
+            down <strong>−18.5%</strong> even 4–6 months after coming back. TPOT
+            is kinder—returning after 9+ months often gets an initial{' '}
+            <strong>+8.4% &ldquo;welcome back&rdquo;</strong> bump in the first
+            two weeks—yet after 3–6+ months away, accounts still sit below their
+            old baseline months later.
+          </p>
+        </div>
+
+        {/* 4B: Bigger accounts get hit harder + Reply-lurking */}
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className={`${CARD} p-5 sm:p-6`}>
+            <h3 className="text-base font-semibold">
+              2. Bigger Accounts Get Hit Harder by a 2+ Month Break
+            </h3>
+            <p className={`mb-3 mt-1 text-xs leading-relaxed ${MUTED}`}>
+              Once you have 20k+ followers, stepping away for 2+ months costs
+              more than twice as much reach as it does for a small account.
+            </p>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-zinc-200 text-xs text-zinc-500 dark:border-zinc-800">
+                  <th className="py-2 text-left">Size before break</th>
+                  <th className="py-2 text-right">Breaks</th>
+                  <th className="py-2 text-right">Likes (mo 2–3)</th>
+                  <th className="py-2 text-right">Views (mo 2–3)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {DATA.hiatus_het.by_size.map((r, i) => (
+                  <tr
+                    key={r.tier}
+                    className="border-b border-zinc-100 last:border-b-0 dark:border-zinc-800/60"
+                  >
+                    <td className="py-2.5 font-medium">
+                      {['500–1.5k', '1.5k–5k', '5k–20k', '20k+'][i]}
+                    </td>
+                    <td className="py-2.5 text-right tabular-nums">
+                      {fmtInt(r.n)}
+                    </td>
+                    <td
+                      className={`py-2.5 text-right font-semibold tabular-nums ${
+                        r.d30_90 < -10 ? 'text-rose-500' : ''
+                      }`}
+                    >
+                      {fmtPct(r.d30_90, 1)}
+                    </td>
+                    <td
+                      className={`py-2.5 text-right tabular-nums ${
+                        r.dv30_90 < -10 ? 'font-semibold text-rose-500' : ''
+                      }`}
+                    >
+                      {fmtPct(r.dv30_90, 1)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className={`${CARD} p-5 sm:p-6`}>
+            <h3 className="text-base font-semibold">
+              Does Lurking in Replies Cushion the Drop?
+            </h3>
+            <p className={`mb-3 mt-1 text-xs leading-relaxed ${MUTED}`}>
+              Comparing accounts that went completely silent vs. accounts that
+              stopped posting main-feed tweets but kept replying.
+            </p>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-zinc-200 text-xs text-zinc-500 dark:border-zinc-800">
+                  <th className="py-2 text-left">During a 2+ month break</th>
+                  <th className="py-2 text-right">Breaks</th>
+                  <th className="py-2 text-right">Likes (mo 2–3)</th>
+                  <th className="py-2 text-right">Views (mo 2–3)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b border-zinc-100 dark:border-zinc-800/60">
+                  <td className="py-2.5 font-medium">
+                    Went totally dark (0 replies)
+                  </td>
+                  <td className="py-2.5 text-right tabular-nums">
+                    {fmtInt(DATA.hiatus['Total Silence vs Reply-Lurking'][0].n)}
+                  </td>
+                  <td className="py-2.5 text-right font-semibold tabular-nums">
+                    {fmtPct(
+                      DATA.hiatus['Total Silence vs Reply-Lurking'][0].d30_90_pct,
+                      1,
+                    )}
+                  </td>
+                  <td className="py-2.5 text-right tabular-nums">
+                    {fmtPct(
+                      DATA.hiatus['Total Silence vs Reply-Lurking'][0]
+                        .views_30_90_pct,
+                      1,
+                    )}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-2.5 font-medium">
+                    Kept replying (10+ replies)
+                  </td>
+                  <td className="py-2.5 text-right tabular-nums">
+                    {fmtInt(DATA.hiatus['Total Silence vs Reply-Lurking'][1].n)}
+                  </td>
+                  <td className="py-2.5 text-right font-semibold text-rose-500 tabular-nums">
+                    {fmtPct(
+                      DATA.hiatus['Total Silence vs Reply-Lurking'][1].d30_90_pct,
+                      1,
+                    )}
+                  </td>
+                  <td className="py-2.5 text-right tabular-nums">
+                    {fmtPct(
+                      DATA.hiatus['Total Silence vs Reply-Lurking'][1]
+                        .views_30_90_pct,
+                      1,
+                    )}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p className={`mt-3 text-xs leading-relaxed ${MUTED}`}>
+              Surprisingly, no: staying active in replies while quiet on your
+              main feed did not protect main-feed reach when you returned.
+            </p>
+          </div>
+        </div>
+
+        {/* 4C: The surprise — High-bookmark vs Low-bookmark accounts */}
+        <div className={`${CARD} p-5 sm:p-6`}>
+          <h3 className="text-lg font-semibold">
+            3. The Surprise: High-Bookmark Accounts Lose Literally 0%
+          </h3>
+          <p className={`mb-4 mt-1 max-w-3xl text-xs leading-relaxed sm:text-sm ${MUTED}`}>
+            Split the exact same 2+ month breaks by how often people bookmarked
+            the account&apos;s posts <em>before</em> they left (top third vs.
+            bottom third of bookmarks per like).
+          </p>
+          <svg
+            viewBox="0 0 780 290"
+            className="mx-auto block h-auto w-full max-w-[820px]"
+          >
+            {[-15, -10, -5, 0, 5].map((g) => {
+              const yy = 40 + (200 * (8 - g)) / 25
+              return (
+                <g key={g}>
+                  <line
+                    x1={58}
+                    x2={754}
+                    y1={yy}
+                    y2={yy}
+                    stroke={
+                      g === 0
+                        ? isDark
+                          ? '#71717A'
+                          : '#3F3F46'
+                        : isDark
+                          ? '#27272A'
+                          : '#E4E4E7'
+                    }
+                    strokeWidth={g === 0 ? 1.3 : 0.8}
+                  />
+                  <text
+                    x={48}
+                    y={yy + 4}
+                    textAnchor="end"
+                    fontSize="11.5"
+                    fill={isDark ? '#A1A1AA' : '#52525B'}
+                  >
+                    {g > 0 ? `+${g}%` : `${g}%`}
+                  </text>
+                </g>
+              )
+            })}
+            <rect x={58} y={10} width={13} height={13} rx={3} fill={C_INS} />
+            <text
+              x={77}
+              y={21}
+              fontSize="12.5"
+              fontWeight={600}
+              fill={isDark ? '#E4E4E7' : '#18181B'}
+            >
+              High-bookmark accounts ({fmtInt(DATA.hiatus_het.by_bm_tier[1].n)}{' '}
+              breaks)
+            </text>
+            <rect x={390} y={10} width={13} height={13} rx={3} fill={C_CORAL} />
+            <text
+              x={409}
+              y={21}
+              fontSize="12.5"
+              fontWeight={600}
+              fill={isDark ? '#E4E4E7' : '#18181B'}
+            >
+              Low-bookmark accounts ({fmtInt(DATA.hiatus_het.by_bm_tier[0].n)}{' '}
+              breaks)
+            </text>
+            {[
+              {
+                lbl: 'First Month Back',
+                sub: 'Typical likes per post',
+                hi: DATA.hiatus_het.by_bm_tier[1].d0_30,
+                lo: DATA.hiatus_het.by_bm_tier[0].d0_30,
+              },
+              {
+                lbl: '2–3 Months Back',
+                sub: 'Typical likes per post',
+                hi: DATA.hiatus_het.by_bm_tier[1].d30_90,
+                lo: DATA.hiatus_het.by_bm_tier[0].d30_90,
+              },
+              {
+                lbl: '2–3 Months Back (Views)',
+                sub: 'Typical views per post',
+                hi: DATA.hiatus_het.by_bm_tier[1].dv30_90,
+                lo: DATA.hiatus_het.by_bm_tier[0].dv30_90,
+              },
+            ].map((m, i) => {
+              const gw = (754 - 58) / 3
+              const cx = 58 + gw * (i + 0.5)
+              const bw = 62
+              const yS = (v: number) => 40 + (200 * (8 - v)) / 25
+              const y0 = yS(0)
+              return (
+                <g key={m.lbl}>
+                  {[
+                    { v: m.hi, col: C_INS, x: cx - bw - 6 },
+                    { v: m.lo, col: C_CORAL, x: cx + 6 },
+                  ].map((b, j) => {
+                    const yTop = b.v >= 0 ? yS(b.v) : y0
+                    const bh = Math.max(2, Math.abs(yS(b.v) - y0))
+                    const ty = b.v >= 0 ? yTop - 6 : yTop + bh + 15
+                    return (
+                      <g key={j}>
+                        <rect
+                          x={b.x}
+                          y={yTop}
+                          width={bw}
+                          height={bh}
+                          rx={4}
+                          fill={b.col}
+                          opacity={0.92}
+                        />
+                        <text
+                          x={b.x + bw / 2}
+                          y={ty}
+                          textAnchor="middle"
+                          fontSize="13.5"
+                          fontWeight={700}
+                          fill={b.col}
+                        >
+                          {fmtPct(b.v, 1)}
+                        </text>
+                      </g>
+                    )
+                  })}
+                  <text
+                    x={cx}
+                    y={266}
+                    textAnchor="middle"
+                    fontSize="12.5"
+                    fontWeight={700}
+                    fill={isDark ? '#FAFAFA' : '#18181B'}
+                  >
+                    {m.lbl}
+                  </text>
+                  <text
+                    x={cx}
+                    y={281}
+                    textAnchor="middle"
+                    fontSize="11"
+                    fill={isDark ? '#A1A1AA' : '#71717A'}
+                  >
+                    {m.sub}
+                  </text>
+                </g>
+              )
+            })}
+          </svg>
+          <p className={`mt-3 text-xs leading-relaxed sm:text-sm ${MUTED}`}>
+            If your engagement relies on daily timeline presence, taking 2+
+            months off costs you <strong>−13.5% of your likes</strong> (and
+            −9.6% of views). If people actually bookmark your posts, your
+            audience remembers you when you return (<strong>0.0% drop</strong>{' '}
+            in likes, <strong>+3.7%</strong> in views).
+          </p>
+        </div>
+      </section>
+
+      {/* PART 5: TPOT VS OTHER CORNERS OF TWITTER (ONE CLEAN RANKED CHART) */}
+      <section className="space-y-5">
+        <div className="space-y-2">
+          <p className={`text-xs font-bold uppercase tracking-wider ${MUTED}`}>
+            Part 5 · Community Comparison
+          </p>
+          <h2 className="text-2xl font-semibold sm:text-3xl" style={SERIF}>
+            TPOT Rewards Tweet Quality More Than Other Corners of Twitter
+          </h2>
+          <p className={`max-w-3xl text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
+            Within each Twitter subculture, we tested how strongly{' '}
+            <strong>tweet quality</strong> (bookmarks, retweets, likes per view,
+            post depth, and hits), <strong>steadiness</strong>, and{' '}
+            <strong>raw volume</strong> predict{' '}
+            <strong>who has more followers</strong> among accounts of the same
+            age.
+          </p>
+        </div>
+
+        <div className={`${CARD} p-5 sm:p-6`}>
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-base font-semibold sm:text-lg">
+              Share of predictable follower count explained by tweet quality
+            </h3>
+            <span className={`text-xs ${MUTED}`}>
+              Shapley R² share (out of 100% explained by posting habits)
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {sortedRegions.map((r) => {
+              const isT = TPOT_REGS.has(r.region)
+              const altWinner =
+                !isT && r.cons_share > r.ins_share
+                  ? `Steadiness leads (${Math.round(r.cons_share)}%)`
+                  : !isT && r.exp_share > r.ins_share
+                    ? `Raw volume leads (${Math.round(r.exp_share)}%)`
+                    : `Steadiness ${Math.round(r.cons_share)}% · Volume ${Math.round(r.exp_share)}%`
+              return (
+                <div
+                  key={r.region}
+                  className="grid grid-cols-[150px_1fr_44px] items-center gap-3 text-xs sm:grid-cols-[205px_1fr_48px_195px] sm:text-[13px]"
+                >
+                  <div
+                    className={`truncate ${
+                      isT
+                        ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                        : 'text-zinc-700 dark:text-zinc-300'
+                    }`}
+                  >
+                    {isT ? '★ ' : ''}
+                    {r.region}
+                  </div>
+                  <div className="h-3.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${(r.ins_share / 65) * 100}%`,
+                        backgroundColor: isT
+                          ? C_INS
+                          : isDark
+                            ? '#52525B'
+                            : '#A1A1AA',
+                      }}
+                    />
+                  </div>
+                  <div
+                    className={`text-right font-bold tabular-nums ${
+                      isT
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-zinc-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    {Math.round(r.ins_share)}%
+                  </div>
+                  <div className={`hidden truncate text-xs sm:block ${MUTED}`}>
+                    {altWinner}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          <p className={`mt-5 text-xs leading-relaxed sm:text-sm ${MUTED}`}>
+            All four TPOT-cluster communities sit right at the top (~50%–60%
+            quality share)—a strong argument that TPOT has unusually good taste.
+            Compare that with <em>Indie hackers</em>, where showing up steadily
+            every week is the #1 predictor of followers (43%), or{' '}
+            <em>Ethereum</em>, where raw volume leads (37%). Even in a strict
+            robustness check that drops viral hits completely and counts only
+            bookmarks, RTs, and post depth, TPOT still weights quality far
+            higher than the rest of Twitter (35% vs. 22% for followers; 51% vs.
+            34% for typical likes).
+          </p>
         </div>
       </section>
 

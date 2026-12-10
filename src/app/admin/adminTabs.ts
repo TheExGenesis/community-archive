@@ -33,5 +33,6 @@ export const adminTabHref = (
 /** Tools with no status tile on the overview; the rest are reached from it. */
 export const ADMIN_TOOLS = [
   { href: '/admin/keywords', label: 'Keyword lab' },
+  { href: '/admin/unlisted', label: 'Unlisted posts' },
   { href: '/spread-explorer', label: 'Spread explorer' },
 ] as const

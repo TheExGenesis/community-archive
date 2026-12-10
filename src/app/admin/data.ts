@@ -171,6 +171,7 @@ export async function requireAdmin(
     | '/admin'
     | '/admin/bulletin'
     | '/admin/backfill'
+    | '/admin/unlisted'
     | '/social-graph'
     | '/settings'
     | '/tools/warm-paths' = '/admin',

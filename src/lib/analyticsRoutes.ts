@@ -73,6 +73,10 @@ export const analyticsRoutes = {
   '/admin/backfill': ['admin_backfill', 'admin'],
   '/admin/digest': ['admin_digest', 'admin'],
   '/admin/bulletin': ['admin_opportunities', 'admin'],
+  '/admin/unlisted': ['admin_unlisted', 'admin'],
+  '/unlisted': ['unlisted_index', 'admin'],
+  '/unlisted/posting-consistency': ['unlisted_post', 'product'],
+  '/unlisted/[slug]': ['unlisted_post', 'product'],
   '/login': ['login', 'authentication'],
   '/auth/auth-code-error': ['auth_error', 'authentication'],
 } as const

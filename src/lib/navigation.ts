@@ -244,6 +244,14 @@ export const getAdminTools = (): NavMenuItem[] => [
     icon: 'forecasts',
     requiresAdmin: true,
   },
+  {
+    href: '/admin/unlisted',
+    label: 'Unlisted posts',
+    description:
+      'Admin-only directory of unvetted, AI-drafted reports shareable by direct link.',
+    icon: 'daily',
+    requiresAdmin: true,
+  },
 ]
 
 export const MORE_TOOLS_HREF = '/more-tools'

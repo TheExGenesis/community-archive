@@ -22,6 +22,21 @@ export interface UnlistedPost {
  */
 export const UNLISTED_POSTS: UnlistedPost[] = [
   {
+    slug: 'tpot-contemplative-waves',
+    href: '/unlisted/tpot-contemplative-waves',
+    title: 'The Contemplative Empires of TPOT (2019–2026)',
+    summary:
+      'Interactive mapping of 26 meditation, somatic, and psycho-tech modalities across 230M OneHop tweets — testing the Emptiness vs. Imaginal pendulum, plotting viral flashpoints, citing Community Archive voices and books live, and zooming into the 93-hex Meditation cluster.',
+    createdAt: '2026-12-10',
+    epistemicLabel: 'AI-assisted exploratory draft',
+    epistemicNote:
+      "This is an exploratory report generated with AI assistance from Community Archive and local OneHop data (ending 2026-08-24, naturally skewed toward TPOT Core and fuller archives for uploaded members). It's shared by direct link as a conversation starter—treat numbers and classifications as exploratory.",
+    modelLabel: 'Antigravity',
+    promptContext:
+      'Prompted by @nopranablem & @nosilverv on Emptiness vs. Imaginal and rising/falling contemplative techniques in TPOT',
+    tags: ['TPOT', 'meditation', 'contemplative', 'interactive'],
+  },
+  {
     slug: 'tpot-funding-case',
     href: '/unlisted/tpot-funding-case',
     title: 'The Case for Funding TPOT Infrastructure',

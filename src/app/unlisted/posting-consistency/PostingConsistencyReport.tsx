@@ -90,12 +90,38 @@ const DATA = rawData as unknown as {
     hi_ins_pct: number
     lo_ins_pct: number
   }>
+  prosp_vol_fixed_adj: Array<{
+    bin: string
+    sub: string
+    n: number
+    cons_pct: number
+    burst_pct: number
+    hi_ins_pct: number
+    lo_ins_pct: number
+  }>
+  overall_2y_adj: {
+    n: number
+    market_drift_pct: number
+    save_worthy_pct: number
+    low_signal_pct: number
+    steady_pct: number
+    bursty_pct: number
+  }
   cadence_curve: Array<{
     bin: string
     n: number
     med_growth_pct: number
     mean_growth_pct: number
     med_geomean: number
+  }>
+  cadence_by_quality: Array<{
+    bin: string
+    n: number
+    all_pct: number
+    hi_bm_pct: number
+    lo_bm_pct: number
+    hi_n: number
+    lo_n: number
   }>
   hiatus: {
     All: Array<{
@@ -253,11 +279,9 @@ function PillGroup<T extends string>({
 function MiniBarcode({
   weeks,
   color,
-  isDark,
 }: {
   weeks: number[]
   color: string
-  isDark: boolean
 }) {
   const maxW = Math.max(1, ...weeks)
   return (
@@ -276,8 +300,11 @@ function MiniBarcode({
             y={23 - h}
             width={1.45}
             height={h}
-            fill={cnt > 0 ? color : isDark ? '#27272A' : '#E4E4E7'}
-            opacity={cnt > 0 ? 0.92 : 0.65}
+            fill={cnt > 0 ? color : undefined}
+            className={
+              cnt > 0 ? undefined : 'fill-zinc-300/70 dark:fill-zinc-800'
+            }
+            opacity={cnt > 0 ? 0.92 : 0.7}
           />
         )
       })}
@@ -286,9 +313,186 @@ function MiniBarcode({
 }
 
 /**
+ * Dual-line curve showing 6-month audience growth vs. posting frequency, split
+ * cleanly into Save-worthy (top 1/3 bookmarks/like) vs. Low-save (bottom 1/3).
+ * Uses CSS fill/stroke classes so light & dark mode are always high-contrast.
+ */
+function QualityFrequencyChart({
+  compact = false,
+}: {
+  compact?: boolean
+}) {
+  const rows = DATA.cadence_by_quality
+  const W = compact ? 430 : 560
+  const H = compact ? 180 : 282
+  const padL = compact ? 38 : 48
+  const padR = compact ? 18 : 24
+  const padT = compact ? 20 : 26
+  const padB = compact ? 30 : 44
+  const yMin = -25
+  const yMax = 68
+  const xS = (i: number) =>
+    padL + ((W - padL - padR) * (i + 0.5)) / rows.length
+  const yS = (v: number) =>
+    padT + ((H - padT - padB) * (yMax - v)) / (yMax - yMin)
+  const ticks = compact ? [-20, 0, 20, 40, 60] : [-20, 0, 20, 40, 60]
+
+  const hiPath = rows
+    .map((r, i) => `${i === 0 ? 'M' : 'L'}${xS(i)},${yS(r.hi_bm_pct)}`)
+    .join(' ')
+  const loPath = rows
+    .map((r, i) => `${i === 0 ? 'M' : 'L'}${xS(i)},${yS(r.lo_bm_pct)}`)
+    .join(' ')
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full">
+      {ticks.map((g) => {
+        const yy = yS(g)
+        return (
+          <g key={g}>
+            <line
+              x1={padL}
+              x2={W - padR}
+              y1={yy}
+              y2={yy}
+              className={
+                g === 0
+                  ? 'stroke-zinc-700 dark:stroke-zinc-400'
+                  : 'stroke-zinc-200 dark:stroke-zinc-800'
+              }
+              strokeWidth={g === 0 ? 1.3 : 0.75}
+            />
+            <text
+              x={padL - 7}
+              y={yy + 3.5}
+              textAnchor="end"
+              fontSize={compact ? '9.5' : '10.5'}
+              fontWeight={g === 0 ? 700 : 400}
+              className={
+                g === 0
+                  ? 'fill-zinc-900 dark:fill-zinc-100'
+                  : 'fill-zinc-500 dark:fill-zinc-400'
+              }
+            >
+              {g > 0 ? `+${g}%` : `${g}%`}
+            </text>
+          </g>
+        )
+      })}
+
+      {/* Vertical guide at 3/wk threshold */}
+      <line
+        x1={(xS(2) + xS(3)) / 2}
+        x2={(xS(2) + xS(3)) / 2}
+        y1={padT}
+        y2={H - padB}
+        stroke={C_CONS}
+        strokeDasharray="3,3"
+        strokeWidth={1.2}
+      />
+
+      {/* Low-save line (coral) */}
+      <path
+        d={loPath}
+        fill="none"
+        stroke={C_CORAL}
+        strokeWidth={compact ? 2.2 : 2.6}
+        strokeDasharray="5,3"
+      />
+      {/* Save-worthy line (emerald) */}
+      <path
+        d={hiPath}
+        fill="none"
+        stroke={C_INS}
+        strokeWidth={compact ? 2.6 : 3}
+      />
+
+      {/* Points + crisp non-overlapping labels */}
+      {rows.map((r, i) => {
+        const cx = xS(i)
+        const yHi = yS(r.hi_bm_pct)
+        const yLo = yS(r.lo_bm_pct)
+        // Place labels so they never collide when lines cross near 1.5–3/wk
+        const hiAbove = r.hi_bm_pct >= r.lo_bm_pct
+        const showHiLbl = !compact || i === 0 || i === 3 || i === 5 || i === 7
+        const showLoLbl = !compact || i === 3 || i === 5 || i === 7
+        return (
+          <g key={r.bin}>
+            <circle
+              cx={cx}
+              cy={yLo}
+              r={compact ? 3.5 : 4.2}
+              fill={C_CORAL}
+              className="stroke-white dark:stroke-zinc-950"
+              strokeWidth={1.3}
+            />
+            <circle
+              cx={cx}
+              cy={yHi}
+              r={compact ? 4 : 4.8}
+              fill={C_INS}
+              className="stroke-white dark:stroke-zinc-950"
+              strokeWidth={1.3}
+            />
+            {showHiLbl ? (
+              <text
+                x={cx}
+                y={hiAbove ? yHi - 8 : yHi + 14}
+                textAnchor="middle"
+                fontSize={compact ? '9.5' : '10.5'}
+                fontWeight={700}
+                fill={C_INS}
+              >
+                {r.hi_bm_pct > 0
+                  ? `+${Math.round(r.hi_bm_pct)}%`
+                  : `${Math.round(r.hi_bm_pct)}%`}
+              </text>
+            ) : null}
+            {showLoLbl && i !== 2 ? (
+              <text
+                x={cx}
+                y={hiAbove ? yLo + 14 : yLo - 8}
+                textAnchor="middle"
+                fontSize={compact ? '9.5' : '10.5'}
+                fontWeight={700}
+                fill={C_CORAL}
+              >
+                {r.lo_bm_pct > 0
+                  ? `+${Math.round(r.lo_bm_pct)}%`
+                  : `${Math.round(r.lo_bm_pct)}%`}
+              </text>
+            ) : null}
+            <text
+              x={cx}
+              y={H - padB + (compact ? 15 : 18)}
+              textAnchor="middle"
+              fontSize={compact ? '9.5' : '10.5'}
+              className="fill-zinc-700 dark:fill-zinc-300"
+            >
+              {r.bin}
+            </text>
+          </g>
+        )
+      })}
+
+      {!compact ? (
+        <text
+          x={padL + (W - padL - padR) / 2}
+          y={H - 6}
+          textAnchor="middle"
+          fontSize="11"
+          className="fill-zinc-500 dark:fill-zinc-400"
+        >
+          Main-feed tweets per week
+        </text>
+      ) : null}
+    </svg>
+  )
+}
+
+/**
  * Clean 2-bar-per-volume-bucket chart with semantic colors (good habit vs.
- * harmful habit), explicit "Grew ↑ / Shrank ↓" cue, and clean vertical bucket
- * dividers so the takeaway reads in a single glance.
+ * harmful habit), explicit "Grew ↑ / Shrank ↓" cue, and CSS-driven theme contrast.
  */
 function VolumeFixedComparisonChart({
   title,
@@ -298,7 +502,6 @@ function VolumeFixedComparisonChart({
   goodColor,
   badColor,
   rows,
-  isDark,
 }: {
   title: string
   subtitle: string
@@ -307,9 +510,8 @@ function VolumeFixedComparisonChart({
   goodColor: string
   badColor: string
   rows: Array<{ bin: string; n: number; good: number; bad: number }>
-  isDark: boolean
 }) {
-  const yS = (v: number) => 38 + (192 * (42 - v)) / 92
+  const yS = (v: number) => 36 + (192 * (52 - v)) / 100
   const y0 = yS(0)
   const plotL = 50
   const plotR = 524
@@ -340,27 +542,27 @@ function VolumeFixedComparisonChart({
           </span>
         </div>
         <span className={`text-[11px] ${MUTED}`}>
-          Above 0% = grew · Below 0% = shrank
+          0% = typical TPOT account
         </span>
       </div>
 
       <svg viewBox="0 0 540 282" className="mt-3 block h-auto w-full">
-        {/* Subtle grew / shrank zone cues */}
+        {/* Subtle outperformed / shrank zone cues */}
         <text
           x={plotL + 6}
-          y={yS(36)}
+          y={yS(44)}
           fontSize="10"
           fontWeight={600}
-          fill={isDark ? '#52525B' : '#A1A1AA'}
+          className="fill-zinc-400 dark:fill-zinc-500"
         >
-          GREW ↑
+          BEAT TYPICAL ↑
         </text>
         <text
           x={plotL + 6}
-          y={yS(-36)}
+          y={yS(-42)}
           fontSize="10"
           fontWeight={600}
-          fill={isDark ? '#52525B' : '#A1A1AA'}
+          className="fill-zinc-400 dark:fill-zinc-500"
         >
           SHRANK ↓
         </text>
@@ -375,14 +577,10 @@ function VolumeFixedComparisonChart({
                 x2={plotR}
                 y1={yy}
                 y2={yy}
-                stroke={
+                className={
                   g === 0
-                    ? isDark
-                      ? '#A1A1AA'
-                      : '#27272A'
-                    : isDark
-                      ? '#27272A'
-                      : '#E4E4E7'
+                    ? 'stroke-zinc-800 dark:stroke-zinc-400'
+                    : 'stroke-zinc-200 dark:stroke-zinc-800'
                 }
                 strokeWidth={g === 0 ? 1.5 : 0.75}
               />
@@ -392,14 +590,10 @@ function VolumeFixedComparisonChart({
                 textAnchor="end"
                 fontSize="10.5"
                 fontWeight={g === 0 ? 700 : 400}
-                fill={
+                className={
                   g === 0
-                    ? isDark
-                      ? '#E4E4E7'
-                      : '#18181B'
-                    : isDark
-                      ? '#A1A1AA'
-                      : '#52525B'
+                    ? 'fill-zinc-900 dark:fill-zinc-100'
+                    : 'fill-zinc-500 dark:fill-zinc-400'
                 }
               >
                 {g > 0 ? `+${g}%` : `${g}%`}
@@ -427,9 +621,7 @@ function VolumeFixedComparisonChart({
                   width={gw - 4}
                   height={220}
                   rx={6}
-                  fill={
-                    isDark ? 'rgba(255,255,255,0.025)' : 'rgba(24,24,27,0.025)'
-                  }
+                  className="fill-zinc-900/[0.025] dark:fill-white/[0.025]"
                 />
               ) : null}
               {idx > 0 ? (
@@ -438,7 +630,7 @@ function VolumeFixedComparisonChart({
                   x2={xStart}
                   y1={22}
                   y2={242}
-                  stroke={isDark ? '#27272A' : '#E4E4E7'}
+                  className="stroke-zinc-200 dark:stroke-zinc-800"
                   strokeDasharray="3,3"
                   strokeWidth={1}
                 />
@@ -479,7 +671,7 @@ function VolumeFixedComparisonChart({
                 textAnchor="middle"
                 fontSize="11.5"
                 fontWeight={700}
-                fill={isDark ? '#FAFAFA' : '#18181B'}
+                className="fill-zinc-900 dark:fill-zinc-100"
               >
                 {r.bin}
               </text>
@@ -488,7 +680,7 @@ function VolumeFixedComparisonChart({
                 y={274}
                 textAnchor="middle"
                 fontSize="10"
-                fill={isDark ? '#A1A1AA' : '#71717A'}
+                className="fill-zinc-500 dark:fill-zinc-400"
               >
                 {r.n} accounts
               </text>
@@ -865,7 +1057,7 @@ export default function PostingConsistencyReport() {
     return DATA.example_tweets.filter((t) => t.archetype === galleryFilter)
   }, [galleryFilter])
 
-  const topVolRow = DATA.prosp_vol_fixed[DATA.prosp_vol_fixed.length - 1]
+  const overall2y = DATA.overall_2y_adj
 
   return (
     <div className="space-y-16 pb-20">
@@ -908,17 +1100,19 @@ export default function PostingConsistencyReport() {
         {/* Compact, ~1-sentence Short Answers with numbers */}
         <ul className={`max-w-3xl space-y-2 border-l-2 border-emerald-600/80 pl-4 text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
           <li>
-            <strong>Volume matters, but isn&apos;t enough:</strong> Typical TPOT
-            growth turns positive above <strong>~3–5 posts/week</strong> and
-            climbs to <strong>+22%</strong> at 50+/wk—yet high-volume low-signal
-            posters shrink <strong>−42%</strong>.
+            <strong>Volume multiplies quality—low-signal posting stalls:</strong>{' '}
+            Save-worthy posters turn positive right at <strong>3–6 posts/wk (+9%)</strong>{' '}
+            and reach <strong>+60%</strong> at 50+/wk, while low-save posters
+            stay flat/negative until 12+/wk and shrink <strong>−38%</strong> vs.
+            peers when grinding out low-signal filler at 10+/wk.
           </li>
           <li>
-            <strong>Quality matters more on TPOT than elsewhere:</strong> Tweet
-            quality explains up to <strong>60%</strong> of predictable follower
-            count in TPOT subcultures, vs. <strong>30%</strong> in Indie Hackers
-            (where steadiness leads at 43%) and <strong>31%</strong> in Ethereum
-            (volume leads at 37%).
+            <strong>Quality matters more on TPOT than elsewhere:</strong> Across
+            all 3,067 tracked TPOT accounts, save-worthy accounts beat typical
+            2-year growth by <strong>+25%</strong> (vs. <strong>+9%</strong> for
+            steadiness), and tweet quality explains up to <strong>60%</strong> of
+            predictable follower count in TPOT vs. <strong>30%</strong> in Indie
+            Hackers and <strong>31%</strong> in Ethereum.
           </li>
           <li>
             <strong>Reaching the top takes both:</strong>{' '}
@@ -930,9 +1124,9 @@ export default function PostingConsistencyReport() {
           </li>
         </ul>
 
-        {/* FIGURE 1: SINGLE SHAREABLE SUMMARY SLIDE */}
+        {/* FIGURE 1: SINGLE SHAREABLE SUMMARY SLIDE (ORDERED LEFT-TO-RIGHT: 1, 2 / 3, 4) */}
         <figure
-          aria-label="Figure 1: Summary slide of posting frequency, pacing and quality, TPOT posting styles, and community comparison"
+          aria-label="Figure 1: Summary slide of frequency by quality, overall quality vs pacing, community comparison, and the 4 TPOT posting styles"
           className="overflow-hidden rounded-2xl border border-zinc-300/90 bg-white shadow-sm dark:border-[#2e2e36] dark:bg-[#141417]"
         >
           {/* Slide Header */}
@@ -945,7 +1139,7 @@ export default function PostingConsistencyReport() {
                 className="mt-0.5 text-xl font-semibold tracking-tight sm:text-2xl"
                 style={SERIF}
               >
-                Volume Opens the Door—Quality &amp; Pacing Decide Who Grows on TPOT
+                Volume Multiplies Quality—and TPOT Rewards Quality Most
               </h2>
             </div>
             <span className={`text-[11px] ${MUTED}`}>
@@ -953,164 +1147,85 @@ export default function PostingConsistencyReport() {
             </span>
           </div>
 
-          {/* Slide 2x2 Body */}
-          <div className="grid grid-cols-1 divide-y divide-zinc-200 dark:divide-[#26262a] lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-            {/* LEFT COLUMN: Top-Left (Frequency) + Bottom-Left (Same Volume) */}
-            <div className="divide-y divide-zinc-200 dark:divide-[#26262a]">
-              {/* Panel A: Frequency vs Growth */}
-              <div className="p-5 sm:p-6">
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold">
-                    1. Posting more connects strongly to growth
-                  </h3>
-                  <span className={`text-[11px] ${MUTED}`}>
-                    Median 6-mo change
-                  </span>
-                </div>
-                <svg viewBox="0 0 420 155" className="block h-auto w-full">
-                  {[-15, 0, 15, 25].map((g) => {
-                    const yy = 18 + (108 * (27 - g)) / 46
-                    return (
-                      <g key={g}>
-                        <line
-                          x1={32}
-                          x2={410}
-                          y1={yy}
-                          y2={yy}
-                          stroke={
-                            g === 0
-                              ? isDark
-                                ? '#A1A1AA'
-                                : '#3F3F46'
-                              : isDark
-                                ? '#27272A'
-                                : '#E4E4E7'
-                          }
-                          strokeWidth={g === 0 ? 1.2 : 0.7}
-                        />
-                        <text
-                          x={27}
-                          y={yy + 3.5}
-                          textAnchor="end"
-                          fontSize="9.5"
-                          fill={isDark ? '#A1A1AA' : '#52525B'}
-                        >
-                          {g > 0 ? `+${g}%` : `${g}%`}
-                        </text>
-                      </g>
-                    )
-                  })}
-                  <line
-                    x1={32 + ((410 - 32) * 3) / 8}
-                    x2={32 + ((410 - 32) * 3) / 8}
-                    y1={16}
-                    y2={126}
-                    stroke={C_CONS}
-                    strokeDasharray="3,3"
-                    strokeWidth={1.2}
-                  />
-                  <text
-                    x={37 + ((410 - 32) * 3) / 8}
-                    y={27}
-                    fontSize="9.5"
-                    fontWeight={700}
-                    fill={isDark ? '#FBBF24' : '#B45309'}
-                  >
-                    Flips positive ~3/wk
-                  </text>
-                  {DATA.cadence_curve.map((r, idx) => {
-                    const gw = (410 - 32) / DATA.cadence_curve.length
-                    const bw = gw * 0.62
-                    const cx = 32 + gw * (idx + 0.5)
-                    const yS = (v: number) => 18 + (108 * (27 - v)) / 46
-                    const y0 = yS(0)
-                    const v = r.med_growth_pct
-                    const yTop = v >= 0 ? yS(v) : y0
-                    const bh = Math.max(2, Math.abs(yS(v) - y0))
-                    const ty = v >= 0 ? yTop - 4 : yTop + bh + 10
-                    const lbls = ['<1', '~1', '1.5–3', '3–6', '6–12', '12–25', '25–50', '50+']
-                    return (
-                      <g key={r.bin}>
-                        <rect
-                          x={cx - bw / 2}
-                          y={yTop}
-                          width={bw}
-                          height={bh}
-                          rx={2.5}
-                          fill={v >= 0 ? C_INS : C_CORAL}
-                          opacity={0.92}
-                        />
-                        <text
-                          x={cx}
-                          y={ty}
-                          textAnchor="middle"
-                          fontSize="9.5"
-                          fontWeight={700}
-                          fill={isDark ? '#E4E4E7' : '#18181B'}
-                        >
-                          {v > 0 ? `+${Math.round(v)}%` : `${Math.round(v)}%`}
-                        </text>
-                        <text
-                          x={cx}
-                          y={146}
-                          textAnchor="middle"
-                          fontSize="9.5"
-                          fill={isDark ? '#A1A1AA' : '#52525B'}
-                        >
-                          {lbls[idx]}
-                        </text>
-                      </g>
-                    )
-                  })}
-                </svg>
-                <p className={`mt-1 text-[11.5px] ${MUTED}`}>
-                  5 posts/wk is already positive (+4%); growth keeps climbing
-                  through 25–50/wk (+20%) and 50+/wk (+22%).
-                </p>
+          {/* Left-to-right 2x2 grid: 1 (TL), 2 (TR), 3 (BL), 4 (BR) */}
+          <div className="grid grid-cols-1 lg:grid-cols-2">
+            {/* PANEL 1 (TOP-LEFT): Volume x Quality curve */}
+            <div className="border-b border-zinc-200 p-5 dark:border-[#26262a] sm:p-6 lg:border-r">
+              <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-sm font-bold">
+                  1. Volume multiplies save-worthy tweets; low-save stalls
+                </h3>
+                <span className={`text-[11px] ${MUTED}`}>
+                  6-mo growth vs. typical
+                </span>
               </div>
+              <div className="mb-2 flex flex-wrap gap-3 text-[11px] font-medium text-zinc-700 dark:text-zinc-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-0.5 w-3.5 rounded"
+                    style={{ backgroundColor: C_INS }}
+                  />
+                  Save-worthy (top ⅓ saves/like)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-0.5 w-3.5 border-t-2 border-dashed"
+                    style={{ borderColor: C_CORAL }}
+                  />
+                  Low-save (bottom ⅓)
+                </span>
+              </div>
+              <QualityFrequencyChart compact />
+              <p className={`mt-1 text-[11.5px] ${MUTED}`}>
+                Save-worthy posters turn positive at 3–6/wk (+9%) and hit +60%
+                at 50+/wk; low-save posters stay flat/negative until 12+/wk.
+              </p>
+            </div>
 
-              {/* Panel B: Same Volume (10+/wk), Opposite Fates */}
-              <div className="p-5 sm:p-6">
-                <div className="mb-3 flex items-baseline justify-between gap-2">
+            {/* PANEL 2 (TOP-RIGHT): Overall 2-year quality & pacing across all 3,067 TPOT accounts */}
+            <div className="flex flex-col justify-between border-b border-zinc-200 p-5 dark:border-[#26262a] sm:p-6">
+              <div>
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="text-sm font-bold">
-                    2. …but volume alone fails without pacing &amp; quality
+                    2. Quality &amp; steadiness lift growth; low-signal &amp;
+                    binges hurt
                   </h3>
                   <span className={`text-[11px] ${MUTED}`}>
-                    At 10+ tweets/wk (2-yr growth)
+                    2-yr growth vs. typical (n = {fmtInt(overall2y.n)})
                   </span>
                 </div>
-                <div className="space-y-3 text-xs">
+                <div className="space-y-3.5 pt-1 text-xs">
                   {[
                     {
-                      label: 'Steady pacing (top 25%)',
-                      val: topVolRow.cons_pct,
+                      label: 'Save-worthy (top 25%)',
+                      val: overall2y.save_worthy_pct,
                       col: C_INS,
+                    },
+                    {
+                      label: 'Steady pacing (top 25%)',
+                      val: overall2y.steady_pct,
+                      col: C_EXP,
                     },
                     {
                       label: 'Bursty binges (bottom 25%)',
-                      val: topVolRow.burst_pct,
+                      val: overall2y.bursty_pct,
                       col: C_CORAL,
                     },
                     {
-                      label: 'Save-worthy posts (top 25%)',
-                      val: topVolRow.hi_ins_pct,
-                      col: C_INS,
-                    },
-                    {
-                      label: 'Low-signal filler (bottom 25%)',
-                      val: topVolRow.lo_ins_pct,
+                      label: 'Low-signal (bottom 25%)',
+                      val: overall2y.low_signal_pct,
                       col: C_CORAL,
                     },
                   ].map((row) => {
-                    // Diverging bar centered at 50% (range -50% to +50%)
-                    const pct = Math.min(48, (Math.abs(row.val) / 50) * 48)
+                    // Diverging bar centered at 50% (range -30% to +30%)
+                    const pct = Math.min(48, (Math.abs(row.val) / 30) * 48)
                     const isPos = row.val >= 0
                     return (
                       <div
                         key={row.label}
-                        className="grid grid-cols-[165px_1fr_44px] items-center gap-2.5"
+                        className="grid grid-cols-[168px_1fr_42px] items-center gap-2.5"
                       >
-                        <span className="truncate font-medium text-zinc-700 dark:text-zinc-300">
+                        <span className="font-medium text-zinc-800 dark:text-zinc-200">
                           {row.label}
                         </span>
                         <div className="relative h-4 rounded bg-zinc-100 dark:bg-zinc-900">
@@ -1136,180 +1251,165 @@ export default function PostingConsistencyReport() {
                     )
                   })}
                 </div>
-                <p className={`mt-3 text-[11.5px] ${MUTED}`}>
-                  Among heavy posters (10+/wk), steady beats bursty by 52 points
-                  and low-signal grinding actively shrinks your reach (−42%).
-                </p>
+              </div>
+              <p className={`mt-4 text-[11.5px] ${MUTED}`}>
+                Across all 3,067 TPOT accounts (2023→2026), save-worthy posts
+                drive a +40 pt gap over low-signal filler—more than twice the
+                +18 pt gap between steady and bursty pacing.
+              </p>
+            </div>
+
+            {/* PANEL 3 (BOTTOM-LEFT): TPOT vs Other Corners of Twitter */}
+            <div className="border-b border-zinc-200 p-5 dark:border-[#26262a] sm:p-6 lg:border-b-0 lg:border-r">
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-sm font-bold">
+                  3. TPOT rewards tweet quality more than other corners of X
+                </h3>
+                <span className={`text-[11px] ${MUTED}`}>
+                  Share predicting followers
+                </span>
+              </div>
+              <div className="space-y-2.5 text-xs">
+                {slideRegions.map((r) => {
+                  const isT = TPOT_REGS.has(r.region)
+                  const topOther =
+                    !isT &&
+                    (r.exp_share > r.ins_share || r.cons_share > r.ins_share)
+                      ? r.exp_share >= r.cons_share
+                        ? `volume ${Math.round(r.exp_share)}%`
+                        : `steadiness ${Math.round(r.cons_share)}%`
+                      : null
+                  return (
+                    <div
+                      key={r.region}
+                      className="grid grid-cols-[148px_1fr_36px] items-center gap-2"
+                    >
+                      <span
+                        className={`truncate ${
+                          isT
+                            ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                            : 'text-zinc-600 dark:text-zinc-400'
+                        }`}
+                      >
+                        {isT ? '★ ' : ''}
+                        {r.region}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <div className="h-3 flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900">
+                          <div
+                            className={`h-full rounded-full ${
+                              isT ? '' : 'bg-zinc-400 dark:bg-zinc-600'
+                            }`}
+                            style={{
+                              width: `${(r.ins_share / 65) * 100}%`,
+                              backgroundColor: isT ? C_INS : undefined,
+                            }}
+                          />
+                        </div>
+                        {topOther ? (
+                          <span
+                            className={`hidden whitespace-nowrap text-[10px] sm:inline ${MUTED}`}
+                          >
+                            ({topOther})
+                          </span>
+                        ) : null}
+                      </div>
+                      <span
+                        className={`text-right font-bold tabular-nums ${
+                          isT
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-zinc-600 dark:text-zinc-400'
+                        }`}
+                      >
+                        {Math.round(r.ins_share)}%
+                      </span>
+                    </div>
+                  )
+                })}
               </div>
             </div>
 
-            {/* RIGHT COLUMN: Top-Right (2x2 + Mini Barcodes) + Bottom-Right (TPOT vs Other Corners) */}
-            <div className="divide-y divide-zinc-200 dark:divide-[#26262a]">
-              {/* Panel C: 2x2 + Mini Posting Styles */}
-              <div className="p-5 sm:p-6">
-                <div className="mb-2.5 flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold">
-                    3. The 4 TPOT posting styles (2×2 &amp; 2-yr rhythms)
-                  </h3>
-                  <span className={`text-[11px] ${MUTED}`}>
-                    Share of 10k+ · 2.5-yr growth
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {/* Top-Left: Rare Snipers */}
-                  <div className="rounded-lg border border-purple-300/70 bg-purple-50/50 p-2.5 dark:border-purple-500/30 dark:bg-purple-950/20">
-                    <div className="flex items-baseline justify-between gap-1">
-                      <span
-                        className="text-xs font-bold"
-                        style={{ color: C_PURPLE }}
-                      >
-                        Rare Snipers
-                      </span>
-                      <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                        +4%
-                      </span>
-                    </div>
-                    <div className={`mb-1.5 text-[10.5px] ${MUTED}`}>
-                      11% of 10k+ · Low vol, high qual
-                    </div>
-                    <MiniBarcode
-                      weeks={slideBarcodes.oracle}
-                      color={C_PURPLE}
-                      isDark={isDark}
-                    />
-                  </div>
-
-                  {/* Top-Right: Consistent Wellsprings */}
-                  <div className="rounded-lg border border-emerald-300/80 bg-emerald-50/60 p-2.5 dark:border-emerald-500/35 dark:bg-emerald-950/25">
-                    <div className="flex items-baseline justify-between gap-1">
-                      <span
-                        className="text-xs font-bold"
-                        style={{ color: C_INS }}
-                      >
-                        Consistent Wellsprings
-                      </span>
-                      <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                        +7%
-                      </span>
-                    </div>
-                    <div className={`mb-1.5 text-[10.5px] ${MUTED}`}>
-                      <strong>73% of 10k+</strong> · Steady + high qual
-                    </div>
-                    <MiniBarcode
-                      weeks={slideBarcodes.wellspring}
-                      color={C_INS}
-                      isDark={isDark}
-                    />
-                  </div>
-
-                  {/* Bottom-Left: Quiet / Casual */}
-                  <div className="rounded-lg border border-zinc-300/70 bg-zinc-100/60 p-2.5 dark:border-zinc-700/60 dark:bg-zinc-900/40">
-                    <div className="flex items-baseline justify-between gap-1">
-                      <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
-                        Quiet / Casual
-                      </span>
-                      <span className="text-[11px] font-bold text-rose-500">
-                        −15%
-                      </span>
-                    </div>
-                    <div className={`text-[10.5px] ${MUTED}`}>
-                      2% of 10k+ · Low vol, low signal
-                    </div>
-                  </div>
-
-                  {/* Bottom-Right: Volume Grinders */}
-                  <div className="rounded-lg border border-amber-300/70 bg-amber-50/50 p-2.5 dark:border-amber-500/30 dark:bg-amber-950/20">
-                    <div className="flex items-baseline justify-between gap-1">
-                      <span
-                        className="text-xs font-bold"
-                        style={{ color: C_CONS }}
-                      >
-                        Volume Grinders
-                      </span>
-                      <span className="text-[11px] font-bold text-rose-500">
-                        −18%
-                      </span>
-                    </div>
-                    <div className={`mb-1.5 text-[10.5px] ${MUTED}`}>
-                      15% of 10k+ · High vol, low signal
-                    </div>
-                    <MiniBarcode
-                      weeks={slideBarcodes.grinder}
-                      color={C_CONS}
-                      isDark={isDark}
-                    />
-                  </div>
-                </div>
+            {/* PANEL 4 (BOTTOM-RIGHT, LAST FIGURE): The 4 TPOT Posting Styles (2x2 + Mini Barcodes) */}
+            <div className="p-5 sm:p-6">
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-sm font-bold">
+                  4. The 4 TPOT posting styles (2×2 &amp; 2-yr rhythms)
+                </h3>
+                <span className={`text-[11px] ${MUTED}`}>
+                  Share of 10k+ · 2.5-yr growth
+                </span>
               </div>
-
-              {/* Panel D: TPOT vs Other Corners of Twitter */}
-              <div className="p-5 sm:p-6">
-                <div className="mb-2.5 flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold">
-                    4. TPOT rewards tweet quality more than other corners of X
-                  </h3>
-                  <span className={`text-[11px] ${MUTED}`}>
-                    Share predicting followers
-                  </span>
+              <div className="grid grid-cols-2 gap-2.5">
+                {/* Top-Left: Rare Snipers */}
+                <div className="rounded-lg border border-purple-300/70 bg-purple-50/50 p-2.5 dark:border-purple-500/30 dark:bg-purple-950/20">
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span
+                      className="text-xs font-bold"
+                      style={{ color: C_PURPLE }}
+                    >
+                      Rare Snipers
+                    </span>
+                    <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                      +4%
+                    </span>
+                  </div>
+                  <div className={`mb-1.5 text-[10.5px] ${MUTED}`}>
+                    11% of 10k+ · Low vol, high qual
+                  </div>
+                  <MiniBarcode weeks={slideBarcodes.oracle} color={C_PURPLE} />
                 </div>
-                <div className="space-y-2 text-xs">
-                  {slideRegions.map((r) => {
-                    const isT = TPOT_REGS.has(r.region)
-                    const otherWinner =
-                      !isT && r.cons_share > r.ins_share
-                        ? `steadiness ${Math.round(r.cons_share)}%`
-                        : !isT && r.exp_share > r.ins_share
-                          ? `volume ${Math.round(r.exp_share)}%`
-                          : null
-                    return (
-                      <div
-                        key={r.region}
-                        className="grid grid-cols-[140px_1fr_36px] items-center gap-2"
-                      >
-                        <span
-                          className={`truncate ${
-                            isT
-                              ? 'font-semibold text-emerald-700 dark:text-emerald-400'
-                              : 'text-zinc-600 dark:text-zinc-400'
-                          }`}
-                        >
-                          {isT ? '★ ' : ''}
-                          {r.region}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <div className="h-3 flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900">
-                            <div
-                              className="h-full rounded-full"
-                              style={{
-                                width: `${(r.ins_share / 65) * 100}%`,
-                                backgroundColor: isT
-                                  ? C_INS
-                                  : isDark
-                                    ? '#52525B'
-                                    : '#A1A1AA',
-                              }}
-                            />
-                          </div>
-                          {otherWinner ? (
-                            <span
-                              className={`hidden whitespace-nowrap text-[10px] sm:inline ${MUTED}`}
-                            >
-                              ({otherWinner})
-                            </span>
-                          ) : null}
-                        </div>
-                        <span
-                          className={`text-right font-bold tabular-nums ${
-                            isT
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : 'text-zinc-500 dark:text-zinc-400'
-                          }`}
-                        >
-                          {Math.round(r.ins_share)}%
-                        </span>
-                      </div>
-                    )
-                  })}
+
+                {/* Top-Right: Consistent Wellsprings */}
+                <div className="rounded-lg border border-emerald-300/80 bg-emerald-50/60 p-2.5 dark:border-emerald-500/35 dark:bg-emerald-950/25">
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span className="text-xs font-bold" style={{ color: C_INS }}>
+                      Consistent Wellsprings
+                    </span>
+                    <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                      +7%
+                    </span>
+                  </div>
+                  <div className={`mb-1.5 text-[10.5px] ${MUTED}`}>
+                    <strong>73% of 10k+</strong> · Steady + high qual
+                  </div>
+                  <MiniBarcode
+                    weeks={slideBarcodes.wellspring}
+                    color={C_INS}
+                  />
+                </div>
+
+                {/* Bottom-Left: Quiet / Casual */}
+                <div className="rounded-lg border border-zinc-300/70 bg-zinc-100/60 p-2.5 dark:border-zinc-700/60 dark:bg-zinc-900/40">
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
+                      Quiet / Casual
+                    </span>
+                    <span className="text-[11px] font-bold text-rose-500">
+                      −15%
+                    </span>
+                  </div>
+                  <div className={`text-[10.5px] ${MUTED}`}>
+                    2% of 10k+ · Low vol, low signal
+                  </div>
+                </div>
+
+                {/* Bottom-Right: Volume Grinders */}
+                <div className="rounded-lg border border-amber-300/70 bg-amber-50/50 p-2.5 dark:border-amber-500/30 dark:bg-amber-950/20">
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span
+                      className="text-xs font-bold"
+                      style={{ color: C_CONS }}
+                    >
+                      Volume Grinders
+                    </span>
+                    <span className="text-[11px] font-bold text-rose-500">
+                      −18%
+                    </span>
+                  </div>
+                  <div className={`mb-1.5 text-[10.5px] ${MUTED}`}>
+                    15% of 10k+ · High vol, low signal
+                  </div>
+                  <MiniBarcode weeks={slideBarcodes.grinder} color={C_CONS} />
                 </div>
               </div>
             </div>
@@ -1321,169 +1421,76 @@ export default function PostingConsistencyReport() {
               community-archive.org/unlisted/posting-consistency · Unvetted
               AI-assisted draft from Community Archive data
             </span>
-            <span>Scroll below for full charts, break recovery &amp; real examples ↓</span>
+            <span>
+              Scroll below for full charts, break recovery &amp; real examples ↓
+            </span>
           </figcaption>
         </figure>
       </header>
 
-      {/* PART 1: HOW OFTEN DO YOU NEED TO POST TO GROW? (CLEAREST FIRST DEEP-DIVE) */}
+      {/* PART 1: HOW OFTEN DO YOU NEED TO POST TO GROW? (SPLIT BY SAVE-WORTHY VS LOW-SAVE) */}
       <section className="space-y-5">
         <div className="space-y-2">
           <p className={`text-xs font-bold uppercase tracking-wider ${MUTED}`}>
-            Part 1 · Posting Frequency
+            Part 1 · Posting Frequency × Quality
           </p>
           <h2 className="text-2xl font-semibold sm:text-3xl" style={SERIF}>
-            How Often Do You Need to Post to Grow?
+            How Often Do You Need to Post to Grow—and What If Quality Is Low?
           </h2>
           <p className={`max-w-3xl text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
-            Start with the simplest question: does posting more actually track
-            with growing your audience on TPOT? Yes—quite strongly. Using each
-            account&apos;s typical likes per tweet as a proxy for historical
-            audience size across 36,780 half-year periods on TPOT, median growth
-            rises steadily across every frequency tier.
+            Using typical likes per tweet as a proxy for historical audience
+            size across 20,994 half-year periods on TPOT (2023–2026), we plotted
+            next-6-month growth by weekly posting rate—separately for{' '}
+            <strong>save-worthy posters</strong> (top third of bookmarks per
+            like) and <strong>low-save posters</strong> (bottom third).
           </p>
         </div>
 
         <div className={`${CARD} p-5 sm:p-6`}>
           <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[1.35fr_0.9fr]">
             <div>
-              <p className={`mb-3 text-xs sm:text-sm ${MUTED}`}>
-                Median 6-month audience change on TPOT by main-feed tweets per
-                week.
-              </p>
-              <svg viewBox="0 0 540 278" className="block h-auto w-full">
-                {[-15, -10, -5, 0, 5, 10, 15, 20, 25].map((g) => {
-                  const yy = 22 + (210 * (27 - g)) / 46
-                  return (
-                    <g key={g}>
-                      <line
-                        x1={46}
-                        x2={528}
-                        y1={yy}
-                        y2={yy}
-                        stroke={
-                          g === 0
-                            ? isDark
-                              ? '#71717A'
-                              : '#3F3F46'
-                            : isDark
-                              ? '#27272A'
-                              : '#E4E4E7'
-                        }
-                        strokeWidth={g === 0 ? 1.3 : 0.7}
-                      />
-                      {(g % 10 === 0 || g === -15 || g === 25) && (
-                        <text
-                          x={40}
-                          y={yy + 4}
-                          textAnchor="end"
-                          fontSize="10.5"
-                          fill={isDark ? '#A1A1AA' : '#52525B'}
-                        >
-                          {g > 0 ? `+${g}%` : `${g}%`}
-                        </text>
-                      )}
-                    </g>
-                  )
-                })}
-                <line
-                  x1={46 + ((528 - 46) * 3) / 8}
-                  x2={46 + ((528 - 46) * 3) / 8}
-                  y1={22}
-                  y2={232}
-                  stroke={C_CONS}
-                  strokeDasharray="4,3"
-                  strokeWidth={1.4}
-                />
-                <text
-                  x={52 + ((528 - 46) * 3) / 8}
-                  y={36}
-                  fontSize="11"
-                  fontWeight={700}
-                  fill={isDark ? '#FBBF24' : '#B45309'}
-                >
-                  Turns positive: ~3+ posts/wk
-                </text>
-                {DATA.cadence_curve.map((r, idx) => {
-                  const gw = (528 - 46) / DATA.cadence_curve.length
-                  const bw = gw * 0.62
-                  const cx = 46 + gw * (idx + 0.5)
-                  const yS = (v: number) => 22 + (210 * (27 - v)) / 46
-                  const y0 = yS(0)
-                  const v = r.med_growth_pct
-                  const yTop = v >= 0 ? yS(v) : y0
-                  const bh = Math.max(2, Math.abs(yS(v) - y0))
-                  const ty = v >= 0 ? yTop - 5 : yTop + bh + 12
-                  const shortLbls = [
-                    '<1',
-                    '~1',
-                    '1.5–3',
-                    '3–6',
-                    '6–12',
-                    '12–25',
-                    '25–50',
-                    '50+',
-                  ]
-                  return (
-                    <g key={r.bin}>
-                      <rect
-                        x={cx - bw / 2}
-                        y={yTop}
-                        width={bw}
-                        height={bh}
-                        rx={3}
-                        fill={v >= 0 ? C_INS : C_CORAL}
-                        opacity={0.9}
-                      />
-                      <text
-                        x={cx}
-                        y={ty}
-                        textAnchor="middle"
-                        fontSize="10.5"
-                        fontWeight={700}
-                        fill={isDark ? '#E4E4E7' : '#18181B'}
-                      >
-                        {v > 0 ? `+${Math.round(v)}%` : `${Math.round(v)}%`}
-                      </text>
-                      <text
-                        x={cx}
-                        y={252}
-                        textAnchor="middle"
-                        fontSize="10.5"
-                        fill={isDark ? '#D4D4D8' : '#3F3F46'}
-                      >
-                        {shortLbls[idx]}
-                      </text>
-                    </g>
-                  )
-                })}
-                <text
-                  x={287}
-                  y={270}
-                  textAnchor="middle"
-                  fontSize="11"
-                  fill={isDark ? '#A1A1AA' : '#71717A'}
-                >
-                  Main-feed tweets per week
-                </text>
-              </svg>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-4 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="h-0.5 w-4 rounded"
+                      style={{ backgroundColor: C_INS }}
+                    />
+                    Save-worthy (top ⅓ bookmarks/like)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="h-0.5 w-4 border-t-2 border-dashed"
+                      style={{ borderColor: C_CORAL }}
+                    />
+                    Low-save (bottom ⅓ bookmarks/like)
+                  </span>
+                </div>
+                <span className={`text-[11px] ${MUTED}`}>
+                  0% = typical TPOT account
+                </span>
+              </div>
+              <QualityFrequencyChart />
             </div>
 
             <div className={`space-y-4 text-sm leading-relaxed ${BODY}`}>
               <p>
-                <strong>Five posts a week is already a clear inflection point.</strong>{' '}
-                Below ~3 main-feed tweets a week, typical accounts slowly drift
-                down. Once you cross 3–6 posts/week, median 6-month growth flips
-                positive (+4%).
+                <strong>Save-worthy tweets turn positive right at 3–6 posts/week (+9%).</strong>{' '}
+                If people are bookmarking your posts, even ~5 tweets a week
+                reliably beats the typical TPOT account—and growth climbs to{' '}
+                <strong>+19%</strong> at 12–25/wk, <strong>+26%</strong> at
+                25–50/wk, and <strong>+60%</strong> at 50+/wk.
               </p>
               <p>
-                <strong>And growth keeps climbing past 25–50 and 50+ posts/week.</strong>{' '}
-                25–50 tweets a week (~5 a day) is already heavy posting, yet
-                median growth rises to <strong>+20%</strong>—and reaches{' '}
-                <strong>+22%</strong> above 50 posts/week.
+                <strong>With low-save tweets, volume stalls until 12–25+/week.</strong>{' '}
+                Posting 3–6 times a week (<strong>−2%</strong>) or even every
+                day at 6–12/wk (<strong>0%</strong>) barely moves the needle
+                when nobody bookmarks your posts—and even at 50+/wk, low-save
+                posters grow less than half as fast as save-worthy ones (+22%
+                vs. +60%).
               </p>
               <p className={`text-xs sm:text-[13px] ${MUTED}`}>
-                <strong>Replies help too:</strong> Being active in replies
+                <strong>Replies help too:</strong> Staying active in replies
                 tracks with TPOT audience growth just as strongly as main-feed
                 posts, and strongly predicts getting quoted by other TPOT
                 accounts.
@@ -1497,32 +1504,25 @@ export default function PostingConsistencyReport() {
       <section className="space-y-5">
         <div className="space-y-2">
           <p className={`text-xs font-bold uppercase tracking-wider ${MUTED}`}>
-            Part 2 · Why Volume Alone Isn&apos;t Enough
+            Part 2 · Holding Volume Fixed (2-Year Zero-Overlap Test)
           </p>
           <h2 className="text-2xl font-semibold sm:text-3xl" style={SERIF}>
             Same Number of Tweets, Very Different Outcomes
           </h2>
           <p className={`max-w-3xl text-sm leading-relaxed sm:text-[15px] ${BODY}`}>
-            If you only looked at Part 1, you might think &ldquo;just tweet
-            more.&rdquo; But when we hold total tweets fixed over 18 months and
-            track who actually grew from 2023 to 2026, two things flip the
-            outcome completely: <strong>being steady beats being bursty</strong>
-            , and <strong>being save-worthy grows while low-signal posts
-            actively shrink your audience</strong>.
+            Next we held total tweets completely fixed over 18 months and
+            checked which TPOT accounts grew from 2023 to 2026 relative to the
+            typical TPOT account (median market drift was −6.6% over this
+            window, so <strong>0%</strong> means keeping pace with the typical
+            account). Across every volume tier,{' '}
+            <strong>save-worthy posts beat typical growth</strong>,{' '}
+            <strong>low-signal posts actively shrink you</strong>, and{' '}
+            <strong>steady pacing beats bursty binges</strong>.
           </p>
         </div>
 
         {/* Concise definitions of the 4 labels */}
         <div className="grid grid-cols-1 gap-3 rounded-lg border border-zinc-200/90 bg-zinc-50/70 p-4 text-xs leading-relaxed text-zinc-700 dark:border-[#26262a] dark:bg-[#18181b]/70 dark:text-zinc-300 sm:grid-cols-2 sm:text-[13px]">
-          <div>
-            <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-              How Steady vs. Bursty are defined:
-            </span>{' '}
-            Within each volume bucket, the{' '}
-            <strong>steadiest 25%</strong> (even weekly posting with few gaps)
-            vs. the <strong>burstiest 25%</strong> (the same tweet count
-            clumped into spikes and silences).
-          </div>
           <div>
             <span className="font-semibold text-zinc-900 dark:text-zinc-100">
               How Save-worthy vs. Low-signal are defined:
@@ -1532,47 +1532,55 @@ export default function PostingConsistencyReport() {
             combining <em>bookmarks per like</em>, <em>retweets per like</em>,{' '}
             <em>long-post share</em>, and <em>median tweet length</em>.
           </div>
+          <div>
+            <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+              How Steady vs. Bursty are defined:
+            </span>{' '}
+            Within each volume bucket, the{' '}
+            <strong>steadiest 25%</strong> (even weekly posting with few gaps)
+            vs. the <strong>burstiest 25%</strong> (the same tweet count
+            clumped into spikes and silences).
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <VolumeFixedComparisonChart
-            title="At the same volume, steady beats bursty"
-            subtitle="Median 2-year audience growth: steadiest 25% vs. burstiest 25% posting the same total tweets."
-            goodLabel="Steady pacing"
-            badLabel="Bursty binges"
-            goodColor={C_EXP}
-            badColor={C_CORAL}
-            rows={DATA.prosp_vol_fixed.map((r) => ({
-              bin: r.bin,
-              n: r.n,
-              good: r.cons_pct,
-              bad: r.burst_pct,
-            }))}
-            isDark={isDark}
-          />
-          <VolumeFixedComparisonChart
-            title="At the same volume, save-worthy grows—low-signal shrinks"
-            subtitle="Median 2-year audience growth: top 25% vs. bottom 25% on saves, shares, and post depth."
+            title="At the same volume, save-worthy beats typical—low-signal shrinks"
+            subtitle="2-year growth vs. typical TPOT account: top 25% vs. bottom 25% on saves, shares, and post depth."
             goodLabel="Save-worthy posts"
             badLabel="Low-signal filler"
             goodColor={C_INS}
             badColor={C_CORAL}
-            rows={DATA.prosp_vol_fixed.map((r) => ({
+            rows={DATA.prosp_vol_fixed_adj.map((r) => ({
               bin: r.bin,
               n: r.n,
               good: r.hi_ins_pct,
               bad: r.lo_ins_pct,
             }))}
-            isDark={isDark}
+          />
+          <VolumeFixedComparisonChart
+            title="At the same volume, steady beats bursty"
+            subtitle="2-year growth vs. typical TPOT account: steadiest 25% vs. burstiest 25% posting the same total tweets."
+            goodLabel="Steady pacing"
+            badLabel="Bursty binges"
+            goodColor={C_EXP}
+            badColor={C_CORAL}
+            rows={DATA.prosp_vol_fixed_adj.map((r) => ({
+              bin: r.bin,
+              n: r.n,
+              good: r.cons_pct,
+              bad: r.burst_pct,
+            }))}
           />
         </div>
 
         <p className={`max-w-3xl text-xs leading-relaxed sm:text-sm ${MUTED}`}>
-          Look at the rightmost bucket (<strong>10+ tweets/week</strong>): among
-          heavy posters, steady accounts grew <strong>+34%</strong> while bursty
-          accounts shrank <strong>−18%</strong>—and low-signal grinders crashed{' '}
-          <strong>−42%</strong>. On the flip side, even at less than 1 post a
-          week, save-worthy accounts still grew <strong>+25%</strong>.
+          Save-worthy accounts outperform the typical TPOT account in{' '}
+          <strong>every single volume bucket</strong> (+33%, +21%, +21%, +7%),
+          while low-signal grinders sink to <strong>−38%</strong> at 10+/week.
+          Steady pacing delivers its biggest edge at high volume (+43% vs. −12%
+          at 10+/week), where clumping tweets into manic bursts floods your own
+          audience.
         </p>
       </section>
 
@@ -1979,14 +1987,10 @@ export default function PostingConsistencyReport() {
                     x2={645}
                     y1={yy}
                     y2={yy}
-                    stroke={
+                    className={
                       g === 0
-                        ? isDark
-                          ? '#71717A'
-                          : '#3F3F46'
-                        : isDark
-                          ? '#27272A'
-                          : '#E4E4E7'
+                        ? 'stroke-zinc-700 dark:stroke-zinc-400'
+                        : 'stroke-zinc-200 dark:stroke-zinc-800'
                     }
                     strokeWidth={g === 0 ? 1.3 : 0.8}
                   />
@@ -1995,7 +1999,7 @@ export default function PostingConsistencyReport() {
                     y={yy + 4}
                     textAnchor="end"
                     fontSize="11"
-                    fill={isDark ? '#A1A1AA' : '#52525B'}
+                    className="fill-zinc-500 dark:fill-zinc-400"
                   >
                     {g > 0 ? `+${g}%` : `${g}%`}
                   </text>
@@ -2016,7 +2020,7 @@ export default function PostingConsistencyReport() {
                 textAnchor="middle"
                 fontSize="11.5"
                 fontWeight={600}
-                fill={isDark ? '#D4D4D8' : '#3F3F46'}
+                className="fill-zinc-700 dark:fill-zinc-300"
               >
                 {lbl}
               </text>
@@ -2045,7 +2049,7 @@ export default function PostingConsistencyReport() {
                     last.d30_90_pct,
                     last.d90_180_pct ?? last.d30_90_pct,
                   ],
-                  col: isDark ? '#9CA3AF' : '#52525B',
+                  col: '#71717A',
                   dash: '5,4',
                 }
               })(),
@@ -2072,7 +2076,7 @@ export default function PostingConsistencyReport() {
                       cy={yS(v)}
                       r={4.5}
                       fill={s.col}
-                      stroke={isDark ? '#18181B' : '#FFFFFF'}
+                      className="stroke-white dark:stroke-zinc-900"
                       strokeWidth={1.3}
                     />
                   ))}
@@ -2260,14 +2264,10 @@ export default function PostingConsistencyReport() {
                     x2={754}
                     y1={yy}
                     y2={yy}
-                    stroke={
+                    className={
                       g === 0
-                        ? isDark
-                          ? '#71717A'
-                          : '#3F3F46'
-                        : isDark
-                          ? '#27272A'
-                          : '#E4E4E7'
+                        ? 'stroke-zinc-700 dark:stroke-zinc-400'
+                        : 'stroke-zinc-200 dark:stroke-zinc-800'
                     }
                     strokeWidth={g === 0 ? 1.3 : 0.8}
                   />
@@ -2276,7 +2276,7 @@ export default function PostingConsistencyReport() {
                     y={yy + 4}
                     textAnchor="end"
                     fontSize="11.5"
-                    fill={isDark ? '#A1A1AA' : '#52525B'}
+                    className="fill-zinc-500 dark:fill-zinc-400"
                   >
                     {g > 0 ? `+${g}%` : `${g}%`}
                   </text>
@@ -2289,7 +2289,7 @@ export default function PostingConsistencyReport() {
               y={21}
               fontSize="12.5"
               fontWeight={600}
-              fill={isDark ? '#E4E4E7' : '#18181B'}
+              className="fill-zinc-900 dark:fill-zinc-100"
             >
               High-bookmark accounts ({fmtInt(DATA.hiatus_het.by_bm_tier[1].n)}{' '}
               breaks)
@@ -2300,7 +2300,7 @@ export default function PostingConsistencyReport() {
               y={21}
               fontSize="12.5"
               fontWeight={600}
-              fill={isDark ? '#E4E4E7' : '#18181B'}
+              className="fill-zinc-900 dark:fill-zinc-100"
             >
               Low-bookmark accounts ({fmtInt(DATA.hiatus_het.by_bm_tier[0].n)}{' '}
               breaks)
@@ -2369,7 +2369,7 @@ export default function PostingConsistencyReport() {
                     textAnchor="middle"
                     fontSize="12.5"
                     fontWeight={700}
-                    fill={isDark ? '#FAFAFA' : '#18181B'}
+                    className="fill-zinc-900 dark:fill-zinc-100"
                   >
                     {m.lbl}
                   </text>
@@ -2378,7 +2378,7 @@ export default function PostingConsistencyReport() {
                     y={281}
                     textAnchor="middle"
                     fontSize="11"
-                    fill={isDark ? '#A1A1AA' : '#71717A'}
+                    className="fill-zinc-500 dark:fill-zinc-400"
                   >
                     {m.sub}
                   </text>
@@ -2429,11 +2429,12 @@ export default function PostingConsistencyReport() {
             {sortedRegions.map((r) => {
               const isT = TPOT_REGS.has(r.region)
               const altWinner =
-                !isT && r.cons_share > r.ins_share
-                  ? `Steadiness leads (${Math.round(r.cons_share)}%)`
-                  : !isT && r.exp_share > r.ins_share
+                !isT &&
+                (r.exp_share > r.ins_share || r.cons_share > r.ins_share)
+                  ? r.exp_share >= r.cons_share
                     ? `Raw volume leads (${Math.round(r.exp_share)}%)`
-                    : `Steadiness ${Math.round(r.cons_share)}% · Volume ${Math.round(r.exp_share)}%`
+                    : `Steadiness leads (${Math.round(r.cons_share)}%)`
+                  : `Steadiness ${Math.round(r.cons_share)}% · Volume ${Math.round(r.exp_share)}%`
               return (
                 <div
                   key={r.region}
@@ -2451,14 +2452,12 @@ export default function PostingConsistencyReport() {
                   </div>
                   <div className="h-3.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900">
                     <div
-                      className="h-full rounded-full"
+                      className={`h-full rounded-full ${
+                        isT ? '' : 'bg-zinc-400 dark:bg-zinc-600'
+                      }`}
                       style={{
                         width: `${(r.ins_share / 65) * 100}%`,
-                        backgroundColor: isT
-                          ? C_INS
-                          : isDark
-                            ? '#52525B'
-                            : '#A1A1AA',
+                        backgroundColor: isT ? C_INS : undefined,
                       }}
                     />
                   </div>

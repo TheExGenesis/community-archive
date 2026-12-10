@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { AlertTriangle, ArrowLeft, Link2 } from 'lucide-react'
+import { ArrowLeft, Link2 } from 'lucide-react'
 import { useNavigationAudience } from '@/components/NavigationAudience'
 
 interface EpistemicStatusBannerProps {
@@ -21,7 +21,7 @@ export function EpistemicStatusBanner({
   const canViewAdmin = isAdmin || localPreview === 'admin'
 
   return (
-    <div className="mb-7 space-y-3">
+    <div className="mb-7 space-y-2.5">
       {canViewAdmin ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-[#a7a7b4]">
           <Link
@@ -40,32 +40,22 @@ export function EpistemicStatusBanner({
 
       <aside
         aria-label="Epistemic status"
-        className="rounded-lg border border-amber-300/80 bg-amber-50/90 px-4 py-3.5 text-sm text-amber-950 dark:border-amber-500/35 dark:bg-amber-950/30 dark:text-amber-100"
+        className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-4 py-3 text-xs leading-relaxed text-zinc-600 dark:border-[#26262a] dark:bg-[#18181b]/70 dark:text-[#a7a7b4]"
       >
-        <div className="flex items-start gap-3">
-          <AlertTriangle
-            className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600 dark:text-amber-400"
-            aria-hidden="true"
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold tracking-tight">
-                Epistemic status: {label}
-              </span>
-              <span className="rounded-full bg-amber-200/70 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">
-                {dataNote}
-              </span>
-              {createdAt ? (
-                <span className="text-xs text-amber-800/80 dark:text-amber-200/70">
-                  {createdAt}
-                </span>
-              ) : null}
-            </div>
-            <p className="mt-1 leading-relaxed text-amber-900/90 dark:text-amber-100/85">
-              {note}
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="font-medium text-zinc-800 dark:text-zinc-200">
+            Epistemic status: {label}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>{dataNote}</span>
+          {createdAt ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{createdAt}</span>
+            </>
+          ) : null}
         </div>
+        <p className="mt-1">{note}</p>
       </aside>
     </div>
   )

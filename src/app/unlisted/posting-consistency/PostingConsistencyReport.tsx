@@ -56,6 +56,21 @@ interface ExampleTweetItem {
   tweet: PortalTweet
 }
 
+const ORIGINAL_QUESTION_TWEET: PortalTweet = {
+  id: '2130086606526894158',
+  accountId: '1792212621665435649',
+  username: 'sh__len',
+  name: 'shailen',
+  avatar:
+    'https://pbs.twimg.com/profile_images/2105762316893773824/pdCmkS93_normal.jpg',
+  text: "@exgenesis @comm_archive not sure how to measure but i'm curious about *consistency* of poasting and how that correlates to engagement and follower-count. to what extent is tpot influence a function of raw exposure versus channelling wellsprings of insight",
+  observedAt: '2026-12-10T17:49:00Z',
+  createdAt: '2026-12-07T23:46:36Z',
+  likes: 2,
+  rts: 0,
+  communityAuthored: true,
+}
+
 const DATA = rawData as unknown as {
   xs_shapley: Record<
     string,
@@ -788,19 +803,20 @@ export default function PostingConsistencyReport() {
           </p>
         </div>
 
-        {/* Prompt quote */}
-        <div className="max-w-2xl rounded-xl border border-zinc-800 bg-zinc-950 p-5 text-zinc-100 shadow-sm dark:border-[#2e2e36] dark:bg-[#111114]">
-          <div className="mb-1.5 flex items-center gap-2 text-xs text-zinc-400">
-            <span className="font-bold text-white">shailen</span>
-            <span>@sh__len</span>
-            <span>· Original question</span>
-          </div>
-          <p className="text-[15.5px] leading-relaxed text-zinc-100">
-            &ldquo;not sure how to measure but i&apos;m curious about *consistency*
-            of poasting and how that correlates to engagement and follower-count.
-            to what extent is tpot influence a function of raw exposure versus
-            channelling wellsprings of insight&rdquo;
+        {/* Original question rendered as an archive tweet */}
+        <div className="max-w-2xl space-y-1.5">
+          <p className={`text-[11px] font-semibold uppercase tracking-wider ${MUTED}`}>
+            The original question
           </p>
+          <div className={`${CARD} overflow-hidden`}>
+            <TweetRow
+              tweet={ORIGINAL_QUESTION_TWEET}
+              showEngagement
+              showDate
+              showExternalLink
+              noClamp
+            />
+          </div>
         </div>
 
         {/* Short Answer */}

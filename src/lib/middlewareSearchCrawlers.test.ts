@@ -77,6 +77,7 @@ describe('search crawler middleware handling', () => {
     '/tools/forecast-track-record',
     '/tools/forecast-track-record/data',
     '/unlisted/posting-consistency',
+    '/unlisted/tpot-funding-case',
   ])('marks %s noindex', async (pathname) => {
     const response = await request(pathname, googlebot, '203.0.113.115')
 

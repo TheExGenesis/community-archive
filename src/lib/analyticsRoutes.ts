@@ -76,6 +76,7 @@ export const analyticsRoutes = {
   '/admin/unlisted': ['admin_unlisted', 'admin'],
   '/unlisted': ['unlisted_index', 'admin'],
   '/unlisted/posting-consistency': ['unlisted_post', 'product'],
+  '/unlisted/tpot-funding-case': ['unlisted_post', 'product'],
   '/unlisted/[slug]': ['unlisted_post', 'product'],
   '/login': ['login', 'authentication'],
   '/auth/auth-code-error': ['auth_error', 'authentication'],

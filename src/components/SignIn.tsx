@@ -1,6 +1,6 @@
 'use client'
 import { useNavigationAudience } from '@/components/NavigationAudience'
-import { isProductionSupabaseUrl } from '@/lib/isProductionSupabaseUrl'
+import { isClientDevLoginEnabled } from '@/lib/clientDevLogin'
 import { useAuthAndArchive } from '@/hooks/useAuthAndArchive'
 import { devLog } from '@/lib/devLog'
 import { createBrowserClient } from '@/utils/supabase'
@@ -11,16 +11,29 @@ import { safeAuthRedirect } from '@/lib/authRedirect'
 import { isTwitterIosInAppBrowser } from '@/lib/inAppBrowser'
 import OpenInSafariNotice from '@/components/OpenInSafariNotice'
 
-// Seeded mock users available for staging dev-login bypass.
+// Seeded mock users available for dev and staging dev-login bypass.
 // Keep in sync with supabase/seed.sql.
 const STAGING_USERS = [
   {
     username: 'alice_dev',
     providerId: 'mock_alice',
     displayName: 'Alice Developer',
+    isAdmin: false,
   },
-  { username: 'xiq_dev', providerId: 'mock_xiq', displayName: 'XIQ Dev' },
+  {
+    username: 'xiq_dev',
+    providerId: 'mock_xiq',
+    displayName: 'XIQ Dev',
+    isAdmin: true,
+  },
 ] as const
+
+const isAdminRedirectPath = (redirectTo: string | null) =>
+  redirectTo !== null &&
+  (redirectTo === '/admin' ||
+    redirectTo.startsWith('/admin/') ||
+    redirectTo === '/unlisted' ||
+    redirectTo.startsWith('/tools/warm-paths'))
 
 export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
   const preview = usePreviewSession()
@@ -29,24 +42,17 @@ export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
   const searchParams = useSearchParams()
   const redirectTo = safeAuthRedirect(searchParams.get('redirect'))
   const { userMetadata } = useAuthAndArchive()
-  const activeSupabaseUrl =
-    process.env.NODE_ENV === 'development' &&
-    process.env.NEXT_PUBLIC_USE_REMOTE_DEV_DB !== 'true'
-      ? process.env.NEXT_PUBLIC_LOCAL_SUPABASE_URL
-      : process.env.NEXT_PUBLIC_SUPABASE_URL
-  const isDevLoginEnabled =
-    (process.env.NODE_ENV === 'development' ||
-      process.env.NEXT_PUBLIC_ENABLE_STAGING_DEV_LOGIN === 'true') &&
-    !isProductionSupabaseUrl(activeSupabaseUrl)
-  const isStagingLogin =
-    isDevLoginEnabled &&
-    process.env.NODE_ENV !== 'development' &&
-    process.env.NEXT_PUBLIC_ENABLE_STAGING_DEV_LOGIN === 'true'
+  const isDevLoginEnabled = isClientDevLoginEnabled()
+  const showDevUserPicker = isDevLoginEnabled
 
-  // ?as=<username> lets you deep-link to a specific staging user, otherwise default to first.
+  // ?as=<username> lets you deep-link to a specific mock user; admin redirects
+  // default to the seeded admin mock user so dev/preview admin pages open in one click.
   const asParam = searchParams.get('as')
+  const defaultUser = isAdminRedirectPath(redirectTo)
+    ? (STAGING_USERS.find((u) => u.isAdmin) ?? STAGING_USERS[0])
+    : STAGING_USERS[0]
   const initialUser =
-    STAGING_USERS.find((u) => u.username === asParam) ?? STAGING_USERS[0]
+    STAGING_USERS.find((u) => u.username === asParam) ?? defaultUser
   const [selectedUser, setSelectedUser] =
     useState<(typeof STAGING_USERS)[number]>(initialUser)
   const [inTwitterIos, setInTwitterIos] = useState(false)
@@ -56,7 +62,10 @@ export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
   }, [])
 
   const signIn = async () => {
-    if (preview.enabled) {
+    // Only use client-only simulation for header controls when real dev/staging
+    // login is unavailable. Full-page /login and dev-login environments must
+    // establish a real server session so protected/admin pages work.
+    if (preview.enabled && !isDevLoginEnabled && !fullPage) {
       preview.setView('signed-in')
       router.push(redirectTo || '/')
       return
@@ -76,18 +85,11 @@ export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify(
-            isStagingLogin
-              ? {
-                  username: selectedUser.username,
-                  providerId: selectedUser.providerId,
-                  displayName: selectedUser.displayName,
-                }
-              : {
-                  email: 'dev@example.com',
-                  password: 'devpassword123',
-                },
-          ),
+          body: JSON.stringify({
+            username: selectedUser.username,
+            providerId: selectedUser.providerId,
+            displayName: selectedUser.displayName,
+          }),
         })
 
         const result = await response.json()
@@ -100,6 +102,7 @@ export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
         }
 
         devLog('Dev login successful:', result)
+        preview.setView('actual')
 
         // Redirect to intended page after dev login
         if (redirectTo) {
@@ -117,6 +120,7 @@ export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
         userMetadata,
         origin: window.location.origin,
       })
+      preview.setView('actual')
       const callbackUrl = redirectTo
         ? `${window.location.origin}/api/auth/callback?next=${encodeURIComponent(redirectTo)}`
         : `${window.location.origin}/api/auth/callback?next=${encodeURIComponent('/')}`
@@ -137,17 +141,28 @@ export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
 
   const showOpenInSafari =
     fullPage && inTwitterIos && !isDevLoginEnabled && !preview.enabled
+  const isSimulatedSignedIn = preview.enabled && preview.view === 'signed-in'
+  const hideSignIn = fullPage
+    ? Boolean(userMetadata) && !isSimulatedSignedIn && !isDevLoginEnabled
+    : Boolean(userMetadata) || localPreview === 'admin'
 
-  return userMetadata || localPreview === 'admin' ? null : (
+  return hideSignIn ? null : (
     <div
       className={
-        showOpenInSafari
+        showOpenInSafari || fullPage
           ? 'flex w-full flex-col items-stretch gap-3'
-          : `${fullPage ? 'inline-flex' : isStagingLogin ? 'hidden lg:inline-flex' : 'hidden sm:inline-flex'} items-center gap-2`
+          : `${showDevUserPicker ? 'hidden lg:inline-flex' : 'hidden sm:inline-flex'} items-center gap-2`
       }
     >
       {showOpenInSafari && <OpenInSafariNotice className="w-full" />}
-      {isStagingLogin && (
+      {fullPage && isSimulatedSignedIn && (
+        <p className="rounded-md border border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+          Preview view is set to simulated sign-in, which does not create a
+          server session for protected or admin pages. Sign in below to use a
+          real {isDevLoginEnabled ? 'dev/staging' : 'authenticated'} session.
+        </p>
+      )}
+      {showDevUserPicker && (
         <select
           value={selectedUser.username}
           onChange={(e) => {
@@ -156,25 +171,30 @@ export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
             )
             if (next) setSelectedUser(next)
           }}
-          className="rounded-md border border-yellow-700 bg-card px-2 py-1.5 text-sm font-medium text-yellow-900 focus:outline-none focus:ring-2 focus:ring-yellow-500 dark:border-yellow-500 dark:bg-card dark:text-yellow-200"
-          aria-label="Pick staging mock user"
+          className={`rounded-md border border-yellow-700 bg-card px-2 py-1.5 text-sm font-medium text-yellow-900 focus:outline-none focus:ring-2 focus:ring-yellow-500 dark:border-yellow-500 dark:bg-card dark:text-yellow-200 ${fullPage ? 'w-full' : ''}`}
+          aria-label="Pick dev or staging user"
         >
           {STAGING_USERS.map((u) => (
             <option key={u.username} value={u.username}>
-              {u.displayName} (@{u.username})
+              {u.displayName} (@{u.username}){u.isAdmin ? ' · Admin' : ''}
             </option>
           ))}
         </select>
       )}
       <form
-        action={signIn}
-        className={showOpenInSafari ? 'w-full' : 'inline-block'}
+        onSubmit={(event) => {
+          event.preventDefault()
+          void signIn()
+        }}
+        className={showOpenInSafari || fullPage ? 'w-full' : 'inline-block'}
       >
         <button
           type="submit"
           className={`rounded-[8px] border px-4 py-2 text-sm font-medium transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-background ${
+            fullPage ? 'w-full ' : ''
+          }${
             showOpenInSafari
-              ? 'w-full border-input bg-background text-foreground hover:bg-accent focus:ring-ring'
+              ? 'border-input bg-background text-foreground hover:bg-accent focus:ring-ring'
               : isDevLoginEnabled
                 ? 'border-transparent bg-yellow-600 text-white hover:bg-yellow-700 focus:ring-yellow-500 dark:bg-yellow-500 dark:hover:bg-yellow-600'
                 : 'border-transparent bg-brand text-brand-foreground hover:bg-brand/90 focus:ring-brand'
@@ -182,10 +202,8 @@ export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
         >
           {showOpenInSafari ? (
             'Try signing in here anyway'
-          ) : isStagingLogin ? (
+          ) : showDevUserPicker ? (
             `Sign in as ${selectedUser.displayName}`
-          ) : isDevLoginEnabled ? (
-            'Sign in (Dev Mode)'
           ) : (
             <>
               Sign in

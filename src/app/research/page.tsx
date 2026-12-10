@@ -4,6 +4,7 @@ import { getResearchPosts, pinResearchPost } from '@/lib/portal/research'
 import { JOURNAL_POSTS } from '@/lib/portal/featuredResearch'
 import { RESEARCH_SOURCE, type ResearchPost } from '@/lib/portal/types'
 import { MUTED, SERIF } from '@/components/portal/styles'
+import { AdminUnlistedShortcut } from '@/components/unlisted/AdminUnlistedShortcut'
 
 export const metadata = {
   title: 'Research · Community Archive',
@@ -158,6 +159,8 @@ export default async function ResearchPage() {
         <div className={`mb-7 text-[13px] ${MUTED}`}>
           Research and projects built on the archive.
         </div>
+
+        <AdminUnlistedShortcut />
 
         <div className="grid grid-cols-1 items-start gap-9 md:grid-cols-2 md:gap-6">
           <Section

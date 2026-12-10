@@ -4,7 +4,15 @@ import { usePreviewSession } from '@/components/PreviewSession'
 import Link from 'next/link'
 import { useNavigationAudience } from '@/components/NavigationAudience'
 import { LocalAdminMenu } from '@/components/LocalAdminMenu'
-import { LogIn, LogOut, Settings, UserRound } from 'lucide-react'
+import { isClientDevLoginEnabled } from '@/lib/clientDevLogin'
+import {
+  FileText,
+  LogIn,
+  LogOut,
+  Settings,
+  Shield,
+  UserRound,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuthAndArchive } from '@/hooks/useAuthAndArchive'
 import { createBrowserClient } from '@/utils/supabase'
@@ -20,8 +28,9 @@ import { capturePostHogEvent } from '@/lib/posthog'
 
 export default function MobileMenu() {
   const preview = usePreviewSession()
-  const { localPreview } = useNavigationAudience()
+  const { isAdmin, localPreview } = useNavigationAudience()
   const { userMetadata } = useAuthAndArchive()
+  const isDevLoginEnabled = isClientDevLoginEnabled()
   const profileHref = userProfileHref(
     userMetadata?.user_name,
     userMetadata?.provider_id,
@@ -112,6 +121,28 @@ export default function MobileMenu() {
                 Settings
               </Link>
             </DropdownMenuItem>
+            {isAdmin && (
+              <>
+                <DropdownMenuItem asChild>
+                  <Link
+                    href="/admin"
+                    className="cursor-pointer gap-3 py-2.5"
+                  >
+                    <Shield className="h-4 w-4" />
+                    Admin dashboard
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link
+                    href="/admin/unlisted"
+                    className="cursor-pointer gap-3 py-2.5"
+                  >
+                    <FileText className="h-4 w-4" />
+                    Unlisted posts
+                  </Link>
+                </DropdownMenuItem>
+              </>
+            )}
             <DropdownMenuItem
               className="cursor-pointer gap-3 py-2.5"
               onSelect={() => void handleSignOut()}
@@ -125,7 +156,7 @@ export default function MobileMenu() {
             <Link
               href="/login"
               onClick={(event) => {
-                if (preview.enabled) {
+                if (preview.enabled && !isDevLoginEnabled) {
                   event.preventDefault()
                   preview.setView('signed-in')
                 }

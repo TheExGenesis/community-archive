@@ -46,4 +46,33 @@ describe('admin identity gate', () => {
 
     expect(isAdminUser(user)).toBe(false)
   })
+
+  it('grants staging admin access to xiq_dev only off the production Supabase host', () => {
+    const prevEnable = process.env.ENABLE_STAGING_DEV_LOGIN
+    const prevSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+    const stagingAdmin = {
+      id: 'staging-user-id',
+      app_metadata: { user_name: 'xiq_dev', provider: 'staging' },
+      user_metadata: {},
+      aud: 'authenticated',
+      created_at: '2026-08-19T00:00:00Z',
+    } as User
+
+    try {
+      process.env.ENABLE_STAGING_DEV_LOGIN = 'true'
+      process.env.NEXT_PUBLIC_SUPABASE_URL =
+        'https://staging-example.supabase.co'
+      expect(isAdminUser(stagingAdmin)).toBe(true)
+
+      process.env.NEXT_PUBLIC_SUPABASE_URL =
+        'https://fabxmporizzqflnftavs.supabase.co'
+      expect(isAdminUser(stagingAdmin)).toBe(false)
+    } finally {
+      if (prevEnable === undefined) delete process.env.ENABLE_STAGING_DEV_LOGIN
+      else process.env.ENABLE_STAGING_DEV_LOGIN = prevEnable
+      if (prevSupabaseUrl === undefined)
+        delete process.env.NEXT_PUBLIC_SUPABASE_URL
+      else process.env.NEXT_PUBLIC_SUPABASE_URL = prevSupabaseUrl
+    }
+  })
 })

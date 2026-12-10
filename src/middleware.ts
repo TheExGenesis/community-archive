@@ -96,6 +96,7 @@ const NOINDEX_PATH_PREFIXES = [
   // Unlisted: open by link, kept out of search engines.
   '/spread-explorer',
   '/tools/forecast-track-record',
+  '/unlisted',
 ]
 
 // ─── In-memory rate limiting (secondary signal) ──────────────────────────────

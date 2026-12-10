@@ -22,6 +22,21 @@ export interface UnlistedPost {
  */
 export const UNLISTED_POSTS: UnlistedPost[] = [
   {
+    slug: 'tpot-funding-case',
+    href: '/unlisted/tpot-funding-case',
+    title: 'The Case for Funding TPOT Infrastructure',
+    summary:
+      'Bottom-up audit of 230M tweets, 465 directory projects, and 5 grant registries examining what TPOT has produced on ~$1.2M total philanthropy, what books/Substacks/practices travel outward, how to fund hosts without ruining the scene, and how it compares to GiveWell.',
+    createdAt: '2026-12-10',
+    epistemicLabel: 'AI-assisted working draft',
+    epistemicNote:
+      'This is an exploratory research report built with AI assistance from Community Archive social-graph data, public grant registries, and primary tweet receipts. Shared by direct link to ground discussion—treat credit estimates and Fermi models as working hypotheses, not audited impact evaluations.',
+    modelLabel: 'Antigravity',
+    promptContext:
+      'Prompted by discussion with @NathanpmYoung on funding TPOT vs. GiveWell',
+    tags: ['TPOT', 'philanthropy', 'GiveWell', 'hosts', 'interactive'],
+  },
+  {
     slug: 'posting-consistency',
     href: '/unlisted/posting-consistency',
     title:
@@ -33,7 +48,8 @@ export const UNLISTED_POSTS: UnlistedPost[] = [
     epistemicNote:
       "This is a quick report I asked Neon to make from Community Archive data without checking it very carefully. It's shared by direct link as a conversation starter—treat numbers and interpretations as exploratory, not peer-reviewed.",
     modelLabel: 'Neon',
-    promptContext: 'Prompted by @sh__len on posting consistency vs. wellsprings of insight',
+    promptContext:
+      'Prompted by @sh__len on posting consistency vs. wellsprings of insight',
     tags: ['TPOT', 'engagement', 'consistency', 'interactive'],
   },
 ]

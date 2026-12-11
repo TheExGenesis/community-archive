@@ -26,6 +26,7 @@ export const libraryWorkHref = (id: string) => `/library/${id}`
 type Shard = Record<string, LibraryDetail>
 
 const PORTRAIT = new Set(['book', 'film'])
+const SQUARE = new Set(['music', 'podcast'])
 
 // Drawn covers for works without a picture: one tint per kind, each with a
 // dark-theme pair so the title keeps its contrast.
@@ -39,6 +40,38 @@ const COVER_TINT: Record<string, string> = {
   film: 'bg-zinc-800 text-zinc-100 dark:bg-zinc-900 dark:text-zinc-200',
 }
 
+// Softer archival card tints for text-only masonry tiles (when a work has no cover image).
+export const CARD_SURFACE: Record<string, { card: string; kind: string }> = {
+  essay: {
+    card: 'bg-amber-50/75 border-amber-200/70 hover:border-amber-300 dark:bg-amber-950/25 dark:border-amber-900/50 dark:hover:border-amber-800/80',
+    kind: 'text-amber-800 dark:text-amber-300',
+  },
+  paper: {
+    card: 'bg-sky-50/75 border-sky-200/70 hover:border-sky-300 dark:bg-sky-950/25 dark:border-sky-900/50 dark:hover:border-sky-800/80',
+    kind: 'text-sky-800 dark:text-sky-300',
+  },
+  site: {
+    card: 'bg-emerald-50/70 border-emerald-200/70 hover:border-emerald-300 dark:bg-emerald-950/25 dark:border-emerald-900/50 dark:hover:border-emerald-800/80',
+    kind: 'text-emerald-800 dark:text-emerald-300',
+  },
+  code: {
+    card: 'bg-violet-50/70 border-violet-200/70 hover:border-violet-300 dark:bg-violet-950/25 dark:border-violet-900/50 dark:hover:border-violet-800/80',
+    kind: 'text-violet-800 dark:text-violet-300',
+  },
+  wiki: {
+    card: 'bg-rose-50/65 border-rose-200/65 hover:border-rose-300 dark:bg-rose-950/25 dark:border-rose-900/50 dark:hover:border-rose-800/80',
+    kind: 'text-rose-800 dark:text-rose-300',
+  },
+  book: {
+    card: 'bg-stone-100/85 border-stone-300/75 hover:border-stone-400 dark:bg-stone-900/55 dark:border-stone-800 dark:hover:border-stone-700',
+    kind: 'text-stone-700 dark:text-stone-300',
+  },
+  film: {
+    card: 'bg-zinc-100/85 border-zinc-300/75 hover:border-zinc-400 dark:bg-zinc-900/65 dark:border-zinc-800 dark:hover:border-zinc-700',
+    kind: 'text-zinc-700 dark:text-zinc-300',
+  },
+}
+
 export function Cover({
   work: w,
   large = false,
@@ -48,13 +81,18 @@ export function Cover({
 }) {
   const [broken, setBroken] = useState(false)
   const portrait = PORTRAIT.has(w.k)
+  const square = SQUARE.has(w.k)
   const shape = large
     ? portrait
       ? 'aspect-[2/3] w-28 sm:w-36'
-      : 'aspect-[16/10] w-44 sm:w-56'
+      : square
+        ? 'aspect-square w-32 sm:w-40'
+        : 'aspect-[16/10] w-44 sm:w-56'
     : portrait
       ? 'aspect-[2/3] w-10 sm:w-12'
-      : 'aspect-[16/10] w-full'
+      : square
+        ? 'aspect-square w-12 sm:w-14'
+        : 'aspect-[16/10] w-full'
   return (
     <span
       className={`relative mx-auto block shrink-0 overflow-hidden rounded-[3px] border border-border/60 ${shape}`}

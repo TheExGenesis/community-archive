@@ -1,4 +1,4 @@
-import { realZ, standardise, winSum } from './stats'
+import { applyHeatCooldown, realZ, standardise, winSum } from './stats'
 
 describe('spread explorer stats', () => {
   it('sums a centred window', () => {
@@ -37,6 +37,7 @@ describe('spread explorer stats', () => {
     expect(out.z[0][1]!).toBeGreaterThan(0)
     expect(out.z[1][1]!).toBeLessThan(0)
     expect(out.used[1][1]).toBe(true) // the window around month 1 has uses in months 0 and 2
+    expect(out.heat[0][1]!).toBeGreaterThan(out.heat[1][1]!)
   })
 
   it('marks hexes with too few tweets as unusable', () => {
@@ -44,13 +45,23 @@ describe('spread explorer stats', () => {
       [
         [5, 5],
         [0, 1],
+        [0, 0],
       ],
       [
         [10, 10],
         [1000, 1000],
+        [1000, 1000],
       ],
     )!
     expect(out.z[0][0]).toBeNull()
+    expect(out.heat[0][0]).toBeNull()
     expect(out.z[1][0]).not.toBeNull()
+    expect(out.heat[1][0]!).toBeGreaterThan(0)
+    expect(out.heat[2][0]).toBe(0)
+  })
+
+  it('applies fast-attack slow-decay cooldown to sequential heat', () => {
+    const cooled = applyHeatCooldown([[0, 0.8, 0, 0, 0.9, 0]], 0.5)
+    expect(cooled[0]).toEqual([0, 0.8, 0.4, 0.2, 0.9, 0.45])
   })
 })

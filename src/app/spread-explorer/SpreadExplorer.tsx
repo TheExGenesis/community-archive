@@ -1,15 +1,21 @@
 'use client'
 
 // The TPOT spread explorer's real-usage map, ported from the explorer's
-// static/app.js: one full-width hex map coloured by how much more or less a word
-// is used in each hex than on average, a month slider with play, named regions,
-// highlighted accounts by username, hover details and a side panel for a clicked
-// hex. The model map, posts and account lists of the local explorer are not part
-// of this hosted version: the data is a static export of aggregate counts.
+// static/app.js: one full-width hex map coloured on a dark-to-hot thermal
+// continuum with ember fade-out and smooth playback interpolation, a month
+// slider with play, named regions, highlighted accounts by username, hover
+// details and a side panel for a clicked hex. The model map, posts and account
+// lists of the local explorer are not part of this hosted version: the data is
+// a static export of aggregate counts.
 // Unlisted and dark only (src/providers/ThemeProvider.tsx forces the theme).
 
 import { useEffect, useRef } from 'react'
-import { realZ, LOW_TWEETS, WINDOW_HALF } from '@/lib/spreadExplorer/stats'
+import {
+  applyHeatCooldown,
+  LOW_TWEETS,
+  realZ,
+  WINDOW_HALF,
+} from '@/lib/spreadExplorer/stats'
 import { SPREAD_SUGGESTIONS } from '@/lib/spreadExplorer/suggestions'
 import type {
   SpreadAnchor,
@@ -19,19 +25,32 @@ import type {
 } from '@/lib/spreadExplorer/types'
 
 const API = '/api/spread-explorer'
-const CLIP = 2.5
-const UNUSED = '#19191d'
-const STOPS = [
-  '#053061',
-  '#2166ac',
-  '#4393c3',
-  '#92c5de',
-  '#f7f7f7',
-  '#f4a582',
-  '#d6604d',
-  '#b2182b',
-  '#67001f',
-].map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)))
+const UNUSED = '#1c1c20'
+const LOW_DATA = '#151518'
+
+type RGB = [number, number, number]
+
+const hexToRgb = (h: string): RGB => [
+  parseInt(h.slice(1, 3), 16),
+  parseInt(h.slice(3, 5), 16),
+  parseInt(h.slice(5, 7), 16),
+]
+
+// Monotonically warming and brightening out of neutral dark charcoal so low
+// usage and cooling embers light up continuously from the unlit map.
+const THERMAL_STOPS: [number, RGB][] = [
+  [0.0, hexToRgb('#1c1c20')],
+  [0.1, hexToRgb('#2e1f23')],
+  [0.22, hexToRgb('#4c2125')],
+  [0.38, hexToRgb('#7f2124')],
+  [0.54, hexToRgb('#bc2d22')],
+  [0.7, hexToRgb('#eb631e')],
+  [0.86, hexToRgb('#ffc145')],
+  [1.0, hexToRgb('#fff8e1')],
+]
+const THERMAL_GRADIENT =
+  'linear-gradient(90deg,#1c1c20 0%,#2e1f23 10%,#4c2125 22%,#7f2124 38%,#bc2d22 54%,#eb631e 70%,#ffc145 86%,#fff8e1 100%)'
+
 const ATLAS = [
   '#6f9aa8',
   '#c9a66b',
@@ -47,6 +66,8 @@ const ATLAS = [
 const FONT = '-apple-system, "Segoe UI", Helvetica, Arial, sans-serif'
 // Space kept under the map so the uses-per-month chart stays on screen.
 const BELOW_MAP = 140
+const COOLDOWN_DECAY = 0.55
+const PLAY_MONTHS_PER_SEC = 1.65
 
 type Geometry = {
   W: number
@@ -61,15 +82,19 @@ type State = {
   vocab: SpreadVocab
   word: string
   t: number
+  tf: number
   sel: number[]
   anchors: SpreadAnchor[]
   anchorText: string
   real: SpreadWord | null
   z: (number | null)[][] | null
   used: boolean[][] | null
+  dispHeat: (number | null)[][] | null
+  playing: boolean
   regionMode: number
   view: { z: number; x: number; y: number }
-  timer: ReturnType<typeof setInterval> | null
+  playRaf: number
+  playLastMs: number
   frame: { x0: number; x1: number; y0: number; y1: number } | null
   borders: number[][] | null
   regionColors: string[] | null
@@ -85,13 +110,29 @@ const esc = (s: string) =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string,
   )
 
-function color(v: number | null | undefined): string {
-  if (v == null || Number.isNaN(v)) return '#2c2c31'
-  const u =
-    ((Math.max(-CLIP, Math.min(CLIP, v)) / CLIP + 1) / 2) * (STOPS.length - 1)
-  const i = Math.min(STOPS.length - 2, Math.floor(u))
-  const f = u - i
-  return `rgb(${STOPS[i].map((c, k) => Math.round(c + (STOPS[i + 1][k] - c) * f)).join(',')})`
+function sampleStops(stops: [number, RGB][], t: number): RGB {
+  const u = Math.max(0, Math.min(1, t))
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [p0, c0] = stops[i]
+    const [p1, c1] = stops[i + 1]
+    if (u <= p1 || i === stops.length - 2) {
+      const f = p1 > p0 ? (u - p0) / (p1 - p0) : 0
+      return [
+        Math.round(c0[0] + (c1[0] - c0[0]) * f),
+        Math.round(c0[1] + (c1[1] - c0[1]) * f),
+        Math.round(c0[2] + (c1[2] - c0[2]) * f),
+      ]
+    }
+  }
+  return stops[stops.length - 1][1]
+}
+
+const rgbCss = (c: RGB) => `rgb(${c[0]},${c[1]},${c[2]})`
+
+function thermalColor(v: number | null | undefined): string {
+  if (v == null || Number.isNaN(v)) return LOW_DATA
+  if (v <= 0) return UNUSED
+  return rgbCss(sampleStops(THERMAL_STOPS, v))
 }
 
 const monthName = (m: string) =>
@@ -130,15 +171,19 @@ export default function SpreadExplorer() {
       vocab: [],
       word: 'psychosis',
       t: 0,
+      tf: 0,
       sel: [],
       anchors: [],
       anchorText: '',
       real: null,
       z: null,
       used: null,
+      dispHeat: null,
+      playing: false,
       regionMode: 1,
       view: { z: 1, x: 0, y: 0 },
-      timer: null,
+      playRaf: 0,
+      playLastMs: 0,
       frame: null,
       borders: null,
       regionColors: null,
@@ -224,7 +269,7 @@ export default function SpreadExplorer() {
         y: Math.max(-lim, Math.min(lim, y)),
       }
       cancelAnimationFrame(viewFrame)
-      viewFrame = requestAnimationFrame(render)
+      viewFrame = requestAnimationFrame(() => render())
     }
 
     // ---- regions
@@ -420,6 +465,17 @@ export default function SpreadExplorer() {
     }
 
     // ---- the map
+    function hexFillColor(h: number, t0: number, t1: number, frac: number): string {
+      const dh = S.dispHeat
+      const v0 = dh![h][t0]
+      if (frac <= 0.001 || t0 === t1) return thermalColor(v0)
+      const v1 = dh![h][t1]
+      if (v0 == null && v1 == null) return LOW_DATA
+      const a = v0 ?? v1 ?? 0
+      const b = v1 ?? v0 ?? 0
+      return thermalColor(a + (b - a) * frac)
+    }
+
     function drawMap() {
       const cv = $<HTMLCanvasElement>('canvas.spx-map')
       if (!cv.clientWidth || !S.meta) return
@@ -435,12 +491,14 @@ export default function SpreadExplorer() {
       const political = S.regionMode === 2
       const z = S.z
       if (!z && !political) return
+      const T = S.meta.months.length
+      const t0 = Math.max(0, Math.min(T - 1, Math.floor(S.tf)))
+      const t1 = Math.min(T - 1, t0 + 1)
+      const frac = Math.max(0, Math.min(1, S.tf - t0))
       for (let h = 0; h < hx.x.length; h++) {
         const c = political
           ? regionColor(S.meta.hex_region[h])
-          : S.used && !S.used[h][S.t] && z![h][S.t] != null
-            ? UNUSED
-            : color(z![h][S.t])
+          : hexFillColor(h, t0, t1, frac)
         hexPath(ctx, g.px(hx.x[h]), g.py(hx.y[h]), g.r)
         ctx.fillStyle = c
         ctx.fill()
@@ -502,16 +560,24 @@ export default function SpreadExplorer() {
         const x = left + t * bw,
           h = ((H - bottom - top) * (total[t] || 0)) / max
         if (t === S.t) {
-          ctx.fillStyle = '#ffffff33'
+          ctx.fillStyle = '#ffffff26'
           ctx.fillRect(x, top, Math.max(bw - gap, 2), H - bottom - top)
         }
-        ctx.fillStyle = t === S.t ? '#ffb48a' : '#e8875f'
+        ctx.fillStyle = t === S.t ? '#ffc145' : '#d9633c'
         ctx.fillRect(x, H - bottom - h, bw - gap, h)
         if (m.endsWith('-01') || m.endsWith('-07')) {
           ctx.fillStyle = '#9a9aa3'
           ctx.fillText(monthName(m), x, H - 5)
         }
       })
+      // Smooth fractional playhead line during glide playback
+      const px = left + (S.tf + 0.5) * bw - gap / 2
+      ctx.strokeStyle = '#fff8e1cc'
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.moveTo(px, top)
+      ctx.lineTo(px, H - bottom)
+      ctx.stroke()
       S.timelineGeo = { left, bw }
     }
     function drawCellChart() {
@@ -534,7 +600,7 @@ export default function SpreadExplorer() {
       ctx.lineTo(W, H / 2)
       ctx.stroke()
       ctx.fillStyle = '#ffffff22'
-      ctx.fillRect(x(S.t) - 2, 0, 4, H)
+      ctx.fillRect(x(S.tf) - 2, 0, 4, H)
       if (S.z && S.sel.length) {
         ctx.beginPath()
         ctx.strokeStyle = '#e8875f'
@@ -564,7 +630,8 @@ export default function SpreadExplorer() {
     }
 
     // ---- rendering
-    function render() {
+    let lastHashT = -1
+    function render(opts?: { skipHash?: boolean }) {
       if (!S.meta) return
       const m = S.meta,
         now = monthName(m.months[S.t])
@@ -575,14 +642,17 @@ export default function SpreadExplorer() {
       const uses = S.real ? S.real.total.reduce((a, b) => a + b, 0) : 0
       $('.spx-title').textContent = `How “${S.word}” spread · ${now}`
       $('.spx-sub').textContent = S.real
-        ? `${uses.toLocaleString()} uses, ${monthName(m.months[0])} – ${monthName(m.months[m.months.length - 1])} · each hex is a cluster of accounts that talk to each other · red = the word is used more there than its own average, blue = less (3 months around ${now})`
+        ? `${uses.toLocaleString()} uses, ${monthName(m.months[0])} – ${monthName(m.months[m.months.length - 1])} · each hex is a cluster of accounts that talk to each other · dark charcoal = unused, warming through dark red to hot yellow/white as usage intensifies (3 months around ${now}, with ember fade-out)`
         : ''
       drawMap()
       drawTimeline()
       if (S.sel.length) drawCellChart()
       $('.spx-foot').textContent =
-        `${m.accounts.on_map.toLocaleString()} accounts on the map of ${m.accounts.listed.toLocaleString()} · scroll to zoom, drag to pan, double-click to reset · dark = word not used in the window · grey = fewer than ${LOW_TWEETS} tweets in the window · ${m.caveats.join(' · ')} · export ${m.version}`
-      writeHash()
+        `${m.accounts.on_map.toLocaleString()} accounts on the map of ${m.accounts.listed.toLocaleString()} · scroll to zoom, drag to pan, double-click to reset · Space = play/pause, ←/→ = step · dark = unused or fewer than ${LOW_TWEETS} tweets · ${m.caveats.join(' · ')} · export ${m.version}`
+      if (!opts?.skipHash || S.t !== lastHashT) {
+        lastHashT = S.t
+        writeHash()
+      }
     }
     async function loadWord() {
       $('.spx-err').textContent = ''
@@ -596,6 +666,7 @@ export default function SpreadExplorer() {
         const out = realZ(real.uses, S.meta!.tweets)
         S.z = out ? out.z : null
         S.used = out ? out.used : null
+        S.dispHeat = out ? applyHeatCooldown(out.heat, COOLDOWN_DECAY) : null
         if (!real.known)
           $('.spx-err').textContent =
             `“${S.word}” was never used in the corpus (whole words only; one word at a time).`
@@ -606,6 +677,7 @@ export default function SpreadExplorer() {
         S.real = null
         S.z = null
         S.used = null
+        S.dispHeat = null
       }
       render()
       if (S.sel.length) showPanel()
@@ -671,6 +743,8 @@ export default function SpreadExplorer() {
         tweets += m.tweets[h][t]
       }
       const z = S.z && S.z[h][S.t]
+      const dh = S.dispHeat && S.dispHeat[h][S.t]
+      const cooling = !uses && dh != null && dh > 0.02
       const sd = z != null ? (z >= 0 ? '+' : '') + z.toFixed(1) + ' sd' : '—'
       const reps = hx.reps[h]
         .slice(0, 5)
@@ -682,7 +756,7 @@ export default function SpreadExplorer() {
       tipEl.innerHTML =
         `<b>${hx.accounts[h]} accounts</b> <span class="d">· ${hx.ca[h]} in the Community Archive</span><br>` +
         `<span class="d">this window:</span> ${uses} uses in ${tweets.toLocaleString()} tweets<br>` +
-        `<span class="d">real</span> ${uses ? sd : 'not used'}` +
+        `<span class="d">intensity:</span> ${uses ? sd : cooling ? `cooling down (afterglow ${Math.round(dh! * 100)}%)` : 'not used'}` +
         (reps ? `<br><span class="d">central accounts:</span> ${reps}` : '') +
         (m.hex_terms[h] && m.hex_terms[h].length
           ? `<br><span class="d">this cell's words:</span> ${esc(m.hex_terms[h].join(', '))}`
@@ -790,7 +864,10 @@ export default function SpreadExplorer() {
       const p = new URLSearchParams(location.hash.slice(1)),
         n = S.meta!.months.length
       if (p.get('w')) S.word = p.get('w')!
-      if (p.get('t')) S.t = Math.max(0, Math.min(n - 1, +p.get('t')! || 0))
+      if (p.get('t')) {
+        S.t = Math.max(0, Math.min(n - 1, +p.get('t')! || 0))
+        S.tf = S.t
+      }
       S.sel = (p.get('c') || '')
         .split('.')
         .filter(Boolean)
@@ -803,13 +880,35 @@ export default function SpreadExplorer() {
     function setT(t: number) {
       const n = S.meta!.months.length
       S.t = (t + n) % n
+      S.tf = S.t
       render()
     }
+    function stopPlayback() {
+      if (S.playRaf) {
+        cancelAnimationFrame(S.playRaf)
+        S.playRaf = 0
+      }
+    }
     function play(onOff: boolean) {
-      if (S.timer) clearInterval(S.timer)
-      S.timer = onOff ? setInterval(() => setT(S.t + 1), 600) : null
+      stopPlayback()
+      S.playing = onOff
       $('.spx-play').textContent = onOff ? '❚❚' : '▶'
       $('.spx-play').classList.toggle('on', onOff)
+      if (!onOff || !S.meta) return
+      const n = S.meta.months.length
+      if (S.tf >= n - 1) S.tf = 0
+      S.playLastMs = performance.now()
+      const tick = (now: number) => {
+        if (!S.playing || !S.meta) return
+        const dt = Math.min(0.1, (now - S.playLastMs) / 1000)
+        S.playLastMs = now
+        S.tf += dt * PLAY_MONTHS_PER_SEC
+        if (S.tf >= n - 1) S.tf = S.tf % (n - 1)
+        S.t = Math.min(n - 1, Math.floor(S.tf))
+        render({ skipHash: true })
+        S.playRaf = requestAnimationFrame(tick)
+      }
+      S.playRaf = requestAnimationFrame(tick)
     }
 
     let cancelled = false
@@ -825,6 +924,7 @@ export default function SpreadExplorer() {
       }
       if (cancelled) return
       S.t = S.meta.months.length - 1
+      S.tf = S.t
       readHash()
       const wordInput = $<HTMLInputElement>('.spx-word'),
         anchorsInput = $<HTMLInputElement>('.spx-anchors'),
@@ -873,7 +973,23 @@ export default function SpreadExplorer() {
         play(false)
         setT(+(e.target as HTMLInputElement).value)
       })
-      on($('.spx-play'), 'click', () => play(!S.timer))
+      on($('.spx-play'), 'click', () => play(!S.playing))
+      on(window, 'keydown', (ev: KeyboardEvent) => {
+        const tag = (ev.target as HTMLElement | null)?.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return
+        if (ev.code === 'Space') {
+          ev.preventDefault()
+          play(!S.playing)
+        } else if (ev.key === 'ArrowRight') {
+          ev.preventDefault()
+          play(false)
+          setT(S.t + 1)
+        } else if (ev.key === 'ArrowLeft') {
+          ev.preventDefault()
+          play(false)
+          setT(S.t - 1)
+        }
+      })
       const regionButtons = Array.from(
         el.querySelectorAll<HTMLButtonElement>('.spx-regions button'),
       )
@@ -983,7 +1099,7 @@ export default function SpreadExplorer() {
           ),
         )
       })
-      on(window, 'resize', render)
+      on(window, 'resize', () => render())
       on(window, 'hashchange', () => {
         const w = S.word,
           a = S.anchorText
@@ -1002,7 +1118,7 @@ export default function SpreadExplorer() {
 
     return () => {
       cancelled = true
-      if (S.timer) clearInterval(S.timer)
+      stopPlayback()
       cancelAnimationFrame(viewFrame)
       cleanups.forEach((fn) => fn())
     }
@@ -1085,9 +1201,9 @@ export default function SpreadExplorer() {
         <div className="map">
           <span
             className="spx-legend"
-            title="Standard deviations below or above this word’s own average use, from −2.5 to +2.5"
+            title="Dark charcoal = unused, warming through dark red to hot yellow/white as usage intensifies"
           >
-            used less <i /> used more
+            0 / quiet <i /> intense
           </span>
           <canvas className="spx-map" />
         </div>
@@ -1138,12 +1254,12 @@ const CSS = `
 .spx .spx-regions button.on { background:#f2c14e22; color:var(--accent); }
 .spx button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; }
 .spx button.on { border-color:var(--accent); color:var(--accent); }
-.spx .spx-slider { width:200px; accent-color:#4a8fe0; }
+.spx .spx-slider { width:200px; accent-color:#ec5e1e; }
 .spx .spx-month { font-weight:700; min-width:76px; display:inline-block; }
 .spx .spx-legend { position:absolute; top:10px; right:12px; z-index:2; display:flex; align-items:center; gap:6px; color:var(--dim); font-size:12px;
   background:#0e0e10cc; border-radius:6px; padding:4px 9px; }
 .spx .spx-legend i { display:block; width:120px; height:10px; border-radius:3px;
-  background:linear-gradient(90deg,#053061,#2166ac,#4393c3,#92c5de,#f7f7f7,#f4a582,#d6604d,#b2182b,#67001f); }
+  background:${THERMAL_GRADIENT}; }
 .spx main { padding:10px 20px 20px; transition:margin-right .15s; }
 .spx.drawer main { margin-right:400px; }
 .spx h1 { font-size:20px; margin:0 0 2px; letter-spacing:-.01em; font-weight:700; }

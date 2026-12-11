@@ -2,10 +2,11 @@
 
 `/spread-explorer` shows how any word spreads over the TPOT hex map:
 1,730 hexes of socially close accounts (Community Archive members and their
-mutual 1-hop ties), coloured by how much more or less a word is used in each
-hex than on average, month by month from 2022 to mid-2026. It is the
-real-usage half of the STLM spread explorer; the model map, posts and account
-lists of that local tool are not part of this page.
+mutual 1-hop ties), coloured on a dark-to-hot thermal continuum by word-use
+intensity (with ember fade-out and smooth playback interpolation), month by
+month from 2022 to mid-2026. It is the real-usage half of the STLM spread
+explorer; the model map, posts and account lists of that local tool are not
+part of this page.
 
 It is unlisted: anyone with the link can open it, signed in or not, but the
 Tools menu lists it only for admins (`requiresAdmin` in

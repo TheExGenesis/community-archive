@@ -1154,7 +1154,7 @@ export default function SpreadExplorer() {
           )
           ctx.textAlign = 'right'
           ctx.fillText(
-            'community-archive.org/spread-explorer',
+            'Nooscope · community-archive.org/nooscope',
             SIZE - padOuter - 2,
             SIZE - 7,
           )
@@ -1180,7 +1180,7 @@ export default function SpreadExplorer() {
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = `spread-${S.word.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'map'}.mp4`
+        a.download = `nooscope-${S.word.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'map'}.mp4`
         document.body.appendChild(a)
         a.click()
         a.remove()
@@ -1508,6 +1508,7 @@ export default function SpreadExplorer() {
         </button>
       </header>
       <main>
+        <div className="spx-kicker">Nooscope</div>
         <h1 className="spx-title" />
         <div className="spx-sub" />
         <div className="map">
@@ -1577,6 +1578,7 @@ const CSS = `
   background:${THERMAL_GRADIENT}; }
 .spx main { padding:10px 20px 20px; transition:margin-right .15s; }
 .spx.drawer main { margin-right:400px; }
+.spx .spx-kicker { color:var(--accent); font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; margin:0 0 2px; }
 .spx h1 { font-size:20px; margin:0 0 2px; letter-spacing:-.01em; font-weight:700; }
 .spx .spx-sub { color:var(--dim); font-size:12px; margin-bottom:8px; min-height:16px; }
 .spx .map { background:#111113; border:1px solid #1c1c21; border-radius:12px; position:relative; overflow:hidden; }

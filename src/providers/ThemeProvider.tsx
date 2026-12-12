@@ -7,7 +7,7 @@ import { type ThemeProviderProps } from 'next-themes/dist/types'
 // Pages drawn for a dark canvas only. The whole site chrome (header, footer)
 // follows while the visitor is there; their own preference is kept and
 // returns on the next page.
-const DARK_ONLY_PATHS = ['/spread-explorer']
+const DARK_ONLY_PATHS = ['/nooscope', '/spread-explorer']
 
 export const isDarkOnlyPath = (pathname: string | null) =>
   !!pathname &&

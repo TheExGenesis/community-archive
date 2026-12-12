@@ -34,5 +34,5 @@ export const adminTabHref = (
 export const ADMIN_TOOLS = [
   { href: '/admin/keywords', label: 'Keyword lab' },
   { href: '/admin/unlisted', label: 'Unlisted posts' },
-  { href: '/spread-explorer', label: 'Spread explorer' },
+  { href: '/nooscope', label: 'Nooscope' },
 ] as const

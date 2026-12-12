@@ -1,6 +1,7 @@
-# Spread explorer
+# Nooscope
 
-`/spread-explorer` shows how any word spreads over the TPOT hex map:
+`/nooscope` (formerly `/spread-explorer`) shows how any word or 2–3 word phrase
+spreads over the TPOT hex map:
 1,730 hexes of socially close accounts (Community Archive members and their
 mutual 1-hop ties), coloured on a dark-to-hot thermal continuum by word-use
 intensity (with ember fade-out and smooth playback interpolation), month by
@@ -10,8 +11,8 @@ part of this page.
 
 It is unlisted: anyone with the link can open it, signed in or not, but the
 Tools menu lists it only for admins (`requiresAdmin` in
-`src/lib/navigation.ts`) and it is `noindex`. `/admin/spread-explorer`, its
-first address, redirects to it. The page is dark only:
+`src/lib/navigation.ts`) and it is `noindex`. `/spread-explorer` and
+`/admin/spread-explorer` redirect to it. The page is dark only:
 `src/providers/ThemeProvider.tsx` forces the dark theme on this path, so the
 site header and footer follow, and the theme toggle is hidden there.
 
@@ -67,4 +68,4 @@ is replaced (or purge the CDN cache for `/api/spread-explorer/*`).
 SPREAD_EXPLORER_DATA_DIR=/path/to/export pnpm dev
 ```
 
-Open `http://localhost:3000/spread-explorer#w=vibecoding`.
+Open `http://localhost:3000/nooscope#w=vibe`.

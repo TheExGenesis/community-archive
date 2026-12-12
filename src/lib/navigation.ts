@@ -333,6 +333,14 @@ export const getPrimaryNav = (): NavEntry[] => [
         requiresAdmin: true,
       },
       {
+        href: '/admin/unlisted',
+        label: 'Unlisted posts',
+        description:
+          'Admin-only directory of unvetted, AI-drafted reports shareable by direct link.',
+        icon: 'daily',
+        requiresAdmin: true,
+      },
+      {
         href: MORE_TOOLS_HREF,
         label: 'More tools',
         description:

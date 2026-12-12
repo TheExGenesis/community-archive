@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { ChevronDown, Menu } from 'lucide-react'
+import { ChevronDown, FileText, Menu, Shield } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -105,9 +105,16 @@ function MobileGroup({
 
 export default function MobileNavigation({ entries }: { entries: NavEntry[] }) {
   const pathname = usePathname()
+  const { isAdmin, localPreview } = useNavigationAudience()
+  const showAdminNav = isAdmin || localPreview === 'admin'
   const [open, setOpen] = useState(false)
 
   useEffect(() => setOpen(false), [pathname])
+
+  const unlistedActive =
+    isNavItemActive(pathname, '/admin/unlisted') ||
+    pathname.startsWith('/unlisted/')
+  const adminDashboardActive = pathname === '/admin'
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -157,6 +164,43 @@ export default function MobileNavigation({ entries }: { entries: NavEntry[] }) {
             )
           })}
         </ul>
+        {showAdminNav && (
+          <div className="border-t border-border p-3">
+            <p className="px-3 pb-1.5 pt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Admin
+            </p>
+            <ul className="space-y-0.5">
+              <li>
+                <Link
+                  href="/admin/unlisted"
+                  aria-current={unlistedActive ? 'page' : undefined}
+                  onClick={() => setOpen(false)}
+                  className={cn(
+                    'flex min-h-[2.75rem] items-center gap-3 rounded-lg px-3 text-sm font-semibold transition-colors hover:bg-brand/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
+                    unlistedActive && 'bg-brand/10 text-brand',
+                  )}
+                >
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                  Unlisted posts
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/admin"
+                  aria-current={adminDashboardActive ? 'page' : undefined}
+                  onClick={() => setOpen(false)}
+                  className={cn(
+                    'flex min-h-[2.75rem] items-center gap-3 rounded-lg px-3 text-sm font-semibold transition-colors hover:bg-brand/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
+                    adminDashboardActive && 'bg-brand/10 text-brand',
+                  )}
+                >
+                  <Shield className="h-4 w-4" aria-hidden="true" />
+                  Admin dashboard
+                </Link>
+              </li>
+            </ul>
+          </div>
+        )}
       </SheetContent>
     </Sheet>
   )

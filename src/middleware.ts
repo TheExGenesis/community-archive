@@ -94,6 +94,7 @@ const NOINDEX_PATH_PREFIXES = [
   '/auth',
   '/guest',
   // Unlisted: open by link, kept out of search engines.
+  '/nooscope',
   '/spread-explorer',
   '/tools/forecast-track-record',
   '/unlisted',

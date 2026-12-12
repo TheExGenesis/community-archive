@@ -61,7 +61,7 @@ describe('site navigation', () => {
       Tools: [
         ['Ask the archive', '/search/ask'],
         ['Trends', '/trends'],
-        ['Spread Explorer', '/spread-explorer'],
+        ['Nooscope', '/nooscope'],
         ['More tools', '/more-tools'],
       ],
     })
@@ -210,14 +210,12 @@ test('Ask the archive is listed only while visible to the viewer', () => {
   expect(hrefs(true)).toContain('/search/ask')
 })
 
-test('the Spread Explorer is listed only for admins and the local admin preview', () => {
+test('Nooscope is listed only for admins and the local admin preview', () => {
   const tools = getPrimaryNav()
     .filter(isNavGroup)
     .find((group) => group.label === 'Tools')!
   const shows = (audience: Parameters<typeof visibleNavItems>[1]) =>
-    visibleNavItems(tools, audience).some(
-      (item) => item.href === '/spread-explorer',
-    )
+    visibleNavItems(tools, audience).some((item) => item.href === '/nooscope')
   expect(shows({ askVisible: true })).toBe(false)
   expect(shows({ askVisible: true, localPreview: 'signed-out' })).toBe(false)
   expect(shows({ askVisible: false, isAdmin: true })).toBe(true)

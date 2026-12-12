@@ -66,6 +66,7 @@ export const analyticsRoutes = {
   '/remove-dms': ['remove_dms', 'utility'],
   '/stream-monitor': ['stream_monitor', 'utility'],
   '/missing-accounts': ['missing_accounts', 'utility'],
+  '/nooscope': ['nooscope', 'product'],
   '/spread-explorer': ['spread_explorer', 'product'],
   '/mission-control': ['mission_control', 'admin'],
   '/admin': ['admin', 'admin'],

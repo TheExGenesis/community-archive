@@ -325,9 +325,10 @@ export const getPrimaryNav = (): NavEntry[] => [
       },
       {
         // Open to anyone with the link, but listed only for admins.
-        href: '/spread-explorer',
-        label: 'Spread Explorer',
-        description: 'Unlisted: how any word spreads across the TPOT hex map.',
+        href: '/nooscope',
+        label: 'Nooscope',
+        description:
+          'Unlisted: how any word or phrase spreads across the TPOT hex map.',
         icon: 'spread',
         requiresAdmin: true,
       },

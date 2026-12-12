@@ -1,9 +1,9 @@
 import SpreadExplorer from './SpreadExplorer'
 
 export const metadata = {
-  title: 'Spread explorer',
+  title: 'Nooscope',
   description:
-    'How any word spread across the TPOT hex map, month by month from 2022.',
+    'Nooscope — how any word or phrase spreads across the TPOT hex map, month by month from 2022.',
   robots: { index: false, follow: false },
 }
 

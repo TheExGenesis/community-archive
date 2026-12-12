@@ -69,7 +69,7 @@ export default function AboutPage() {
             <strong className="text-foreground">
               We research how ideas spread online.
             </strong>{' '}
-            The <A href="/spread-explorer">spread explorer</A> shows an idea
+            <A href="/nooscope">Nooscope</A> shows an idea
             moving like weather across a map of Twitter, and our first report
             traces the phrase{' '}
             <A href="/research/you-can-just-do-things">

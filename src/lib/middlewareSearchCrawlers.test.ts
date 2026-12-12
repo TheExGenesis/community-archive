@@ -73,6 +73,7 @@ describe('search crawler middleware handling', () => {
     '/login',
     '/settings',
     '/admin/digest',
+    '/nooscope',
     '/spread-explorer',
     '/tools/forecast-track-record',
     '/tools/forecast-track-record/data',

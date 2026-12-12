@@ -72,10 +72,15 @@ const nextConfig = {
       // from the browser; its content is the live stream, served from
       // ClickHouse at /stream. Permalinks under /tweets/:id are unaffected.
       { source: '/tweets', destination: '/stream', permanent: true },
-      // The spread explorer began as an admin page; shared links keep working.
+      // Nooscope began as /admin/spread-explorer and /spread-explorer; shared links keep working.
       {
         source: '/admin/spread-explorer',
-        destination: '/spread-explorer',
+        destination: '/nooscope',
+        permanent: true,
+      },
+      {
+        source: '/spread-explorer',
+        destination: '/nooscope',
         permanent: true,
       },
       {

@@ -110,6 +110,7 @@
     "graphology-communities-louvain": "2.0.2",
     "just-bash": "3.6.0",
     "lucide-react": "^0.304.0",
+    "mp4-muxer": "^5.2.2",
     "next": "15.5.28",
     "next-themes": "^0.2.1",
     "nextjs-toploader": "^1.6.12",

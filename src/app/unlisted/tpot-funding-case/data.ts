@@ -6,20 +6,71 @@
 // Startups & VC = graph_group IN (414, 483, 642) (7,461 accounts)
 // Broader Twitter = all other mapped graph_groups (130,395 accounts)
 
+import rawProjects from './projects.json'
+import rawOutreach from './outreach.json'
+
 export type SourceLink = {
   label: string
   href: string
 }
 
-export type LedgerCategory = 'core_new' | 'flagship' | 'rim' | 'excluded'
+export type EcosystemZone = 'Core TPOT' | 'Softer Rim' | 'Excluded'
+export type EaRelevance = 'High' | 'Medium' | 'Cultural'
 
-export interface LedgerEntry {
-  category: LedgerCategory
+export interface ProjectEntry {
+  id: string
+  project_name: string
+  ecosystem_zone: 'Core TPOT' | 'Softer Rim'
+  category: string
+  founders: string
+  early_tpot_tie_pct: string
+  what_it_is: string
+  impact_case: string
+  evidence_and_attribution: string
+  funding_summary: string
+  primary_urls: string[]
+  impact_score: number
+  impact_tier: string
+  ea_relevance: EaRelevance
+  impact_rationale: string
+  tpot_credit_pct: number
+  weighted_impact: number
+}
+
+export interface ExcludedProjectEntry {
+  id: string
+  project_name: string
+  ecosystem_zone: 'Excluded'
+  category: string
+  founders: string
+  early_tpot_tie_pct: string
+  what_it_is: string
+  impact_case: string
+  evidence_and_attribution: string
+  funding_summary: string
+  primary_urls: string[]
+}
+
+export type OutreachListType = 'outreach_target' | 'referrer'
+export type OutreachPriorityTier =
+  | 'P1_Immediate'
+  | 'P2_High_Value'
+  | 'P3_Targeted_Backfill'
+
+export interface OutreachEntry {
+  key: string
+  list_type: OutreachListType
+  priority_tier: OutreachPriorityTier
+  discovery_heuristic: string
   name: string
-  who: string
-  early: string
-  out: string
-  links: SourceLink[]
+  handle: string
+  role_affiliation: string
+  legibility_category: string
+  venues_connected: string
+  evidence_summary: string
+  evidence_tweet_url: string
+  warm_intro_path: string
+  suggested_ask: string
 }
 
 export type ExportCategory =
@@ -30,12 +81,21 @@ export type ExportCategory =
   | 'busted'
 
 export interface ExportEntry {
+  key: string
   category: ExportCategory
   name: string
   earlyVsBase: string
   tpotVsRat: string
   desc: string
   links: SourceLink[]
+}
+
+export interface FlowConceptRow {
+  key: string
+  concept: string
+  note?: string
+  headStart: string
+  downstream: string
 }
 
 export interface TransferBarItem {
@@ -47,671 +107,285 @@ export interface TransferBarItem {
   highlight?: boolean
 }
 
-export interface CommunityCohortRow {
-  name: string
-  accounts: string
-  description: string
-}
+export const PROJECTS_DB: ProjectEntry[] = rawProjects as ProjectEntry[]
 
-export const COMMUNITY_COHORTS: CommunityCohortRow[] = [
+export const OUTREACH_DB: OutreachEntry[] = rawOutreach as OutreachEntry[]
+
+export const EXCLUDED_PROJECTS: ExcludedProjectEntry[] = [
   {
-    name: 'Core TPOT',
-    accounts: '9,830',
-    description:
-      'The main post-rationalist, meditation, and indie-scene core: @visakanv, @eigenrobot, @nosilverv, @exgenesis, @eshear, @__drewface, @QiaochuYuan, @deepfates, @gptbrooke, @m_ashcroft, @phokarlsson.',
+    id: 'EX-01',
+    project_name: 'Dwarkesh Patel',
+    ecosystem_zone: 'Excluded',
+    category: 'Media, Books & Datasets',
+    founders: '@dwarkesh_sp',
+    early_tpot_tie_pct: '19% vs 33% Rat',
+    what_it_is: 'Flagship tech/AI/history podcast.',
+    impact_case: 'Explicitly excluded to avoid overclaiming.',
+    evidence_and_attribution:
+      'Progress Studies & Rationalist primary (33% early Rat ties vs 19% Core TPOT), while noting genuine 2020–22 interactions with Core TPOT.',
+    funding_summary: 'Emergent Ventures / commercial',
+    primary_urls: ['https://www.dwarkesh.com/'],
   },
   {
-    name: 'Rationalist & Progress',
-    accounts: '3,345',
-    description:
-      'Rationalist, EA, economics, and Progress Studies neighbors (people TPOT listens to): @NathanpmYoung, @ESYudkowsky, @slatestarcodex, @TheZvi, @patio11, @robinhanson (attended Vibecamp), @jasoncrawford, @krishnanrohit, @dwarkesh_sp.',
+    id: 'EX-02',
+    project_name: 'Mentava',
+    ecosystem_zone: 'Excluded',
+    category: 'Civic & Education',
+    founders: 'Niels Hoven (@NielsHoven)',
+    early_tpot_tie_pct: '11% → 31%',
+    what_it_is: 'Early-literacy reading software.',
+    impact_case: 'Explicitly excluded (late-joining adjacent).',
+    evidence_and_attribution:
+      '2019–22 replies were overwhelmingly YC/Startup Twitter (@patio11, @garrytan, @paulg).',
+    funding_summary: '$3M VC seed',
+    primary_urls: ['https://www.mentava.com/'],
   },
   {
-    name: 'AI / Cyborgism Rim',
-    accounts: '1,862',
-    description:
-      'The softer rim around rationality and LLM phenomenology (budded directly off Core TPOT + Rationalist): @repligate (Janus), @AndyAyrey, @SkyeSharkie. Kept peripheral, not center.',
+    id: 'EX-03',
+    project_name: 'Math Academy & PhysicsGraph',
+    ecosystem_zone: 'Excluded',
+    category: 'Civic & Education',
+    founders: '@justinskycak, @exojason, @JeffreyBiles',
+    early_tpot_tie_pct: '3.6%–10.3% Core targets',
+    what_it_is: 'Mastery-based math & physics learning platforms.',
+    impact_case: 'Caught by Core TPOT tie-density audit.',
+    evidence_and_attribution:
+      'Isolated EdTech sub-pocket inside the broader graph cluster with only 1–10 archive ties; not TPOT-incubated.',
+    funding_summary: 'Bootstrapped',
+    primary_urls: [],
   },
   {
-    name: 'AI Labs & Builders',
-    accounts: '5,498',
-    description:
-      'Frontier AI labs, ML researchers, and AI engineers (@sama, @ylecun, @OpenAI, @karpathy, @fchollet, @swyx).',
+    id: 'EX-04',
+    project_name: 'Sora Schools, Prenda, Odyssey, Synthesis & Alpha School',
+    ecosystem_zone: 'Excluded',
+    category: 'Civic & Education',
+    founders: 'EdTech / microschool founders',
+    early_tpot_tie_pct: '1–9 CA ties',
+    what_it_is: 'Alternative education & microschool startups.',
+    impact_case: 'Caught by Core TPOT tie-density audit.',
+    evidence_and_attribution:
+      'Isolated EdTech cluster; only @mbateman (Montessorium, 205 CA ties) is genuinely Core TPOT.',
+    funding_summary: 'VC-backed',
+    primary_urls: [],
   },
   {
-    name: 'Startups & VC',
-    accounts: '7,461',
-    description:
-      'Silicon Valley startups, YC, VC, and design-tech (@pmarca, @garrytan, @patrickc, @andy_matuschak, @danshipper).',
+    id: 'EX-05',
+    project_name: 'Goodfire',
+    ecosystem_zone: 'Excluded',
+    category: 'AI Safety & Alignment',
+    founders: 'Eric Ho, Dan Balsam, Tom McGrath',
+    early_tpot_tie_pct: '2%–3% early ties',
+    what_it_is: 'Mechanistic interpretability startup.',
+    impact_case: 'Excluded — official co-founders are not Core TPOT.',
+    evidence_and_attribution:
+      '@nickcammarata is an early researcher, not co-founder; co-founders have 2–3% early TPOT ties.',
+    funding_summary: 'VC-backed',
+    primary_urls: [],
   },
   {
-    name: 'Broader Twitter',
-    accounts: '130,395',
-    description:
-      'The rest of the 1-hop social graph (165.7M original tweets). Used as our baseline to compare how much more often Core TPOT discussed an idea early on.',
+    id: 'EX-06',
+    project_name: 'Manifold, Manifund, Mox, Sentinel & Timaeus',
+    ecosystem_zone: 'Excluded',
+    category: 'AI Safety & Alignment',
+    founders: 'Rationalist / EA founders',
+    early_tpot_tie_pct: '5%–21% vs 36%–86% Rat',
+    what_it_is: 'Prediction markets, grantmaking, forecasting & SLT research.',
+    impact_case: 'Pure Rationalist / EA ecosystem, NOT TPOT.',
+    evidence_and_attribution:
+      'Early ties overwhelmingly in Rationalist/EA (36%–86%).',
+    funding_summary: 'SFF / EA / Manifund',
+    primary_urls: ['https://manifund.org/'],
+  },
+  {
+    id: 'EX-07',
+    project_name: 'Verci, Edge City / Edge Esmeralda, Inkhaven & TDF',
+    ecosystem_zone: 'Excluded',
+    category: 'Venues, Hubs & Camps',
+    founders: 'External venue organizers',
+    early_tpot_tie_pct: '0%–13% early ties',
+    what_it_is:
+      'NYC club, pop-up cities, Lightcone writing residency, Web3 village.',
+    impact_case: 'Excluded after early-tie audit (<15%).',
+    evidence_and_attribution:
+      'Inkhaven is 77% Rationalist/Lightcone; Verci, Edge City, and TDF incubated outside Core TPOT.',
+    funding_summary: 'Commercial / Web3 / Lightcone',
+    primary_urls: [],
+  },
+  {
+    id: 'EX-08',
+    project_name: 'Praxis, Readwise, Bluesky, Keeper & DateMe.directory',
+    ecosystem_zone: 'Excluded',
+    category: 'Startups & Software',
+    founders: 'External founders',
+    early_tpot_tie_pct: '6%–16% early ties',
+    what_it_is: 'Network state, PKM SaaS, social network, matchmaking.',
+    impact_case: 'Excluded despite directory/audience overlap.',
+    evidence_and_attribution:
+      'Early reply graphs prove incubation outside Core TPOT.',
+    funding_summary: 'VC / commercial',
+    primary_urls: [],
+  },
+  {
+    id: 'EX-09',
+    project_name:
+      'Nous Research, Elicit, Val Town, Daylight, Kinopio & Sublime',
+    ecosystem_zone: 'Excluded',
+    category: 'Startups & Software',
+    founders: 'External tech/AI founders',
+    early_tpot_tie_pct: '1%–10% early ties',
+    what_it_is: 'Open-weights AI, research assistant, dev tools, hardware.',
+    impact_case: 'Rejected after early-tie audit.',
+    evidence_and_attribution: 'All failed the >=20% early Core TPOT threshold.',
+    funding_summary: 'VC / grants',
+    primary_urls: [],
+  },
+  {
+    id: 'EX-10',
+    project_name: 'Convergent Research (FROs), Until Labs & Polis',
+    ecosystem_zone: 'Excluded',
+    category: 'Science & Replications',
+    founders: '@AdamMarblestone, @LauraDeming, @colinmegill',
+    early_tpot_tie_pct: '11–17 CA ties',
+    what_it_is: 'Metascience FROs, biostasis longevity, civic deliberation.',
+    impact_case: 'Excluded as Progress/Thiel/Civic-Tech primary.',
+    evidence_and_attribution:
+      'Pre-TPOT or adjacent institutional lineages; kept out to prevent padding.',
+    funding_summary: 'Philanthropic / VC',
+    primary_urls: [],
+  },
+  {
+    id: 'EX-11',
+    project_name: 'Positron AI ($230M) & Unison ($9.75M)',
+    ecosystem_zone: 'Excluded',
+    category: 'Startups & Software',
+    founders: '@kmett & @runarorama',
+    early_tpot_tie_pct: '27%–50% ties (5% CF)',
+    what_it_is: 'AI inference hardware & functional programming language.',
+    impact_case: 'Founders hang out in TPOT, but TPOT did not cause them.',
+    evidence_and_attribution:
+      'Functional-programming & hardware lineages (~5% counterfactual credit); excluded from wins.',
+    funding_summary: 'VC-backed',
+    primary_urls: [],
+  },
+  {
+    id: 'EX-12',
+    project_name: 'Panoplia Labs (Name-Collision Catch)',
+    ecosystem_zone: 'Excluded',
+    category: 'Science & Replications',
+    founders: 'Dr. Brian Wang ≠ @brianmwang',
+    early_tpot_tie_pct: 'Audit catch',
+    what_it_is: 'MIT/ARIA biosecurity nonprofit.',
+    impact_case: 'Caught name collision during grant matching.',
+    evidence_and_attribution:
+      '@brianmwang in Core TPOT is an executive coach, NOT biosecurity researcher Dr. Brian Wang.',
+    funding_summary: 'N/A',
+    primary_urls: [],
   },
 ]
 
-export const LEDGER_ENTRIES: LedgerEntry[] = [
-  // NET-NEW CORE TPOT (22)
+export const FLOW_UPSTREAM_TPOT: FlowConceptRow[] = [
   {
-    category: 'core_new',
-    name: 'Softmax',
-    who: '@eshear',
-    early: '57%',
-    out: 'a16z-backed + $90k SFF-2026 "organic alignment" multi-agent AI lab (collaborating with Michael Levin). Pre-2023 replies prove Core TPOT roots predated his OpenAI interim CEO stint. (Est. TPOT credit: ~60%)',
-    links: [
-      {
-        label: 'Launch',
-        href: 'https://x.com/eshear/status/1905715502695256301',
-      },
-      { label: 'Site', href: 'https://softmax.com/' },
-      {
-        label: 'SFF',
-        href: 'https://survivalandflourishing.fund/recommendations',
-      },
-    ],
+    key: 'flow:tpot:hyperstition',
+    concept: 'hyperstition',
+    headStart: '~2 yrs earlier',
+    downstream: '36× in Rat/Prog',
   },
   {
-    category: 'core_new',
-    name: 'PsychCrisis',
-    who: '@utotranslucence',
-    early: '81%',
-    out: 'Emergent Ventures grant (Mar 2022) reforming psychiatric crisis response; briefing police/ambulance dispatch, a hospital ER & two psych programs on non-coercive de-escalation. (Est. credit: ~75%)',
-    links: [
-      {
-        label: 'EV Tweet',
-        href: 'https://x.com/utotranslucence/status/1502379682620051459',
-      },
-      {
-        label: 'Traction',
-        href: 'https://x.com/utotranslucence/status/1796018927417385118',
-      },
-      { label: 'Site', href: 'https://psychcrisis.org/' },
-    ],
+    key: 'flow:tpot:load-bearing',
+    concept: 'load-bearing',
+    headStart: '16 mo earlier',
+    downstream: '6.8× in Rat/Prog',
   },
   {
-    category: 'core_new',
-    name: 'Chroma (trychroma)',
-    who: '@atroyn',
-    early: '38%',
-    out: 'Open-source AI embedding database: 29,854 GitHub stars, $18M seed ($75M valuation), millions of downloads. Bridge between Core TPOT and AI builders. (Est. credit: ~25%)',
-    links: [
-      {
-        label: 'Launch',
-        href: 'https://x.com/atroyn/status/1625568377766035456',
-      },
-      { label: 'GitHub', href: 'https://github.com/chroma-core/chroma' },
-    ],
+    key: 'flow:tpot:you-can-just-do-things',
+    concept: 'you can just do things',
+    headStart: '4 mo earlier',
+    downstream: '221× in Rat/Prog',
   },
   {
-    category: 'core_new',
-    name: 'The Commons SF & Neighborhood SF',
-    who: '@patriciamou_ / @adimelamed_0 / @jasoncbenn',
-    early: '34–74%',
-    out: '$60k GoFundMe → 4+ years self-sustaining Hayes Valley third space (800+ member events) + 100+ residents moved into 30+ walkable homes. Blueprint for Fractal & 15+ campuses. (Est. credit: ~75%)',
-    links: [
-      {
-        label: 'Launch',
-        href: 'https://x.com/patriciamou_/status/1532173991770591232',
-      },
-      {
-        label: '800 Events',
-        href: 'https://x.com/patriciamou_/status/1815222600479731994',
-      },
-      {
-        label: 'Neighborhood',
-        href: 'https://x.com/jasoncbenn/status/1596156770459607040',
-      },
-    ],
+    key: 'flow:tpot:selfhood-interiority',
+    concept: 'selfhood / interiority',
+    headStart: '12 mo earlier',
+    downstream: '3.1×–4.5×',
   },
   {
-    category: 'core_new',
-    name: 'Nervous System Mastery',
-    who: '@jonnym1ller',
-    early: '58%',
-    out: 'Self-funded somatic & nervous-system course: 1,500+ alumni, crossed $1,000,000+ revenue (Apr 2025) on $0 philanthropy. (Est. credit: ~70%)',
-    links: [
-      {
-        label: '$1M Tweet',
-        href: 'https://x.com/jonnym1ller/status/1908562157597573451',
-      },
-      { label: 'Site', href: 'https://www.nsmastery.com/' },
-    ],
+    key: 'flow:tpot:fascia',
+    concept: 'fascia',
+    note: '(somatic)',
+    headStart: '12 mo earlier',
+    downstream: '5.2× in Rat/Prog',
   },
   {
-    category: 'core_new',
-    name: 'Interintellect',
-    who: '@TheAnnaGat',
-    early: '43%',
-    out: 'Emergent Ventures + >$1M raised (Bloomberg Beta, Draper, Balaji, Emmett Shear, Nat Friedman) for global intellectual salons & Public Minds Fellowship. (Est. credit: ~50%)',
-    links: [
-      {
-        label: 'EV Tweet',
-        href: 'https://x.com/TheAnnaGat/status/1213063724770177025',
-      },
-      {
-        label: '$1M+ Tweet',
-        href: 'https://x.com/TheAnnaGat/status/1848500228657451384',
-      },
-      { label: 'Site', href: 'https://interintellect.com/' },
-    ],
+    key: 'flow:tpot:jhana-jhanas',
+    concept: 'jhana / jhanas',
+    headStart: '10 mo earlier',
+    downstream: '2024 peak in Rat',
   },
   {
-    category: 'core_new',
-    name: 'The Pathless Path',
-    who: '@p_millerd',
-    early: '47%',
-    out: "Indie self-published book: 93,000+ copies sold globally, >$300k royalties (declined Penguin's $70k advance). Built via indie Twitter community loops. (Est. credit: ~50%)",
-    links: [
-      {
-        label: '40k Tweet',
-        href: 'https://x.com/p_millerd/status/1722361883213066418',
-      },
-      {
-        label: '$300k Tweet',
-        href: 'https://x.com/p_millerd/status/1950796718846652423',
-      },
-      { label: 'Site', href: 'https://pathlesspath.com' },
-    ],
+    key: 'flow:tpot:attachment-styles',
+    concept: 'anxious / avoidant attachment',
+    headStart: '8 mo earlier',
+    downstream: '3.7× broader',
   },
   {
-    category: 'core_new',
-    name: 'TwoCents',
-    who: '@Nexuist',
-    early: '66%',
-    out: 'Viral Plaid-verified net-worth social finance app; $3M seed from Dragonfly & Starting Line. Core TPOT founder & launch loop. (Est. credit: ~65%)',
-    links: [
-      {
-        label: 'Seed Tweet',
-        href: 'https://x.com/twocents/status/1997712709899714874',
-      },
-      {
-        label: 'Traction',
-        href: 'https://x.com/Nexuist/status/1867452074554012138',
-      },
-      { label: 'Site', href: 'https://www.twocents.com/' },
-    ],
+    key: 'flow:tpot:e-acc',
+    concept: 'e/acc',
+    note: "(99 Core TPOT authors '22)",
+    headStart: '4 mo earlier',
+    downstream: '3.8× in Rat/Prog',
   },
-  {
-    category: 'core_new',
-    name: 'Meaning Alignment Institute',
-    who: '@edelwax / @klingefjord',
-    early: '53%',
-    out: '$100k OpenAI Democratic Inputs Grant + $36k+ Manifund; built the first Moral Graph & Democratic Fine-Tuning paper. (Est. credit: ~55%)',
-    links: [
-      {
-        label: 'Paper Tweet',
-        href: 'https://x.com/edelwax/status/1773621129200234573',
-      },
-      {
-        label: 'Paper',
-        href: 'https://www.meaningalignment.org/values-and-alignment-paper',
-      },
-      { label: 'Manifund', href: 'https://manifund.org/projects/pax-machina' },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Open EEG Replication (ACX)',
-    who: '@42irrationalist',
-    early: '85%',
-    out: '$32,500 ACX/Manifund grant; independently replicated & refuted a 2023 Cambridge EEG brain-entrainment study; full audit published on ACX (Jun 2026). (Est. credit: ~80%)',
-    links: [
-      {
-        label: 'Tweet',
-        href: 'https://x.com/42irrationalist/status/2067062880810180913',
-      },
-      {
-        label: 'ACX Audit',
-        href: 'https://www.astralcodexten.com/p/never-cross-a-river-four-feet-deep',
-      },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Slime Mold Time Mold (SMTM)',
-    who: '@mold_time',
-    early: '44%',
-    out: 'Citizen-science lab: 200+ participant open Potato Diet Trial (10.6 lb avg loss) & A Chemical Hunger (millions of reads, academic citations). (Est. credit: ~65%)',
-    links: [
-      {
-        label: 'Results',
-        href: 'https://x.com/mold_time/status/1546966917210165249',
-      },
-      { label: 'Site', href: 'https://slimemoldtimemold.com/' },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Knowingless / 1M+ Survey Dataset',
-    who: '@Aella_Girl',
-    early: '53%',
-    out: "1,000,000+ respondents — world's largest crowdsourced human sexuality dataset, anonymized & released openly via Zenodo. (Est. credit: ~75%)",
-    links: [
-      {
-        label: 'Dataset',
-        href: 'https://x.com/Aella_Girl/status/2025735781646832117',
-      },
-      { label: 'Site', href: 'https://knowingless.com/' },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Applied Presence (Alexander Tech.)',
-    who: '@m_ashcroft',
-    early: '84%',
-    out: 'First online Alexander Technique course; $110k+ in first 15 months (~500 yr-1 students); sparked the TPOT somatics wave. (Est. credit: ~90%)',
-    links: [
-      {
-        label: 'Viral Thread',
-        href: 'https://x.com/m_ashcroft/status/1224814117791436801',
-      },
-      {
-        label: '$110k Tweet',
-        href: 'https://x.com/m_ashcroft/status/1475526515983110144',
-      },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Unraveling the Dream (Waking Up Film)',
-    who: '@JakeOrthwein',
-    early: '78%',
-    out: '61-min documentary executive-produced by Sam Harris (feat. Anil Seth & Robin Carhart-Harris); premiered at Psychedelic Science 2025. (Est. credit: ~65%)',
-    links: [
-      {
-        label: 'Premiere',
-        href: 'https://x.com/JakeOrthwein/status/1934295076097970185',
-      },
-      {
-        label: 'Wikipedia',
-        href: 'https://en.wikipedia.org/wiki/Unraveling_the_Dream',
-      },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Mentat / Wolverine / Rawdog',
-    who: '@biobootloader',
-    early: '47%',
-    out: '5,049-star Wolverine, 1,800-star Rawdog, pioneering GPT-4 CLI coding agent Mentat (18 mo before Claude Code); founder joined Google Labs. (Est. credit: ~30%)',
-    links: [
-      {
-        label: 'Launch',
-        href: 'https://x.com/biobootloader/status/1683906735248125955',
-      },
-      { label: 'GitHub', href: 'https://github.com/biobootloader/wolverine' },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Project Apicula & TAWC (Open Source)',
-    who: '@pepijndevos & @xsphi',
-    early: '62–86%',
-    out: 'YosysHQ/apicula (730-star open-source Gowin FPGA toolchain) & wmww/tawc (316-star native Wayland Linux GUI on stock Android). (Est. credit: 25–45%)',
-    links: [
-      { label: 'Apicula', href: 'https://github.com/YosysHQ/apicula' },
-      {
-        label: 'TAWC Tweet',
-        href: 'https://x.com/xsphi/status/2087181380937752856',
-      },
-      { label: 'TAWC GitHub', href: 'https://github.com/wmww/tawc' },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Intend (formerly Complice)',
-    who: '@Malcolm_Ocean',
-    early: '78%',
-    out: '10+ yr profitable bootstrapped goal-tracking SaaS + Non-Naive Trust Dance norms; inspired Roam features. (Est. credit: ~40%)',
-    links: [
-      {
-        label: 'Tweet',
-        href: 'https://x.com/Malcolm_Ocean/status/1255939821857579009',
-      },
-      { label: 'Site', href: 'https://intend.do/' },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Conceptual Boundaries Workshop',
-    who: '@chrislakin',
-    early: '69%',
-    out: '$40,000 ACX Grants 2024 / Manifund seed fund for boundaries-based empirical AI safety workshops (with Evan Miyazono). (Est. credit: ~70%)',
-    links: [
-      {
-        label: 'Manifund',
-        href: 'https://manifund.org/projects/seed-fund-for-bo',
-      },
-      {
-        label: 'ACX 2024',
-        href: 'https://www.astralcodexten.com/p/acx-grants-results-2024',
-      },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Scenes from Japan & New Modality',
-    who: '@kendrictonn & @lydialaurenson',
-    early: '47–81%',
-    out: '$91,239 across 3 Kickstarters (640 backers) for watercolor travel trilogy; $35k+ Kickstarter for The New Modality print magazine. (Est. credit: ~70%)',
-    links: [
-      {
-        label: 'Japan Vol III',
-        href: 'https://x.com/kendrictonn/status/2070116382327345663',
-      },
-      {
-        label: 'New Modality',
-        href: 'https://x.com/lydialaurenson/status/2050607115660841470',
-      },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Act I (501c3) & Nameless Mountain',
-    who: '@amplifiedamp & @vividvoid',
-    early: '53–88%',
-    out: 'Act I: multi-human/multi-AI research 501(c)(3) (resisted $500M memecoin hijack). Nameless Mountain: $35k crowdfunded Boulder meditation center. (Est. credit: ~85%)',
-    links: [
-      {
-        label: 'Act I',
-        href: 'https://x.com/amplifiedamp/status/1870103280292135133',
-      },
-      {
-        label: 'Nameless Mtn',
-        href: 'https://x.com/vividvoid/status/2051326069400314041',
-      },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Caulicamp, Treeweek & 20-Camp Network',
-    who: '@cauliflwr_human & @simon_ohler',
-    early: '93–96%',
-    out: '3 annual Sydney camps (break-even), 3 Berlin Treeweeks, 20 documented TPOT-spawned global camps + cool4school SF. (Est. credit: ~95%)',
-    links: [
-      {
-        label: '20-Camp List',
-        href: 'https://x.com/cauliflwr_human/status/1948485887756542342',
-      },
-      {
-        label: 'Treeweek',
-        href: 'https://x.com/simon_ohler/status/1761183848077852938',
-      },
-    ],
-  },
-  {
-    category: 'core_new',
-    name: 'Gallformers, Seeds of Science & CEP',
-    who: '@adam_kranz, @science_seeds, @tracewoodgrains',
-    early: '32–63%',
-    out: 'Gallformers (new plant-gall species in Zootaxa), Seeds of Science ($6k ACX, 30 DOI articles), Center for Educational Progress + Reed Hastings Bloom 2-Sigma study. (Est. credit: 20–50%)',
-    links: [
-      {
-        label: 'Seeds of Sci',
-        href: 'https://x.com/science_seeds/status/1478057446660792321',
-      },
-      { label: 'Site', href: 'https://www.theseedsofscience.org/' },
-    ],
-  },
+]
 
-  // KNOWN FLAGSHIPS (6)
+export const FLOW_UPSTREAM_RAT: FlowConceptRow[] = [
   {
-    category: 'flagship',
-    name: 'Jhourney & Jhana Revival',
-    who: '@nickcammarata / @jhanatech',
-    early: 'Core TPOT',
-    out: '1,450+ participants, 60% reach jhana in 1 wk, 73% call it life-changing; 100+ engineers from OpenAI, Anthropic, Google, DeepMind; Atlantic/TIME/Vox. $0 philanthropy. (Est. credit: 70–85%)',
-    links: [
-      { label: 'jhourney.io', href: 'https://jhourney.io/' },
-      {
-        label: 'Atlantic',
-        href: 'https://www.theatlantic.com/technology/archive/2024/03/jhana-bliss-helmet-startup/677614/',
-      },
-    ],
+    key: 'flow:rat:prediction-markets',
+    concept: 'prediction markets / polymarket',
+    headStart: '5–17 mo earlier',
+    downstream: '45× in TPOT',
   },
   {
-    category: 'flagship',
-    name: 'Fractal NYC / Tech / FractalU',
-    who: '@__drewface & @Prigoose',
-    early: '75%',
-    out: '~100 engineers trained ($135k–$200k offers, acquired AI startup), 60+ core residents, ~100 classes/mo at zero admin cost, 15 global neighborhood campuses launching. $0 philanthropy. (Est. credit: 75–90%)',
-    links: [
-      {
-        label: '15 Campuses',
-        href: 'https://x.com/TylerAlterman/status/1935510431709430051',
-      },
-      {
-        label: 'Acquired Startup',
-        href: 'https://x.com/__drewface/status/1983942128829968580',
-      },
-    ],
+    key: 'flow:rat:mech-interp',
+    concept: 'mech interp',
+    headStart: '7 mo earlier',
+    downstream: '7.0× in TPOT',
   },
   {
-    category: 'flagship',
-    name: 'Community Archive / Epistemic Garden',
-    who: '@exgenesis',
-    early: '85%',
-    out: '40M+ opt-in tweets (2.8k members) + 40B private research corpus, 23 community apps, Oct 2026 arXiv paper, MOSAIC. ~$250k–$500k+ philanthropy. (Est. credit: 85–95%)',
-    links: [
-      { label: 'epistemic.garden', href: 'https://epistemic.garden/' },
-      {
-        label: 'Hackathon',
-        href: 'https://x.com/exgenesis/status/1893045923913073140',
-      },
-    ],
+    key: 'flow:rat:sycophancy',
+    concept: 'sycophancy',
+    note: '(AI)',
+    headStart: '4 mo earlier',
+    downstream: '50× in TPOT',
   },
   {
-    category: 'flagship',
-    name: 'Vibecamp, JessCamp & Casa Tilo',
-    who: '@gptbrooke, @frideswyth, @RichDecibels',
-    early: 'Core TPOT',
-    out: 'Vibecamp (~2,200–2,500 seats, 5+ marriages, $313.5k raised); JessCamp (3 marriages, $0 funding → shut down Apr 2026); Casa Tilo (3× $5k gifts yet €60k in red). (Est. credit: 75–100%)',
-    links: [
-      {
-        label: '5+ Marriages',
-        href: 'https://x.com/gptbrooke/status/2053128188675715265',
-      },
-      {
-        label: 'Last JessCamp',
-        href: 'https://x.com/frideswyth/status/2042651756979470369',
-      },
-    ],
+    key: 'flow:rat:evals',
+    concept: 'evals',
+    note: '(AI)',
+    headStart: '2 mo earlier',
+    downstream: '12× in TPOT',
   },
   {
-    category: 'flagship',
-    name: 'Visakan Veerasamy & Cuties',
-    who: '@visakanv & @christineist',
-    early: 'Core TPOT',
-    out: 'Visa: 249k followers, $100k+ ebooks, 1,414 accounts crediting life-change in our corpus. Cuties: 11% meet IRL, 1 marriage + 1 engagement + 1 baby on $850 Manifund. (Est. credit: 85–95%)',
-    links: [
-      {
-        label: 'Cuties Tweet',
-        href: 'https://x.com/christineist/status/2028843848974160053',
-      },
-      {
-        label: 'Roam Credit',
-        href: 'https://x.com/Conaw/status/1316197982966956032',
-      },
-    ],
+    key: 'flow:rat:anthropic-claude-dario',
+    concept: 'Anthropic / Claude / Dario',
+    headStart: 'Rat/Prog first',
+    downstream: '22×–113×',
   },
   {
-    category: 'flagship',
-    name: 'Maximum New York & Roam Research',
-    who: '@danielgolliher & @Conaw',
-    early: 'Hybrid',
-    out: 'Max NY: 13+ cohorts, 3k+ subscribers, early NYC gov placements (credited Visa on post #100). Roam: $9M seed at $200M valuation (#RoamCult viral crucible). (Est. credit: 35–50%)',
-    links: [
-      {
-        label: 'Max NY→Visa',
-        href: 'https://x.com/danielgolliher/status/1765809013072023970',
-      },
-      {
-        label: 'Roam→Visa',
-        href: 'https://x.com/Conaw/status/1316197982966956032',
-      },
-    ],
-  },
-
-  // SOFTER RIM / PERIPHERAL (6)
-  {
-    category: 'rim',
-    name: 'Anima Labs (501c3 AI Minds)',
-    who: '@repligate & @tessera_antra (AI Rim)',
-    early: '39% (TPOT+Rim)',
-    out: '$2,142,857 in Lightcone Commons Round 1 (Nov 2026) — incl. $300k evaluated by Nathan Young! Softer rim spinout (AI/Cyborgism rim budded directly off Core TPOT + Rationalist). (Est. hybrid credit: 50–70%)',
-    links: [
-      { label: 'Site', href: 'https://animalabs.ai/' },
-      {
-        label: 'WIRED',
-        href: 'https://www.wired.com/story/claude-3-sonnet-funeral-san-francisco/',
-      },
-    ],
+    key: 'flow:rat:high-trust-low-trust',
+    concept: 'high trust / low trust',
+    headStart: '11–13 mo earlier',
+    downstream: 'Adopted later',
   },
   {
-    category: 'rim',
-    name: 'ClusterFree & QRI',
-    who: '@algekalipso & @johnsonmxe',
-    early: '56%',
-    out: '$260 per lifetime suffering-unit averted ($1.75/attack-hour); 22k visitors (8 languages), 1,510 helped, 447 undiagnosed; June 2026 Neurology paper. Softer rim (shared with Stanford EA & Clusterbusters). (Est. credit: 35–50%)',
-    links: [
-      { label: 'Impact Ledger', href: 'https://clusterfree.org/impact' },
-      { label: 'QRI', href: 'https://qri.org/' },
-    ],
+    key: 'flow:rat:lumenator-manifund',
+    concept: 'lumenator / manifund',
+    headStart: '3–10 mo earlier',
+    downstream: 'Adopted later',
   },
   {
-    category: 'rim',
-    name: 'New Science (501c3)',
-    who: '@alexeyguzey',
-    early: '28%',
-    out: 'Emergent Ventures B4; backed by Vitalik Buterin & Jaan Tallinn; funded young basic-biology fellows outside academia; co-catalyzed Fast Grants ($50M+ COVID science). (Est. credit: ~20%)',
-    links: [
-      {
-        label: 'Launch',
-        href: 'https://x.com/alexeyguzey/status/1392890087944380420',
-      },
-      { label: 'Site', href: 'https://newscience.org/' },
-    ],
-  },
-  {
-    category: 'rim',
-    name: 'Nintil → Retro Biosciences',
-    who: '@ArtirKel',
-    early: '21%→52%',
-    out: "Emergent Ventures B4; built Nintil; became Head of Theory at Sam Altman's $180M+ Retro Biosciences, launching a 2026 small-molecule rejuvenation program. (Est. credit: ~25%)",
-    links: [
-      {
-        label: 'Retro Tweet',
-        href: 'https://x.com/ArtirKel/status/2090127070823432582',
-      },
-      {
-        label: 'EV B4',
-        href: 'https://marginalrevolution.com/marginalrevolution/2019/05/emergent-ventures-fourth-cohort-of-award-recipients.html',
-      },
-    ],
-  },
-  {
-    category: 'rim',
-    name: 'Advanced Meditation Neuroscience',
-    who: '@RubenLaukkonen & @MatthewSacchet',
-    early: '29%→50%+',
-    out: 'Peer-reviewed Progress in Brain Research, Neuropsychologia & Harvard/MGH 7T fMRI cessation papers (shared with Pragmatic Dharma / EPRC $1.97M). (Est. credit: 20–30%)',
-    links: [
-      {
-        label: 'Laukkonen',
-        href: 'https://x.com/RubenLaukkonen/status/1651030653226586112',
-      },
-      { label: 'DOI', href: 'https://doi.org/10.1016/bs.pbr.2022.12.007' },
-    ],
-  },
-  {
-    category: 'rim',
-    name: 'Extropic / e/acc & roon',
-    who: '@beffjezos & @tszzl',
-    early: '29% / 37%',
-    out: 'Both listed in the 2022 TPOT directory; @BasedBeff was in Core TPOT on Day 1 of e/acc (Jun 1, 2022) before Extropic ($14.1M seed). Shared with physics/AI Twitter. (Est. credit: 20–30%)',
-    links: [
-      {
-        label: 'Day 1 e/acc',
-        href: 'https://x.com/BasedBeff/status/1531940057325703168',
-      },
-      { label: 'TPOT Dir', href: 'https://strangestloop.io/a-tpot-directory' },
-    ],
-  },
-
-  // EXPLICITLY EXCLUDED (9)
-  {
-    category: 'excluded',
-    name: 'Dwarkesh Patel (Excluded)',
-    who: '@dwarkesh_sp (Rat/Prog)',
-    early: '19% vs 33% Rat',
-    out: 'Explicitly excluded to avoid overclaiming — while noting genuine 2020–22 interactions with Core TPOT (@mold_time, @ArtirKel, @astridwilde1, Visa) alongside Progress Studies & Econ.',
-    links: [{ label: 'dwarkesh.com', href: 'https://www.dwarkesh.com/' }],
-  },
-  {
-    category: 'excluded',
-    name: 'Mentava (Excluded)',
-    who: '@NielsHoven (Late bridge)',
-    early: '11% → 31%',
-    out: 'Late-joining adjacent: despite later becoming active around Core TPOT, 2019–22 replies were overwhelmingly YC/Startup Twitter (@patio11, @Austen, @garrytan, @paulg). Explicitly excluded.',
-    links: [{ label: 'mentava.com', href: 'https://www.mentava.com/' }],
-  },
-  {
-    category: 'excluded',
-    name: 'Manifold / Manifund / Mox',
-    who: '@akrolsmir, @jahooma, @saulmunn',
-    early: '13%–21%',
-    out: '36%–63% early Rationalist/Progress ties: pure Rationalist / EA ecosystem (SFF $1.24M, Manifund $787k Mox), NOT TPOT.',
-    links: [{ label: 'Manifund', href: 'https://manifund.org/' }],
-  },
-  {
-    category: 'excluded',
-    name: 'Sentinel / Metaforecast & Timaeus',
-    who: '@NunoSempere & @danielmurfet',
-    early: '5% / 13%',
-    out: 'Sentinel is 86% early Rationalist/Progress; Timaeus ($685k+ SFF) is academic math & Rationalist AI safety.',
-    links: [],
-  },
-  {
-    category: 'excluded',
-    name: 'Praxis Society, Readwise & Bluesky',
-    who: '@drydenwtbrown, @homsiT, @arcalinea',
-    early: '8%–16%',
-    out: 'Listed in the 2022 TPOT Directory, but early-tie audit proves they grew outside TPOT (crypto/vitalism, indie SaaS, decentralized web).',
-    links: [],
-  },
-  {
-    category: 'excluded',
-    name: 'Positron AI ($230M) & Unison ($9.75M)',
-    who: '@kmett & @runarorama',
-    early: '50% / 27%',
-    out: 'Founders hang out in Core TPOT, but TPOT did not cause their companies (~5% credit; functional-programming / hardware lineages). Kept out of wins ledger.',
-    links: [],
-  },
-  {
-    category: 'excluded',
-    name: 'ACX, Gwern, Works in Progress, Palladium',
-    who: 'Rationalist / Progress',
-    early: '3×–25× Rat',
-    out: 'Much more concentrated in Rationalist & Progress than Core TPOT. People TPOT listens to, NOT TPOT exports.',
-    links: [],
-  },
-  {
-    category: 'excluded',
-    name: 'Cursor, Claude Code, Are.na, Partiful',
-    who: 'AI Builders / Design-Tech',
-    early: '0.0–0.8×',
-    out: 'Disconfirmed as Core TPOT exports; Partiful had zero early Core TPOT mentions before going mainstream (TPOT adopted late).',
-    links: [],
-  },
-  {
-    category: 'excluded',
-    name: 'Panoplia Labs (Name-Collision Catch)',
-    who: 'Dr. Brian Wang ≠ @brianmwang',
-    early: 'Audit catch',
-    out: 'Automated grant matching flagged @brianmwang (executive coach in Core TPOT) — manual audit caught he is NOT MIT/ARIA biosecurity researcher Dr. Brian Wang.',
-    links: [],
+    key: 'flow:rat:waymo-fertility',
+    concept: 'Waymo / fertility (TFR)',
+    headStart: '6 mo earlier',
+    downstream: '32× in TPOT',
   },
 ]
 
@@ -887,6 +561,7 @@ export const TRANSFER_BAR_ITEMS: TransferBarItem[] = [
 export const EXPORT_ENTRIES: ExportEntry[] = [
   // BOOKS (8)
   {
+    key: 'export:book:iain-mcgilchrist',
     category: 'book',
     name: 'Iain McGilchrist (Master & His Emissary)',
     earlyVsBase: '39× → 7.8×',
@@ -908,6 +583,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:book:christopher-alexander',
     category: 'book',
     name: 'Christopher Alexander (Pattern Lang. / Nature of Order)',
     earlyVsBase: '6.3× / 13×',
@@ -929,6 +605,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:book:eugene-gendlin',
     category: 'book',
     name: 'Eugene Gendlin (Focusing / "felt sense")',
     earlyVsBase: '95× → 67×',
@@ -946,6 +623,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:book:robert-kegan',
     category: 'book',
     name: 'Robert Kegan (In Over Our Heads / Stages)',
     earlyVsBase: '62×',
@@ -963,6 +641,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:book:rob-burbea-ingram',
     category: 'book',
     name: 'Rob Burbea (Seeing That Frees) & D. Ingram (MCTB)',
     earlyVsBase: '188× / 157×',
@@ -980,6 +659,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:book:sarah-schulman',
     category: 'book',
     name: 'Sarah Schulman (Conflict Is Not Abuse)',
     earlyVsBase: '32× → 1.2×',
@@ -997,6 +677,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:book:james-carse',
     category: 'book',
     name: 'James P. Carse (Finite & Infinite Games)',
     earlyVsBase: '11× → 7.5×',
@@ -1018,6 +699,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:book:ra-wilson-tift',
     category: 'book',
     name: 'R.A. Wilson (Prometheus Rising) & B. Tift',
     earlyVsBase: '37× / 5.6×',
@@ -1037,6 +719,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
 
   // SUBSTACKS (6)
   {
+    key: 'export:substack:henrik-karlsson',
     category: 'substack',
     name: 'Henrik Karlsson (Escaping Flatland)',
     earlyVsBase: '8.2× → 9.8×',
@@ -1055,6 +738,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:substack:tracing-woodgrains',
     category: 'substack',
     name: 'Tracing Woodgrains',
     earlyVsBase: '8.7× → 6.8×',
@@ -1073,6 +757,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:substack:aella-knowingless',
     category: 'substack',
     name: 'Aella (Knowingless)',
     earlyVsBase: '33× → 10×',
@@ -1087,6 +772,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:substack:nintil',
     category: 'substack',
     name: 'Nintil (José Luis Ricón / @ArtirKel)',
     earlyVsBase: '125× (name)',
@@ -1104,6 +790,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:substack:sasha-chapin-simon-sarris',
     category: 'substack',
     name: 'Sasha Chapin & Simon Sarris',
     earlyVsBase: '62× / 8.6×',
@@ -1112,6 +799,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     links: [{ label: 'simonsarris.com', href: 'https://simonsarris.com/' }],
   },
   {
+    key: 'export:substack:ribbonfarm-meaningness',
     category: 'substack',
     name: 'Ribbonfarm & Meaningness',
     earlyVsBase: '37× / 32×',
@@ -1122,6 +810,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
 
   // PROTOCOLS & TOOLS (8)
   {
+    key: 'export:protocol:ifs-parts-work',
     category: 'protocol',
     name: 'IFS / Parts Work',
     earlyVsBase: '38×–61×',
@@ -1139,6 +828,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:protocol:alexander-technique',
     category: 'protocol',
     name: 'Alexander Technique',
     earlyVsBase: '81× → 55×',
@@ -1152,6 +842,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:protocol:john-sarno-tms',
     category: 'protocol',
     name: 'John Sarno / TMS (Chronic Pain)',
     earlyVsBase: '4.1× → 11×',
@@ -1169,6 +860,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:protocol:tre-tremoring',
     category: 'protocol',
     name: 'TRE (Neurogenic Tremoring)',
     earlyVsBase: '14× → 41×',
@@ -1182,6 +874,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:protocol:microschools-alpha',
     category: 'protocol',
     name: 'Microschools / Alpha School',
     earlyVsBase: '2.8× → 16×',
@@ -1195,6 +888,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:protocol:second-brain-obsidian',
     category: 'protocol',
     name: 'Second Brain / Obsidian PKM',
     earlyVsBase: '6.0× / 2.4×',
@@ -1208,6 +902,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:protocol:malleable-software',
     category: 'protocol',
     name: 'Malleable Software',
     earlyVsBase: '2.5× → 1.1×',
@@ -1221,6 +916,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:protocol:spaced-repetition-anki',
     category: 'protocol',
     name: 'Spaced Repetition / Anki',
     earlyVsBase: '2.5× → 10×',
@@ -1236,6 +932,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
 
   // CONCEPTS (10)
   {
+    key: 'export:concept:load-bearing',
     category: 'concept',
     name: 'load-bearing (metaphorical)',
     earlyVsBase: '9.9× → 4.3×',
@@ -1261,6 +958,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:concept:hyperstition',
     category: 'concept',
     name: 'hyperstition',
     earlyVsBase: '8.3× → 4.6×',
@@ -1286,6 +984,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:concept:you-can-just-do-things',
     category: 'concept',
     name: 'you can just do things',
     earlyVsBase: '11× → 2.6×',
@@ -1307,6 +1006,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:concept:e-acc',
     category: 'concept',
     name: 'e/acc (effective accelerationism)',
     earlyVsBase: '20× → 3.3×',
@@ -1328,6 +1028,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:concept:attachment-styles',
     category: 'concept',
     name: 'anxious / avoidant attachment',
     earlyVsBase: '25× → 10×',
@@ -1349,6 +1050,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:concept:fascia-nervous-system',
     category: 'concept',
     name: 'fascia & nervous system (somatic)',
     earlyVsBase: '5.7× / 8.1×',
@@ -1370,6 +1072,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:concept:interiority-selfhood',
     category: 'concept',
     name: 'interiority & selfhood',
     earlyVsBase: '7.7× / 11×',
@@ -1391,6 +1094,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:concept:egregore-tulpa',
     category: 'concept',
     name: 'egregore & tulpa',
     earlyVsBase: '29× / 23×',
@@ -1412,6 +1116,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:concept:discernment-metacognition',
     category: 'concept',
     name: 'discernment & metacognition',
     earlyVsBase: '4.4× / 6.8×',
@@ -1433,6 +1138,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:concept:poast-mutuals-reply-guy',
     category: 'concept',
     name: 'poast / mutuals / reply guy',
     earlyVsBase: '18× / 6.4×',
@@ -1452,6 +1158,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
 
   // MYTHS BUSTED / DROPPED (9)
   {
+    key: 'export:busted:agentic',
     category: 'busted',
     name: '"agentic" (AI buzzword — Dropped!)',
     earlyVsBase: 'Overclaimed',
@@ -1473,6 +1180,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:busted:subagents',
     category: 'busted',
     name: 'subagents (Meaning Shift Caught)',
     earlyVsBase: '116× → 1.6×',
@@ -1481,6 +1189,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     links: [],
   },
   {
+    key: 'export:busted:kairos',
     category: 'busted',
     name: 'kairos (Homonym Trap Caught)',
     earlyVsBase: '3.7 yrs early',
@@ -1489,6 +1198,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     links: [],
   },
   {
+    key: 'export:busted:lumenators',
     category: 'busted',
     name: 'Lumenators / Bright Light',
     earlyVsBase: '1.0×',
@@ -1497,6 +1207,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     links: [],
   },
   {
+    key: 'export:busted:multi-agent-safety',
     category: 'busted',
     name: 'multi-agent / cooperative AI safety',
     earlyVsBase: '0.3×–0.5×',
@@ -1505,6 +1216,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     links: [],
   },
   {
+    key: 'export:busted:founder-mode-vibecoding',
     category: 'busted',
     name: 'founder mode / vibecoding / slop',
     earlyVsBase: '0.0×–1.1×',
@@ -1513,6 +1225,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     links: [],
   },
   {
+    key: 'export:busted:zone2-huberman',
     category: 'busted',
     name: 'zone 2 / vo2 max / seed oils / Huberman',
     earlyVsBase: '0.3×–0.5×',
@@ -1521,6 +1234,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     links: [],
   },
   {
+    key: 'export:busted:adam-mastroianni',
     category: 'busted',
     name: 'Adam Mastroianni (Experimental History)',
     earlyVsBase: '0.8× early',
@@ -1534,6 +1248,7 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
     ],
   },
   {
+    key: 'export:busted:cursor-partiful-arena',
     category: 'busted',
     name: 'Cursor, Claude Code, Partiful, Are.na',
     earlyVsBase: '0.0×–0.9×',
@@ -1545,31 +1260,31 @@ export const EXPORT_ENTRIES: ExportEntry[] = [
 
 export const PILOT_BUCKETS = [
   {
-    name: 'Venue & Host Rent Relief (requires 2+ yrs unpaid track record)',
-    pct: 35,
+    name: 'Core Venue & Host Lease Relief (Vibecamp, JessCamp, Casa Tilo, Fractal, Commons SF + regional)',
+    pct: 45,
     dotClass: 'bg-teal-600 dark:bg-teal-400',
     barClass: 'bg-teal-600',
   },
   {
-    name: 'No-Application Retroactive Awards (for already-shipped public goods)',
-    pct: 25,
+    name: 'No-Application Retroactive Awards (already-shipped public goods)',
+    pct: 20,
     dotClass: 'bg-sky-600 dark:bg-sky-400',
     barClass: 'bg-sky-600',
   },
   {
     name: 'Independent Host Micro-Grants (8 trusted hosts, no committee veto)',
-    pct: 20,
+    pct: 15,
     dotClass: 'bg-violet-600 dark:bg-violet-400',
     barClass: 'bg-violet-600',
   },
   {
-    name: 'Grassroots Hangout Stipends (Stanford $10/head small-gathering rule)',
+    name: 'Low-Income Ticket Subsidies & Grassroots Meetups ($10/head rule)',
     pct: 10,
     dotClass: 'bg-amber-600 dark:bg-amber-400',
     barClass: 'bg-amber-600',
   },
   {
-    name: '1:1 Community-Matched Pool (weighted by unique donors, not whales)',
+    name: '1:1 Community-Matched Discovery Pool (weighted by unique backers)',
     pct: 10,
     dotClass: 'bg-rose-600 dark:bg-rose-400',
     barClass: 'bg-rose-600',
@@ -1578,23 +1293,33 @@ export const PILOT_BUCKETS = [
 
 export const SURVEY_QUESTIONS = [
   {
-    title: 'Life Satisfaction & Attribution',
-    body: 'On a 0–10 life satisfaction scale, what was your average in the 6 months before engaging with TPOT or this hub, and what is it now? What % (0–100%) of that change (positive or negative) would not have happened without it?',
+    title: 'Name / handle & current role or field',
+    body: 'e.g., AI safety researcher, ML engineer at frontier lab, founder — Project X.',
   },
   {
-    title: 'Severe Relief & Harms Check',
-    body: 'In the past 12 months, has TPOT or its practices (a) significantly eased a severe chronic condition (depression, chronic/cluster pain, severe isolation), OR (b) contributed to a significant adverse event (mania/psychosis, burnout, interpersonal/financial harm)? [Severity 1–5 + brief context].',
+    title:
+      'Which venues, events, or communities have you spent meaningful time in?',
+    body: 'Vibecamp / Vibeclipse · JessCamp · Casa Tilo · Fractal NYC · Other smaller camps/hubs (The Commons SF, Caulicamp, Treeweek, local meetups) · Broader online Twitter/DM community · None.',
   },
   {
-    title: 'AI Safety vs. Capabilities Flow',
-    body: 'Do you work in (or move toward) AI safety/governance, frontier AI capabilities, biosecurity, or scientific R&D? Specify which, and estimate extra productive months over the next 3 years specifically due to burnout recovery, collaborators, or redirection here.',
+    title:
+      'Did any of those spaces meaningfully improve your mental health, resilience, or ability to do your work?',
+    body: 'Burnout/isolation recovery · Mental health/equanimity/clarity · Key collaborators/co-founders/mentors · Sparked a research direction/project/career move · Grounded social home outside work/EA bubbles · Nice socially, minimal work impact · Net negative/none.',
   },
   {
-    title: 'Concrete Public Outputs',
-    body: 'List up to 3 external artifacts (papers, tools, companies, nonprofits, frameworks, medical/civic projects) created or materially improved via TPOT collaborations, and how much donor funding they received.',
+    title: 'Rough productivity / retention estimate (conservative)',
+    body: '(a) If these spaces helped you avoid burnout or recover capacity, roughly how many extra productive months over 2–3 years would you attribute to them? (0 / 1–3 mo / 3–6 mo / 6–12 mo / 12+ mo) · (b) If they enabled a specific project/paper/org, roughly what % (0–100%) would not have happened without them?',
   },
   {
-    title: 'Host Bottleneck & Crowd-Out Test',
-    body: "If donor funding were $0 tomorrow, would you still participate via tickets or dues? What is the single highest-leverage use of $50k–$250k that tickets and tuition cannot cover (or 'none — keep donor money out')?",
+    title: 'Concrete story (2–4 sentences)',
+    body: 'What specifically happened, and which venue(s)/host(s) mattered most?',
+  },
+  {
+    title: 'Privacy preference',
+    body: 'Publicly quotable with name · Private to 1–2 evaluating funders only (not posted online) · Anonymous quote + aggregate stats · Aggregate stats only.',
+  },
+  {
+    title: 'Who else should we ask? (Optional)',
+    body: '1–3 AI researchers, EAs, or builders who got real value from these venues.',
   },
 ] as const

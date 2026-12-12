@@ -62,6 +62,7 @@ describe('site navigation', () => {
         ['Ask the archive', '/search/ask'],
         ['Trends', '/trends'],
         ['Nooscope', '/nooscope'],
+        ['Unlisted posts', '/admin/unlisted'],
         ['More tools', '/more-tools'],
       ],
     })
@@ -210,14 +211,20 @@ test('Ask the archive is listed only while visible to the viewer', () => {
   expect(hrefs(true)).toContain('/search/ask')
 })
 
-test('Nooscope is listed only for admins and the local admin preview', () => {
+test('Nooscope and Unlisted posts are listed only for admins and the local admin preview', () => {
   const tools = getPrimaryNav()
     .filter(isNavGroup)
     .find((group) => group.label === 'Tools')!
-  const shows = (audience: Parameters<typeof visibleNavItems>[1]) =>
-    visibleNavItems(tools, audience).some((item) => item.href === '/nooscope')
-  expect(shows({ askVisible: true })).toBe(false)
-  expect(shows({ askVisible: true, localPreview: 'signed-out' })).toBe(false)
-  expect(shows({ askVisible: false, isAdmin: true })).toBe(true)
-  expect(shows({ askVisible: false, localPreview: 'admin' })).toBe(true)
+  const shows = (
+    href: string,
+    audience: Parameters<typeof visibleNavItems>[1],
+  ) => visibleNavItems(tools, audience).some((item) => item.href === href)
+  for (const href of ['/nooscope', '/admin/unlisted']) {
+    expect(shows(href, { askVisible: true })).toBe(false)
+    expect(shows(href, { askVisible: true, localPreview: 'signed-out' })).toBe(
+      false,
+    )
+    expect(shows(href, { askVisible: false, isAdmin: true })).toBe(true)
+    expect(shows(href, { askVisible: false, localPreview: 'admin' })).toBe(true)
+  }
 })

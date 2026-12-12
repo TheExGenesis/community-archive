@@ -3,6 +3,34 @@
 // is ordered by uses since 2024; the picker shows them before anything is typed.
 export const SPREAD_SUGGESTIONS: { group: string; words: string[] }[] = [
   {
+    group: 'Phrases',
+    words: [
+      'claude code',
+      'ai safety',
+      'vibe coding',
+      'skill issue',
+      'ai slop',
+      'prediction markets',
+      'context window',
+      'touch grass',
+      'seed oils',
+      'chain of thought',
+      'high agency',
+      'effective altruism',
+      'ai psychosis',
+      'vibe shift',
+      'the ick',
+      'raw milk',
+      'p doom',
+      'test time compute',
+      'dead internet theory',
+      'paperclip maximizer',
+      'stream entry',
+      'dark woke',
+      'epistemic status',
+    ],
+  },
+  {
     group: 'Rising',
     words: [
       'slop',

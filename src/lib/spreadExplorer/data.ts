@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { createServerServiceRoleClient } from '@/utils/supabase'
-import { shardOf } from './tokens'
+import { isPhrase, shardOf } from './tokens'
 import type { SpreadAnchor, SpreadMeta, SpreadVocab, SpreadWord } from './types'
 
 // The export (scripts/build-spread-explorer-data.py) lives either in a local
@@ -18,11 +18,18 @@ type Shard = Record<string, number[]>
 type Handles = Record<string, [number, number, number]>
 
 const cache = new Map<string, Promise<unknown>>()
-const shardCache = new Map<number, Promise<Shard>>()
+const shardCache = new Map<string, Promise<Shard>>()
 
 async function readBytes(key: string): Promise<Buffer> {
   if (!/^[a-zA-Z0-9_./-]+$/.test(key) || key.includes('..'))
     throw new Error('Invalid spread explorer data path')
+  const phrasesDir = process.env.SPREAD_EXPLORER_PHRASES_DIR
+  if (
+    phrasesDir &&
+    (key.startsWith('phrases/') || key === 'phrases_vocab.json')
+  ) {
+    return readFile(path.join(phrasesDir, key))
+  }
   const dir = process.env.SPREAD_EXPLORER_DATA_DIR
   if (dir) return readFile(path.join(dir, key))
   const { data, error } = await createServerServiceRoleClient()
@@ -55,14 +62,17 @@ function cached<T>(key: string): Promise<T> {
 
 export const getSpreadMeta = () => cached<SpreadMeta>('meta.json')
 export const getSpreadVocab = () => cached<SpreadVocab>('vocab.json')
+export const getSpreadPhraseVocab = () =>
+  cached<SpreadVocab>('phrases_vocab.json').catch(() => [] as SpreadVocab)
 const getHandles = () => cached<Handles>('handles.json.gz')
 
-function getShard(shards: number, index: number): Promise<Shard> {
-  let hit = shardCache.get(index)
+function getShard(folder: 'words' | 'phrases', index: number): Promise<Shard> {
+  const key = `${folder}/${String(index).padStart(4, '0')}.json.gz`
+  let hit = shardCache.get(key)
   if (!hit) {
-    hit = readJson<Shard>(`words/${String(index).padStart(4, '0')}.json.gz`)
-    shardCache.set(index, hit)
-    hit.catch(() => shardCache.delete(index))
+    hit = readJson<Shard>(key)
+    shardCache.set(key, hit)
+    hit.catch(() => shardCache.delete(key))
     if (shardCache.size > SHARD_CACHE_SIZE) {
       const oldest = shardCache.keys().next().value
       if (oldest !== undefined) shardCache.delete(oldest)
@@ -71,12 +81,13 @@ function getShard(shards: number, index: number): Promise<Shard> {
   return hit
 }
 
-/** Uses of one token per hex per month, from the shard its CRC32 points at. */
+/** Uses of one word or 2–3 word phrase per hex per month, from its CRC32 shard. */
 export async function getSpreadWord(token: string): Promise<SpreadWord> {
   const meta = await getSpreadMeta()
   const hexes = meta.hex.x.length
   const months = meta.months.length
-  const shard = await getShard(meta.shards, shardOf(token, meta.shards))
+  const folder = isPhrase(token) ? 'phrases' : 'words'
+  const shard = await getShard(folder, shardOf(token, meta.shards))
   const flat = shard[token]
   const uses = Array.from({ length: hexes }, () =>
     new Array<number>(months).fill(0),

@@ -61,10 +61,10 @@ async function main() {
       'NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE are required',
     )
   const files = await walk(dir)
-  if (
-    !files.includes('meta.json') ||
-    !files.some((f) => f.startsWith('words/'))
-  )
+  const hasWords =
+    files.includes('meta.json') && files.some((f) => f.startsWith('words/'))
+  const hasPhrases = files.some((f) => f.startsWith('phrases/'))
+  if (!hasWords && !hasPhrases)
     throw new Error(`${dir} does not look like a spread explorer export`)
   console.log(
     `${files.length} files from ${dir} -> ${new URL(url).host} bucket "${BUCKET}"`,
@@ -95,6 +95,7 @@ async function main() {
       ? new Set([
           ...(await existing(supabase, '')),
           ...(await existing(supabase, 'words')),
+          ...(await existing(supabase, 'phrases')),
         ])
       : new Set<string>()
   const queue = files.filter((f) => !skip.has(f))

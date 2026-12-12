@@ -41,8 +41,8 @@ export const UNLISTED_POSTS: UnlistedPost[] = [
     href: '/unlisted/tpot-funding-case',
     title: 'The Case for Funding TPOT Infrastructure',
     summary:
-      'Bottom-up audit of 230M tweets, 465 directory projects, and 5 grant registries examining what TPOT has produced on ~$1.2M total philanthropy, what books/Substacks/practices travel outward, how to fund hosts without ruining the scene, and how it compares to GiveWell.',
-    createdAt: '2026-12-10',
+      'Temporary interactive review board covering 127 verified single-project outputs, 118 AI-safety/EA outreach & referral contacts, and 57 books/Substacks/practices/concepts — with live thumbs up/down voting and per-item comments (no login required), plus the GiveWell substitution bridge and Fermi simulator.',
+    createdAt: '2026-12-12',
     epistemicLabel: 'AI-assisted working draft',
     epistemicNote:
       'This is an exploratory research report built with AI assistance from Community Archive social-graph data, public grant registries, and primary tweet receipts. Shared by direct link to ground discussion—treat credit estimates and Fermi models as working hypotheses, not audited impact evaluations.',

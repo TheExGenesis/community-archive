@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 export default function TpotFundingCaseUnlistedPage() {
   return (
     <main className="min-h-screen bg-zinc-100/80 text-zinc-900 dark:bg-transparent dark:text-zinc-100">
-      <div className="mx-auto w-full max-w-[1080px] px-4 py-7 sm:px-6">
+      <div className="mx-auto w-full max-w-[1260px] px-4 py-7 sm:px-6">
         <EpistemicStatusBanner
           label={POST.epistemicLabel}
           note={POST.epistemicNote}

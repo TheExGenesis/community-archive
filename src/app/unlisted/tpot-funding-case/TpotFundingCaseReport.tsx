@@ -438,7 +438,7 @@ function TpotFundingCaseReportInner() {
   // Project DB state
   const [projZone, setProjZone] = useState<ProjectZoneFilter>('all')
   const [projCat, setProjCat] = useState<string>('All')
-  const [projSort, setProjSort] = useState<ProjectSort>('impact_desc')
+  const [projSort, setProjSort] = useState<ProjectSort>('weighted_impact')
   const [projQuery, setProjQuery] = useState('')
   const [projFullScreen, setProjFullScreen] = useState(false)
   const [expandedProjects, setExpandedProjects] = useState<
@@ -716,6 +716,20 @@ function TpotFundingCaseReportInner() {
     [streamFilter],
   )
 
+  const exportCounts = useMemo(() => {
+    const counts: Record<ExportCategory, number> = {
+      book: 0,
+      substack: 0,
+      protocol: 0,
+      concept: 0,
+      busted: 0,
+    }
+    for (const e of EXPORT_ENTRIES) {
+      counts[e.category] += 1
+    }
+    return counts
+  }, [])
+
   const filteredExports = useMemo(
     () =>
       EXPORT_ENTRIES.filter((entry) => {
@@ -977,16 +991,37 @@ function TpotFundingCaseReportInner() {
                 <div className="inline-flex flex-wrap rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 dark:border-[#2a2a30] dark:bg-zinc-900">
                   {(
                     [
-                      ['all', `All (${PROJECTS_DB.length})`],
-                      ['Core TPOT', `Core (${coreCount})`],
-                      ['Softer Rim', `Rim (${rimCount})`],
-                      ['high_credit', `Credit ≥60% (${highCreditCount})`],
-                      ['excluded', `Excluded (${EXCLUDED_PROJECTS.length})`],
+                      [
+                        'all',
+                        `All (${PROJECTS_DB.length})`,
+                        `All ${PROJECTS_DB.length} verified single projects (${coreCount} Core TPOT + ${rimCount} Softer Rim), excluding the ${EXCLUDED_PROJECTS.length} audited rejections.`,
+                      ],
+                      [
+                        'Core TPOT',
+                        `Core (${coreCount})`,
+                        'Core TPOT: founder incubated primarily inside the Core TPOT social graph (typically ≥33% of pre-breakout outgoing replies went to Core TPOT accounts).',
+                      ],
+                      [
+                        'Softer Rim',
+                        `Rim (${rimCount})`,
+                        'Softer Rim: genuine early TPOT overlap (20%–32% early ties or AI/Cyborgism Rim spinout), shared with Rationalism/EA, Progress Studies, or Tech.',
+                      ],
+                      [
+                        'high_credit',
+                        `Credit ≥60% (${highCreditCount})`,
+                        'Projects with ≥60% rough estimated counterfactual TPOT credit — outputs that very likely would not exist, or would look substantially different, without TPOT.',
+                      ],
+                      [
+                        'excluded',
+                        `Excluded (${EXCLUDED_PROJECTS.length})`,
+                        `Explicitly Excluded: ${EXCLUDED_PROJECTS.length} audited single projects kept out of the wins ledger due to incubation outside Core TPOT, name collisions, or minimal counterfactual credit.`,
+                      ],
                     ] as const
-                  ).map(([val, label]) => (
+                  ).map(([val, label, tip]) => (
                     <button
                       key={val}
                       type="button"
+                      data-tip={tip}
                       onClick={() => setProjZone(val)}
                       aria-pressed={projZone === val}
                       className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
@@ -1006,10 +1041,10 @@ function TpotFundingCaseReportInner() {
                   aria-label="Sort projects"
                   className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-800 dark:border-[#2e2e34] dark:bg-zinc-900 dark:text-zinc-200"
                 >
-                  <option value="impact_desc">Sort: Impact (High → Low)</option>
                   <option value="weighted_impact">
-                    Sort: TPOT-Weighted Impact
+                    Sort: TPOT-Weighted Impact (Impact × Credit)
                   </option>
+                  <option value="impact_desc">Sort: Impact (High → Low)</option>
                   <option value="credit_desc">Sort: TPOT Credit %</option>
                   <option value="ea_rel">Sort: EA Relevance</option>
                   <option value="votes_desc">Sort: Net Votes (👍 − 👎)</option>
@@ -1882,8 +1917,8 @@ function TpotFundingCaseReportInner() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-mono text-[10.5px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                    Sourced Export Catalog (41 Items) · Vote &amp; Comment on
-                    Any Entry
+                    Sourced Export Catalog ({EXPORT_ENTRIES.length} Items · One
+                    Row Per Item) · Vote &amp; Comment on Any Entry
                   </p>
                   <h3 className="mt-0.5 text-base font-semibold text-zinc-900 dark:text-zinc-100">
                     Books, Substacks, Practices, Concepts — Plus Overclaims
@@ -1893,11 +1928,11 @@ function TpotFundingCaseReportInner() {
                 <div className="inline-flex flex-wrap rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 dark:border-[#2a2a30] dark:bg-zinc-900">
                   {(
                     [
-                      ['book', 'Books (8)'],
-                      ['substack', 'Substacks (6)'],
-                      ['protocol', 'Practices (8)'],
-                      ['concept', 'Concepts (10)'],
-                      ['busted', 'Dropped (9)'],
+                      ['book', `Books (${exportCounts.book})`],
+                      ['substack', `Substacks (${exportCounts.substack})`],
+                      ['protocol', `Practices (${exportCounts.protocol})`],
+                      ['concept', `Concepts (${exportCounts.concept})`],
+                      ['busted', `Dropped (${exportCounts.busted})`],
                     ] as const
                   ).map(([val, label]) => (
                     <button

@@ -11,11 +11,6 @@
 
 import { useEffect, useRef } from 'react'
 import {
-  buildThermalGifPalette,
-  GifEncoder,
-  type RGB,
-} from '@/lib/spreadExplorer/gif'
-import {
   activeStartMonth,
   applyHeatCooldown,
   LOW_TWEETS,
@@ -33,6 +28,8 @@ import type {
 const API = '/api/spread-explorer'
 const UNUSED = '#1c1c20'
 const LOW_DATA = '#151518'
+
+type RGB = [number, number, number]
 
 const hexToRgb = (h: string): RGB => [
   parseInt(h.slice(1, 3), 16),
@@ -72,7 +69,15 @@ const FONT = '-apple-system, "Segoe UI", Helvetica, Arial, sans-serif'
 const BELOW_MAP = 140
 const COOLDOWN_DECAY = 0.55
 const PLAY_MONTHS_PER_SEC = 3.3
-const GIF_SIZE = 720
+const VIDEO_SIZE = 720
+const VIDEO_FPS = 30
+const VIDEO_MIME_CANDIDATES = [
+  'video/webm;codecs=vp9',
+  'video/webm;codecs=vp8',
+  'video/webm',
+  'video/mp4;codecs=avc1.42E01E',
+  'video/mp4',
+]
 
 type Geometry = {
   W: number
@@ -952,15 +957,33 @@ export default function SpreadExplorer() {
       S.playRaf = requestAnimationFrame(tick)
     }
 
-    // ---- square GIF exporter (title + map + histogram)
-    let exportingGif = false
-    let gifPalette: Uint8Array | null = null
-    async function exportSquareGif() {
-      if (exportingGif || !S.meta || !S.real || !S.dispHeat) return
-      const btn = $<HTMLButtonElement>('.spx-gif')
-      exportingGif = true
-      btn.disabled = true
-      btn.textContent = 'GIF 0%'
+    // ---- square WebM video exporter (title + map + histogram)
+    let exportingVideo = false
+    let cancelVideo: (() => void) | null = null
+    async function exportSquareVideo() {
+      if (exportingVideo) {
+        cancelVideo?.()
+        return
+      }
+      if (!S.meta || !S.real || !S.dispHeat) return
+      const btn = $<HTMLButtonElement>('.spx-video')
+      if (
+        typeof MediaRecorder === 'undefined' ||
+        typeof HTMLCanvasElement.prototype.captureStream !== 'function'
+      ) {
+        $('.spx-err').textContent =
+          'Video export is not supported in this browser.'
+        return
+      }
+      const mimeType =
+        VIDEO_MIME_CANDIDATES.find((t) => MediaRecorder.isTypeSupported(t)) ||
+        ''
+      exportingVideo = true
+      btn.classList.add('on')
+      btn.textContent = 'WebM 0%'
+      $('.spx-err').textContent = ''
+      let stream: MediaStream | null = null
+      let aborted = false
       try {
         const m = S.meta
         const hx = m.hex
@@ -969,11 +992,11 @@ export default function SpreadExplorer() {
         const usesTotal = S.real.total.reduce((a, b) => a + b, 0)
         const rangeLabel = `${monthName(m.months[0])} – ${monthName(m.months[T - 1])}`
 
-        const SIZE = GIF_SIZE
+        const SIZE = VIDEO_SIZE
         const cv = document.createElement('canvas')
         cv.width = SIZE
         cv.height = SIZE
-        const ctx = cv.getContext('2d', { willReadFrequently: true })!
+        const ctx = cv.getContext('2d')!
 
         const padOuter = 14
         const mapX = padOuter
@@ -1002,7 +1025,6 @@ export default function SpreadExplorer() {
           py: (y) => mapY + mapH - (oy - mapY) - (y - f.y0) * k,
         }
 
-        // Prebuild legend gradient once
         const legW = 112
         const legH = 9
         const legGrad = ctx.createLinearGradient(0, 0, legW, 0)
@@ -1010,22 +1032,17 @@ export default function SpreadExplorer() {
           legGrad.addColorStop(stop, rgbCss(c))
         }
 
-        if (!gifPalette) gifPalette = buildThermalGifPalette(THERMAL_STOPS)
-        const encoder = new GifEncoder(SIZE, SIZE, gifPalette)
-
-        // Start 3 months before meaningful activity so empty multi-year lead-ins
-        // are skipped while still showing quiet context right before takeoff.
         const totalArr = S.real.total
         const maxUses = Math.max(1, ...totalArr)
         const startT = activeStartMonth(totalArr, 3)
         const spanMonths = Math.max(1, T - 1 - startT)
-        const subSteps = spanMonths < 24 ? 3 : 2
-        const totalFrames = spanMonths * subSteps + 1
+        const animMs =
+          Math.max(5.5, Math.min(14, spanMonths / PLAY_MONTHS_PER_SEC)) * 1000
+        const holdMs = 1200
+        const totalMs = animMs + holdMs
 
-        for (let fi = 0; fi < totalFrames; fi++) {
-          if (cancelled) return
-          const tf = Math.min(T - 1, startT + fi / subSteps)
-          const t0 = Math.floor(tf)
+        const drawFrame = (tf: number) => {
+          const t0 = Math.min(T - 1, Math.floor(tf))
           const t1 = Math.min(T - 1, t0 + 1)
           const frac = tf - t0
           const nowLabel = monthName(m.months[t0])
@@ -1156,34 +1173,87 @@ export default function SpreadExplorer() {
             SIZE - 7,
           )
           ctx.textAlign = 'start'
-
-          const img = ctx.getImageData(0, 0, SIZE, SIZE)
-          const delayCs = fi === totalFrames - 1 ? 140 : 9
-          encoder.addFrame(img.data, delayCs)
-
-          if (fi % 4 === 0 || fi === totalFrames - 1) {
-            btn.textContent = `GIF ${Math.round(((fi + 1) / totalFrames) * 100)}%`
-            await new Promise((r) => setTimeout(r, 0))
-          }
         }
 
-        const bytes = encoder.finish()
-        const blob = new Blob([bytes as BlobPart], { type: 'image/gif' })
+        // Paint initial frame before starting captureStream so frame 0 is never blank
+        drawFrame(startT)
+        stream = cv.captureStream(VIDEO_FPS)
+        const chunks: Blob[] = []
+        const recorder = new MediaRecorder(stream, {
+          ...(mimeType ? { mimeType } : {}),
+          videoBitsPerSecond: 4_500_000,
+        })
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data)
+        }
+        const stopped = new Promise<void>((resolve, reject) => {
+          recorder.onstop = () => resolve()
+          recorder.onerror = (ev) =>
+            reject(
+              (ev as unknown as { error?: Error }).error ||
+                new Error('MediaRecorder error'),
+            )
+        })
+
+        let rafId = 0
+        cancelVideo = () => {
+          aborted = true
+          cancelAnimationFrame(rafId)
+          if (recorder.state !== 'inactive') recorder.stop()
+        }
+
+        recorder.start(250)
+        const startMs = performance.now()
+        let lastPct = -1
+        await new Promise<void>((resolve) => {
+          const step = (now: number) => {
+            if (cancelled || aborted) {
+              resolve()
+              return
+            }
+            const elapsed = now - startMs
+            const progress = Math.min(1, elapsed / animMs)
+            const tf = Math.min(T - 1, startT + progress * spanMonths)
+            drawFrame(tf)
+            const pct = Math.min(99, Math.round((elapsed / totalMs) * 100))
+            if (pct !== lastPct) {
+              lastPct = pct
+              btn.textContent = `WebM ${pct}%`
+            }
+            if (elapsed >= totalMs) {
+              resolve()
+              return
+            }
+            rafId = requestAnimationFrame(step)
+          }
+          rafId = requestAnimationFrame(step)
+        })
+
+        if (recorder.state !== 'inactive') recorder.stop()
+        await stopped
+        if (cancelled || aborted) return
+
+        const actualType = recorder.mimeType || mimeType || 'video/webm'
+        const ext = actualType.includes('mp4') ? 'mp4' : 'webm'
+        const blob = new Blob(chunks, { type: actualType })
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = `spread-${S.word.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'map'}.gif`
+        a.download = `spread-${S.word.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'map'}.${ext}`
         document.body.appendChild(a)
         a.click()
         a.remove()
         setTimeout(() => URL.revokeObjectURL(url), 10_000)
       } catch (e) {
-        $('.spx-err').textContent =
-          'GIF export failed: ' + String((e as Error).message || e)
+        if (!aborted)
+          $('.spx-err').textContent =
+            'Video export failed: ' + String((e as Error).message || e)
       } finally {
-        exportingGif = false
-        btn.disabled = false
-        btn.textContent = 'Export GIF'
+        stream?.getTracks().forEach((tr) => tr.stop())
+        cancelVideo = null
+        exportingVideo = false
+        btn.classList.remove('on')
+        btn.textContent = 'Export WebM'
       }
     }
 
@@ -1264,9 +1334,9 @@ export default function SpreadExplorer() {
         setT(+(e.target as HTMLInputElement).value)
       })
       on($('.spx-play'), 'click', () => play(!S.playing))
-      on($('.spx-gif'), 'click', () => {
+      on($('.spx-video'), 'click', () => {
         play(false)
-        void exportSquareGif()
+        void exportSquareVideo()
       })
       on(window, 'keydown', (ev: KeyboardEvent) => {
         const tag = (ev.target as HTMLElement | null)?.tagName
@@ -1412,6 +1482,7 @@ export default function SpreadExplorer() {
 
     return () => {
       cancelled = true
+      cancelVideo?.()
       stopPlayback()
       cancelAnimationFrame(viewFrame)
       cleanups.forEach((fn) => fn())
@@ -1490,10 +1561,10 @@ export default function SpreadExplorer() {
         </span>
         <button
           type="button"
-          className="spx-gif"
-          title="Download a square animated GIF with the title, map, and histogram"
+          className="spx-video"
+          title="Record and download a square 30fps WebM video with the title, map, and histogram (click again to cancel)"
         >
-          Export GIF
+          Export WebM
         </button>
       </header>
       <main>
@@ -1556,8 +1627,8 @@ const CSS = `
 .spx button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; }
 .spx button.on { border-color:var(--accent); color:var(--accent); }
 .spx button:disabled { opacity:.6; cursor:wait; }
-.spx .spx-gif { font-size:12px; padding:6px 11px; color:#ffc145; border-color:#ffc14555; }
-.spx .spx-gif:hover:not(:disabled) { background:#ffc14518; border-color:#ffc145aa; }
+.spx .spx-video { font-size:12px; padding:6px 11px; color:#ffc145; border-color:#ffc14555; }
+.spx .spx-video:hover { background:#ffc14518; border-color:#ffc145aa; }
 .spx .spx-slider { width:200px; accent-color:#ec5e1e; }
 .spx .spx-month { font-weight:700; min-width:76px; display:inline-block; }
 .spx .spx-legend { position:absolute; top:10px; right:12px; z-index:2; display:flex; align-items:center; gap:6px; color:var(--dim); font-size:12px;

@@ -10,6 +10,7 @@
 // Unlisted and dark only (src/providers/ThemeProvider.tsx forces the theme).
 
 import { useEffect, useRef } from 'react'
+import { exportCanvasToMp4 } from '@/lib/spreadExplorer/mp4'
 import {
   activeStartMonth,
   applyHeatCooldown,
@@ -71,13 +72,6 @@ const COOLDOWN_DECAY = 0.55
 const PLAY_MONTHS_PER_SEC = 3.3
 const VIDEO_SIZE = 720
 const VIDEO_FPS = 30
-const VIDEO_MIME_CANDIDATES = [
-  'video/webm;codecs=vp9',
-  'video/webm;codecs=vp8',
-  'video/webm',
-  'video/mp4;codecs=avc1.42E01E',
-  'video/mp4',
-]
 
 type Geometry = {
   W: number
@@ -957,7 +951,7 @@ export default function SpreadExplorer() {
       S.playRaf = requestAnimationFrame(tick)
     }
 
-    // ---- square WebM video exporter (title + map + histogram)
+    // ---- square H.264 MP4 video exporter (title + map + histogram)
     let exportingVideo = false
     let cancelVideo: (() => void) | null = null
     async function exportSquareVideo() {
@@ -967,23 +961,14 @@ export default function SpreadExplorer() {
       }
       if (!S.meta || !S.real || !S.dispHeat) return
       const btn = $<HTMLButtonElement>('.spx-video')
-      if (
-        typeof MediaRecorder === 'undefined' ||
-        typeof HTMLCanvasElement.prototype.captureStream !== 'function'
-      ) {
-        $('.spx-err').textContent =
-          'Video export is not supported in this browser.'
-        return
-      }
-      const mimeType =
-        VIDEO_MIME_CANDIDATES.find((t) => MediaRecorder.isTypeSupported(t)) ||
-        ''
       exportingVideo = true
       btn.classList.add('on')
-      btn.textContent = 'WebM 0%'
+      btn.textContent = 'MP4 0%'
       $('.spx-err').textContent = ''
-      let stream: MediaStream | null = null
       let aborted = false
+      cancelVideo = () => {
+        aborted = true
+      }
       try {
         const m = S.meta
         const hx = m.hex
@@ -1036,10 +1021,11 @@ export default function SpreadExplorer() {
         const maxUses = Math.max(1, ...totalArr)
         const startT = activeStartMonth(totalArr, 3)
         const spanMonths = Math.max(1, T - 1 - startT)
-        const animMs =
-          Math.max(5.5, Math.min(14, spanMonths / PLAY_MONTHS_PER_SEC)) * 1000
-        const holdMs = 1200
-        const totalMs = animMs + holdMs
+        const animSec = Math.max(
+          5.5,
+          Math.min(14, spanMonths / PLAY_MONTHS_PER_SEC),
+        )
+        const holdSec = 1.2
 
         const drawFrame = (tf: number) => {
           const t0 = Math.min(T - 1, Math.floor(tf))
@@ -1175,71 +1161,26 @@ export default function SpreadExplorer() {
           ctx.textAlign = 'start'
         }
 
-        // Paint initial frame before starting captureStream so frame 0 is never blank
-        drawFrame(startT)
-        stream = cv.captureStream(VIDEO_FPS)
-        const chunks: Blob[] = []
-        const recorder = new MediaRecorder(stream, {
-          ...(mimeType ? { mimeType } : {}),
-          videoBitsPerSecond: 4_500_000,
+        const blob = await exportCanvasToMp4({
+          canvas: cv,
+          width: SIZE,
+          height: SIZE,
+          fps: VIDEO_FPS,
+          animSec,
+          holdSec,
+          renderAtProgress: (p) =>
+            drawFrame(Math.min(T - 1, startT + p * spanMonths)),
+          onProgress: (pct) => {
+            btn.textContent = `MP4 ${pct}%`
+          },
+          isAborted: () => cancelled || aborted,
         })
-        recorder.ondataavailable = (ev) => {
-          if (ev.data && ev.data.size > 0) chunks.push(ev.data)
-        }
-        const stopped = new Promise<void>((resolve, reject) => {
-          recorder.onstop = () => resolve()
-          recorder.onerror = (ev) =>
-            reject(
-              (ev as unknown as { error?: Error }).error ||
-                new Error('MediaRecorder error'),
-            )
-        })
+        if (!blob || cancelled || aborted) return
 
-        let rafId = 0
-        cancelVideo = () => {
-          aborted = true
-          cancelAnimationFrame(rafId)
-          if (recorder.state !== 'inactive') recorder.stop()
-        }
-
-        recorder.start(250)
-        const startMs = performance.now()
-        let lastPct = -1
-        await new Promise<void>((resolve) => {
-          const step = (now: number) => {
-            if (cancelled || aborted) {
-              resolve()
-              return
-            }
-            const elapsed = now - startMs
-            const progress = Math.min(1, elapsed / animMs)
-            const tf = Math.min(T - 1, startT + progress * spanMonths)
-            drawFrame(tf)
-            const pct = Math.min(99, Math.round((elapsed / totalMs) * 100))
-            if (pct !== lastPct) {
-              lastPct = pct
-              btn.textContent = `WebM ${pct}%`
-            }
-            if (elapsed >= totalMs) {
-              resolve()
-              return
-            }
-            rafId = requestAnimationFrame(step)
-          }
-          rafId = requestAnimationFrame(step)
-        })
-
-        if (recorder.state !== 'inactive') recorder.stop()
-        await stopped
-        if (cancelled || aborted) return
-
-        const actualType = recorder.mimeType || mimeType || 'video/webm'
-        const ext = actualType.includes('mp4') ? 'mp4' : 'webm'
-        const blob = new Blob(chunks, { type: actualType })
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = `spread-${S.word.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'map'}.${ext}`
+        a.download = `spread-${S.word.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'map'}.mp4`
         document.body.appendChild(a)
         a.click()
         a.remove()
@@ -1247,13 +1188,12 @@ export default function SpreadExplorer() {
       } catch (e) {
         if (!aborted)
           $('.spx-err').textContent =
-            'Video export failed: ' + String((e as Error).message || e)
+            'MP4 export failed: ' + String((e as Error).message || e)
       } finally {
-        stream?.getTracks().forEach((tr) => tr.stop())
         cancelVideo = null
         exportingVideo = false
         btn.classList.remove('on')
-        btn.textContent = 'Export WebM'
+        btn.textContent = 'Export MP4'
       }
     }
 
@@ -1562,9 +1502,9 @@ export default function SpreadExplorer() {
         <button
           type="button"
           className="spx-video"
-          title="Record and download a square 30fps WebM video with the title, map, and histogram (click again to cancel)"
+          title="Export a square 30fps H.264 MP4 video (ready for X/Twitter) with the title, map, and histogram"
         >
-          Export WebM
+          Export MP4
         </button>
       </header>
       <main>

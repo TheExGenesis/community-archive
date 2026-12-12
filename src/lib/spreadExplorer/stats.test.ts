@@ -1,4 +1,10 @@
-import { applyHeatCooldown, realZ, standardise, winSum } from './stats'
+import {
+  activeStartMonth,
+  applyHeatCooldown,
+  realZ,
+  standardise,
+  winSum,
+} from './stats'
 
 describe('spread explorer stats', () => {
   it('sums a centred window', () => {
@@ -63,5 +69,18 @@ describe('spread explorer stats', () => {
   it('applies fast-attack slow-decay cooldown to sequential heat', () => {
     const cooled = applyHeatCooldown([[0, 0.8, 0, 0, 0.9, 0]], 0.5)
     expect(cooled[0]).toEqual([0, 0.8, 0.4, 0.2, 0.9, 0.45])
+  })
+
+  it('skips long empty lead-ins and starts 3 months before real activity', () => {
+    // 1 stray mention early, then real burst at month 20 (peak 3000)
+    const total = new Array<number>(30).fill(0)
+    total[2] = 1
+    total[20] = 600
+    total[21] = 3000
+    expect(activeStartMonth(total, 3)).toBe(17)
+    // Already active at month 0 -> stays at 0
+    expect(activeStartMonth([50, 100, 80], 3)).toBe(0)
+    // All zeros -> 0
+    expect(activeStartMonth([0, 0, 0], 3)).toBe(0)
   })
 })

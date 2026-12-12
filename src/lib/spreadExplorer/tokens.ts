@@ -26,18 +26,26 @@ export function shardOf(token: string, shards: number): number {
 }
 
 export const MAX_TOKEN_LENGTH = 60
+export const MAX_PHRASE_WORDS = 3
 
 /**
- * The single token a typed word stands for, or null when the input is empty,
- * too long or more than one word (the export counts one token at a time).
+ * Normalize a typed word or 2–3 word phrase into its canonical index key
+ * (space-separated lowercase tokens), or null when empty, too long, or more
+ * than 3 words.
  */
 export function normalizeWord(input: string | null | undefined): string | null {
   const tokens = (input ?? '')
     .toLowerCase()
     .split(/[^\p{L}\p{N}_]+/u)
     .filter(Boolean)
-  if (tokens.length !== 1 || tokens[0].length > MAX_TOKEN_LENGTH) return null
-  return tokens[0]
+  if (tokens.length < 1 || tokens.length > MAX_PHRASE_WORDS) return null
+  const joined = tokens.join(' ')
+  if (joined.length > MAX_TOKEN_LENGTH) return null
+  return joined
+}
+
+export function isPhrase(token: string): boolean {
+  return token.includes(' ')
 }
 
 /** Handles typed into the anchors box: `@a, b c` -> ['a', 'b', 'c'], at most 40. */

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import {
   getSpreadAnchors,
   getSpreadMeta,
+  getSpreadPhraseVocab,
   getSpreadVocab,
   getSpreadWord,
 } from '@/lib/spreadExplorer/data'
@@ -41,9 +42,11 @@ export async function GET(
         return json(await getSpreadMeta())
       case 'vocab':
         return json(await getSpreadVocab())
+      case 'phrases-vocab':
+        return json(await getSpreadPhraseVocab())
       case 'word': {
         const token = normalizeWord(query.get('w'))
-        if (!token) return json({ error: 'give one word' }, 400)
+        if (!token) return json({ error: 'give 1 to 3 words' }, 400)
         return json(await getSpreadWord(token))
       }
       case 'anchors':

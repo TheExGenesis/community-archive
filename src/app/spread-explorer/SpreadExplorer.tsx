@@ -11,6 +11,12 @@
 
 import { useEffect, useRef } from 'react'
 import {
+  buildThermalGifPalette,
+  GifEncoder,
+  type RGB,
+} from '@/lib/spreadExplorer/gif'
+import {
+  activeStartMonth,
   applyHeatCooldown,
   LOW_TWEETS,
   realZ,
@@ -27,8 +33,6 @@ import type {
 const API = '/api/spread-explorer'
 const UNUSED = '#1c1c20'
 const LOW_DATA = '#151518'
-
-type RGB = [number, number, number]
 
 const hexToRgb = (h: string): RGB => [
   parseInt(h.slice(1, 3), 16),
@@ -67,7 +71,8 @@ const FONT = '-apple-system, "Segoe UI", Helvetica, Arial, sans-serif'
 // Space kept under the map so the uses-per-month chart stays on screen.
 const BELOW_MAP = 140
 const COOLDOWN_DECAY = 0.55
-const PLAY_MONTHS_PER_SEC = 1.65
+const PLAY_MONTHS_PER_SEC = 3.3
+const GIF_SIZE = 720
 
 type Geometry = {
   W: number
@@ -159,6 +164,23 @@ function hexPath(
   ctx.closePath()
 }
 
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.arcTo(x + w, y, x + w, y + h, r)
+  ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r)
+  ctx.arcTo(x, y, x + w, y, r)
+  ctx.closePath()
+}
+
 export default function SpreadExplorer() {
   const root = useRef<HTMLDivElement>(null)
 
@@ -169,7 +191,7 @@ export default function SpreadExplorer() {
     const S: State = {
       meta: null,
       vocab: [],
-      word: 'psychosis',
+      word: 'vibe',
       t: 0,
       tf: 0,
       sel: [],
@@ -349,6 +371,9 @@ export default function SpreadExplorer() {
       ctx: CanvasRenderingContext2D,
       g: Geometry,
       political: boolean,
+      zoom = S.view.z,
+      originX = 0,
+      originY = 0,
     ) {
       ctx.beginPath()
       for (const [x1, y1, x2, y2] of regionBorders()) {
@@ -359,11 +384,11 @@ export default function SpreadExplorer() {
       ctx.lineJoin = 'round'
       ctx.strokeStyle = political ? '#111113' : '#0e0e10b8'
       ctx.lineWidth = political
-        ? Math.min(3.5, 1.8 + S.view.z * 0.25)
-        : Math.min(3, 1.4 + S.view.z * 0.2)
+        ? Math.min(3.5, 1.8 + zoom * 0.25)
+        : Math.min(3, 1.4 + zoom * 0.2)
       ctx.stroke()
       // names: biggest regions first; a label that would overlap one already placed waits until you zoom in
-      const size = Math.min(14, 10.5 + (S.view.z - 1) * 0.9),
+      const size = Math.min(14, 10.5 + (zoom - 1) * 0.9),
         placed: { x: number; y: number; w: number; h: number }[] = []
       ctx.font = `600 ${size}px ${FONT}`
       ctx.textAlign = 'center'
@@ -389,7 +414,13 @@ export default function SpreadExplorer() {
             size * 0.12 * 14 +
             10,
           h = lines.length * (size + 3) + 6
-        if (x < -w || x > g.W + w || y < -h || y > g.H + h) continue
+        if (
+          x < originX - w ||
+          x > originX + g.W + w ||
+          y < originY - h ||
+          y > originY + g.H + h
+        )
+          continue
         if (
           placed.some(
             (b) =>
@@ -414,11 +445,16 @@ export default function SpreadExplorer() {
         ctx as CanvasRenderingContext2D & { letterSpacing?: string }
       ).letterSpacing = '0px'
     }
-    function drawAnchors(ctx: CanvasRenderingContext2D, g: Geometry) {
+    function drawAnchors(
+      ctx: CanvasRenderingContext2D,
+      g: Geometry,
+      originX = 0,
+      originY = 0,
+    ) {
       const placed = S.anchors.filter((a) => !a.missing && a.hex >= 0)
       if (!placed.length) return
-      const cx = g.W / 2,
-        cy = g.H / 2
+      const cx = originX + g.W / 2,
+        cy = originY + g.H / 2
       ctx.font = `600 12px ${FONT}`
       const boxes: { x: number; y: number; w: number }[] = []
       placed.forEach((a) => {
@@ -433,8 +469,8 @@ export default function SpreadExplorer() {
         dy /= d
         let lx = x + dx * 90 - w / 2,
           ly = y + dy * 70
-        lx = Math.max(4, Math.min(g.W - w - 4, lx))
-        ly = Math.max(14, Math.min(g.H - 8, ly))
+        lx = Math.max(originX + 4, Math.min(originX + g.W - w - 4, lx))
+        ly = Math.max(originY + 14, Math.min(originY + g.H - 8, ly))
         for (
           let tries = 0;
           tries < 12 &&
@@ -647,8 +683,11 @@ export default function SpreadExplorer() {
       drawMap()
       drawTimeline()
       if (S.sel.length) drawCellChart()
+      const caveats = m.caveats
+        .map((c) => c.replace(/; one word at a time\b/i, '; 1–3 word phrases'))
+        .join(' · ')
       $('.spx-foot').textContent =
-        `${m.accounts.on_map.toLocaleString()} accounts on the map of ${m.accounts.listed.toLocaleString()} · scroll to zoom, drag to pan, double-click to reset · Space = play/pause, ←/→ = step · dark = unused or fewer than ${LOW_TWEETS} tweets · ${m.caveats.join(' · ')} · export ${m.version}`
+        `${m.accounts.on_map.toLocaleString()} accounts on the map of ${m.accounts.listed.toLocaleString()} · scroll to zoom, drag to pan, double-click to reset · Space = play/pause, ←/→ = step · dark = unused or fewer than ${LOW_TWEETS} tweets · ${caveats} · export ${m.version}`
       if (!opts?.skipHash || S.t !== lastHashT) {
         lastHashT = S.t
         writeHash()
@@ -669,7 +708,7 @@ export default function SpreadExplorer() {
         S.dispHeat = out ? applyHeatCooldown(out.heat, COOLDOWN_DECAY) : null
         if (!real.known)
           $('.spx-err').textContent =
-            `“${S.word}” was never used in the corpus (whole words only; one word at a time).`
+            `“${S.word}” wasn’t found in the index (1–3 words; multi-word phrases need enough total uses to be indexed).`
         else if (!out)
           $('.spx-err').textContent = `No uses of “${S.word}” in the window.`
       } catch (e) {
@@ -821,17 +860,17 @@ export default function SpreadExplorer() {
 
     // ---- word picker: suggestions from the vocabulary as you type
     function showPicker(filter: string) {
-      const f = filter.trim().toLowerCase(),
+      const f = filter.trim().toLowerCase().replace(/\s+/g, ' '),
         picker = $('.spx-picker')
       const row = (w: string, n: number | undefined) =>
         `<div class="w${w === S.word ? ' cur' : ''}" data-w="${esc(w)}"><span>${esc(w)}</span><span>${n == null ? '' : n.toLocaleString()}</span></div>`
       const cols =
-        '<div class="cols"><span>word</span><span>uses since 2024</span></div>'
+        '<div class="cols"><span>word or phrase</span><span>uses since 2024</span></div>'
       if (!f) {
-        // nothing typed yet: the curated words, not the most used ones ("the", "to", …)
+        // nothing typed yet: the curated words and phrases, not the most used ones ("the", "to", …)
         const count = new Map(S.vocab)
         picker.innerHTML =
-          '<div class="hint">Type any word, or try one of these</div>' +
+          '<div class="hint">Type any word or 2–3 word phrase, or try one of these</div>' +
           cols +
           SPREAD_SUGGESTIONS.map(
             (g) =>
@@ -896,14 +935,16 @@ export default function SpreadExplorer() {
       $('.spx-play').classList.toggle('on', onOff)
       if (!onOff || !S.meta) return
       const n = S.meta.months.length
-      if (S.tf >= n - 1) S.tf = 0
+      const startT = S.real ? activeStartMonth(S.real.total, 3) : 0
+      const loopSpan = Math.max(1, n - 1 - startT)
+      if (S.tf >= n - 1) S.tf = startT
       S.playLastMs = performance.now()
       const tick = (now: number) => {
         if (!S.playing || !S.meta) return
         const dt = Math.min(0.1, (now - S.playLastMs) / 1000)
         S.playLastMs = now
         S.tf += dt * PLAY_MONTHS_PER_SEC
-        if (S.tf >= n - 1) S.tf = S.tf % (n - 1)
+        if (S.tf >= n - 1) S.tf = startT + ((S.tf - startT) % loopSpan)
         S.t = Math.min(n - 1, Math.floor(S.tf))
         render({ skipHash: true })
         S.playRaf = requestAnimationFrame(tick)
@@ -911,28 +952,277 @@ export default function SpreadExplorer() {
       S.playRaf = requestAnimationFrame(tick)
     }
 
+    // ---- square GIF exporter (title + map + histogram)
+    let exportingGif = false
+    let gifPalette: Uint8Array | null = null
+    async function exportSquareGif() {
+      if (exportingGif || !S.meta || !S.real || !S.dispHeat) return
+      const btn = $<HTMLButtonElement>('.spx-gif')
+      exportingGif = true
+      btn.disabled = true
+      btn.textContent = 'GIF 0%'
+      try {
+        const m = S.meta
+        const hx = m.hex
+        const T = m.months.length
+        const political = S.regionMode === 2
+        const usesTotal = S.real.total.reduce((a, b) => a + b, 0)
+        const rangeLabel = `${monthName(m.months[0])} – ${monthName(m.months[T - 1])}`
+
+        const SIZE = GIF_SIZE
+        const cv = document.createElement('canvas')
+        cv.width = SIZE
+        cv.height = SIZE
+        const ctx = cv.getContext('2d', { willReadFrequently: true })!
+
+        const padOuter = 14
+        const mapX = padOuter
+        const mapY = 62
+        const mapW = SIZE - padOuter * 2
+        const mapH = 532
+        const histX = padOuter
+        const histY = mapY + mapH + 10
+        const histW = mapW
+        const histH = 92
+
+        // Fit map cleanly inside the square card
+        const f = frame()
+        const mapPad = 12
+        const k = Math.min(
+          (mapW - 2 * mapPad) / (f.x1 - f.x0),
+          (mapH - 2 * mapPad) / (f.y1 - f.y0),
+        )
+        const ox = mapX + (mapW - k * (f.x1 - f.x0)) / 2
+        const oy = mapY + (mapH - k * (f.y1 - f.y0)) / 2
+        const g: Geometry = {
+          W: mapW,
+          H: mapH,
+          r: hx.size * k,
+          px: (x) => ox + (x - f.x0) * k,
+          py: (y) => mapY + mapH - (oy - mapY) - (y - f.y0) * k,
+        }
+
+        // Prebuild legend gradient once
+        const legW = 112
+        const legH = 9
+        const legGrad = ctx.createLinearGradient(0, 0, legW, 0)
+        for (const [stop, c] of THERMAL_STOPS) {
+          legGrad.addColorStop(stop, rgbCss(c))
+        }
+
+        if (!gifPalette) gifPalette = buildThermalGifPalette(THERMAL_STOPS)
+        const encoder = new GifEncoder(SIZE, SIZE, gifPalette)
+
+        // Start 3 months before meaningful activity so empty multi-year lead-ins
+        // are skipped while still showing quiet context right before takeoff.
+        const totalArr = S.real.total
+        const maxUses = Math.max(1, ...totalArr)
+        const startT = activeStartMonth(totalArr, 3)
+        const spanMonths = Math.max(1, T - 1 - startT)
+        const subSteps = spanMonths < 24 ? 3 : 2
+        const totalFrames = spanMonths * subSteps + 1
+
+        for (let fi = 0; fi < totalFrames; fi++) {
+          if (cancelled) return
+          const tf = Math.min(T - 1, startT + fi / subSteps)
+          const t0 = Math.floor(tf)
+          const t1 = Math.min(T - 1, t0 + 1)
+          const frac = tf - t0
+          const nowLabel = monthName(m.months[t0])
+
+          // Canvas backdrop
+          ctx.fillStyle = '#0e0e10'
+          ctx.fillRect(0, 0, SIZE, SIZE)
+
+          // Title + subtitle
+          ctx.fillStyle = '#e8e8ea'
+          ctx.font = `700 21px ${FONT}`
+          ctx.fillText(`How “${S.word}” spread · ${nowLabel}`, padOuter + 2, 30)
+          ctx.fillStyle = '#9a9aa3'
+          ctx.font = `12px ${FONT}`
+          ctx.fillText(
+            `${usesTotal.toLocaleString()} uses · ${rangeLabel}`,
+            padOuter + 2,
+            49,
+          )
+
+          // Map card background + border
+          roundRectPath(ctx, mapX, mapY, mapW, mapH, 10)
+          ctx.fillStyle = '#111113'
+          ctx.fill()
+          ctx.strokeStyle = '#1c1c21'
+          ctx.lineWidth = 1
+          ctx.stroke()
+
+          // Clipped hex map
+          ctx.save()
+          roundRectPath(ctx, mapX + 1, mapY + 1, mapW - 2, mapH - 2, 9)
+          ctx.clip()
+          for (let h = 0; h < hx.x.length; h++) {
+            const c = political
+              ? regionColor(m.hex_region[h])
+              : hexFillColor(h, t0, t1, frac)
+            hexPath(ctx, g.px(hx.x[h]), g.py(hx.y[h]), g.r)
+            ctx.fillStyle = c
+            ctx.fill()
+            ctx.strokeStyle = c
+            ctx.lineWidth = 0.7
+            ctx.stroke()
+          }
+          if (S.regionMode) drawRegions(ctx, g, political, 1, mapX, mapY)
+          drawAnchors(ctx, g, mapX, mapY)
+
+          // Thermal legend pill inside top-right of map card
+          if (!political) {
+            const pillW = 216
+            const pillH = 22
+            const pillX = mapX + mapW - pillW - 10
+            const pillY = mapY + 10
+            roundRectPath(ctx, pillX, pillY, pillW, pillH, 6)
+            ctx.fillStyle = '#0e0e10d8'
+            ctx.fill()
+            ctx.fillStyle = '#9a9aa3'
+            ctx.font = `11px ${FONT}`
+            ctx.textBaseline = 'middle'
+            ctx.fillText('0 / quiet', pillX + 8, pillY + pillH / 2)
+            ctx.save()
+            ctx.translate(pillX + 56, pillY + (pillH - legH) / 2)
+            roundRectPath(ctx, 0, 0, legW, legH, 3)
+            ctx.fillStyle = legGrad
+            ctx.fill()
+            ctx.restore()
+            ctx.fillStyle = '#9a9aa3'
+            ctx.fillText('intense', pillX + 56 + legW + 6, pillY + pillH / 2)
+            ctx.textBaseline = 'alphabetic'
+          }
+          ctx.restore()
+
+          // Histogram card
+          roundRectPath(ctx, histX, histY, histW, histH, 10)
+          ctx.fillStyle = '#111113'
+          ctx.fill()
+          ctx.strokeStyle = '#1c1c21'
+          ctx.lineWidth = 1
+          ctx.stroke()
+
+          const hLeft = histX + 50
+          const hTop = histY + 18
+          const hBottom = histY + histH - 20
+          const hPlotH = hBottom - hTop
+          const bw = (histW - 60) / T
+          const gap = bw > 4 ? 2 : 0.5
+          ctx.font = `10.5px ${FONT}`
+          ctx.fillStyle = '#9a9aa3'
+          ctx.fillText('uses / month', histX + 8, histY + 14)
+          ctx.fillText(maxUses.toLocaleString(), histX + 8, hTop + 12)
+          for (let t = 0; t < T; t++) {
+            const x = hLeft + t * bw
+            const bh = (hPlotH * (totalArr[t] || 0)) / maxUses
+            if (t === t0) {
+              ctx.fillStyle = '#ffffff26'
+              ctx.fillRect(x, hTop, Math.max(bw - gap, 2), hPlotH)
+            }
+            ctx.fillStyle = t === t0 ? '#ffc145' : '#d9633c'
+            ctx.fillRect(x, hBottom - bh, Math.max(bw - gap, 1), bh)
+            const mo = m.months[t]
+            if (
+              (mo.endsWith('-01') || mo.endsWith('-07')) &&
+              x + 42 <= histX + histW - 6
+            ) {
+              ctx.fillStyle = '#9a9aa3'
+              ctx.fillText(monthName(mo), x, histY + histH - 6)
+            }
+          }
+          const playX = hLeft + (tf + 0.5) * bw - gap / 2
+          ctx.strokeStyle = '#fff8e1cc'
+          ctx.lineWidth = 1.5
+          ctx.beginPath()
+          ctx.moveTo(playX, hTop)
+          ctx.lineTo(playX, hBottom)
+          ctx.stroke()
+
+          // Footer credit line
+          ctx.font = `10.5px ${FONT}`
+          ctx.fillStyle = '#70707a'
+          ctx.fillText(
+            `${m.accounts.on_map.toLocaleString()} accounts · 3-month window with ember fade-out`,
+            padOuter + 2,
+            SIZE - 7,
+          )
+          ctx.textAlign = 'right'
+          ctx.fillText(
+            'community-archive.org/spread-explorer',
+            SIZE - padOuter - 2,
+            SIZE - 7,
+          )
+          ctx.textAlign = 'start'
+
+          const img = ctx.getImageData(0, 0, SIZE, SIZE)
+          const delayCs = fi === totalFrames - 1 ? 140 : 9
+          encoder.addFrame(img.data, delayCs)
+
+          if (fi % 4 === 0 || fi === totalFrames - 1) {
+            btn.textContent = `GIF ${Math.round(((fi + 1) / totalFrames) * 100)}%`
+            await new Promise((r) => setTimeout(r, 0))
+          }
+        }
+
+        const bytes = encoder.finish()
+        const blob = new Blob([bytes as BlobPart], { type: 'image/gif' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `spread-${S.word.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'map'}.gif`
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      } catch (e) {
+        $('.spx-err').textContent =
+          'GIF export failed: ' + String((e as Error).message || e)
+      } finally {
+        exportingGif = false
+        btn.disabled = false
+        btn.textContent = 'Export GIF'
+      }
+    }
+
     let cancelled = false
     ;(async function init() {
       try {
-        ;[S.meta, S.vocab] = await Promise.all([
-          api<SpreadMeta>('/meta'),
-          api<SpreadVocab>('/vocab').catch(() => [] as SpreadVocab),
-        ])
+        S.meta = await api<SpreadMeta>('/meta')
       } catch (e) {
         $('.spx-err').textContent = String((e as Error).message || e)
         return
       }
       if (cancelled) return
-      S.t = S.meta.months.length - 1
-      S.tf = S.t
-      readHash()
       const wordInput = $<HTMLInputElement>('.spx-word'),
         anchorsInput = $<HTMLInputElement>('.spx-anchors'),
         picker = $('.spx-picker')
+      const mergeVocab = (extra: SpreadVocab) => {
+        if (cancelled || !extra.length) return
+        S.vocab = S.vocab.concat(extra).sort((a, b) => b[1] - a[1])
+        if (picker.style.display === 'block') showPicker(wordInput.value)
+      }
+      // Load 1-word vocab first so autocomplete is ready immediately, then
+      // stream in 2–3 word phrase suggestions in the background without
+      // blocking initial map load.
+      void api<SpreadVocab>('/vocab')
+        .then((words) => {
+          mergeVocab(words)
+          return api<SpreadVocab>('/phrases-vocab').catch(
+            () => [] as SpreadVocab,
+          )
+        })
+        .then(mergeVocab)
+        .catch(() => {})
+      S.t = S.meta.months.length - 1
+      S.tf = S.t
+      readHash()
       wordInput.value = S.word
       anchorsInput.value = S.anchorText
       const pick = (w: string) => {
-        w = w.trim().toLowerCase()
+        w = w.trim().toLowerCase().replace(/\s+/g, ' ')
         picker.style.display = 'none'
         wordInput.blur()
         if (w) {
@@ -974,6 +1264,10 @@ export default function SpreadExplorer() {
         setT(+(e.target as HTMLInputElement).value)
       })
       on($('.spx-play'), 'click', () => play(!S.playing))
+      on($('.spx-gif'), 'click', () => {
+        play(false)
+        void exportSquareGif()
+      })
       on(window, 'keydown', (ev: KeyboardEvent) => {
         const tag = (ev.target as HTMLElement | null)?.tagName
         if (tag === 'INPUT' || tag === 'TEXTAREA') return
@@ -1129,14 +1423,14 @@ export default function SpreadExplorer() {
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <header>
         <span className="wordbox">
-          <label htmlFor="spx-word">Word</label>
+          <label htmlFor="spx-word">Word / phrase</label>
           <input
             id="spx-word"
             className="spx-word"
             type="text"
             autoComplete="off"
             spellCheck={false}
-            placeholder="type any word"
+            placeholder="word or 2–3 word phrase"
           />
           <div className="spx-picker" />
         </span>
@@ -1194,6 +1488,13 @@ export default function SpreadExplorer() {
             </button>
           </span>
         </span>
+        <button
+          type="button"
+          className="spx-gif"
+          title="Download a square animated GIF with the title, map, and histogram"
+        >
+          Export GIF
+        </button>
       </header>
       <main>
         <h1 className="spx-title" />
@@ -1234,7 +1535,7 @@ const CSS = `
 .spx header { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; padding:8px 16px; border-bottom:1px solid var(--line); }
 .spx header label { color:var(--dim); font-size:12px; margin-right:4px; }
 .spx input[type=text] { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:inherit; }
-.spx .spx-word { width:190px; font-weight:600; }
+.spx .spx-word { width:215px; font-weight:600; }
 .spx .wordbox { position:relative; }
 .spx .spx-picker { display:none; position:absolute; top:36px; left:0; width:330px; max-height:70vh; overflow:auto; background:#1d1d22; border:1px solid var(--line);
   border-radius:8px; z-index:30; box-shadow:0 10px 30px #000a; font-size:13px; }
@@ -1254,6 +1555,9 @@ const CSS = `
 .spx .spx-regions button.on { background:#f2c14e22; color:var(--accent); }
 .spx button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; }
 .spx button.on { border-color:var(--accent); color:var(--accent); }
+.spx button:disabled { opacity:.6; cursor:wait; }
+.spx .spx-gif { font-size:12px; padding:6px 11px; color:#ffc145; border-color:#ffc14555; }
+.spx .spx-gif:hover:not(:disabled) { background:#ffc14518; border-color:#ffc145aa; }
 .spx .spx-slider { width:200px; accent-color:#ec5e1e; }
 .spx .spx-month { font-weight:700; min-width:76px; display:inline-block; }
 .spx .spx-legend { position:absolute; top:10px; right:12px; z-index:2; display:flex; align-items:center; gap:6px; color:var(--dim); font-size:12px;

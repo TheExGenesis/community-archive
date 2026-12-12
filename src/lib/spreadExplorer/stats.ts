@@ -113,6 +113,24 @@ export function realZ(uses: number[][], tweets: number[][]): RealZ | null {
 }
 
 /**
+ * First month index to start playback / GIF export from: 3 months before the
+ * word first reaches meaningful activity (>= max(3, 1.5% of peak month)),
+ * skipping multi-year dead zones while still showing a brief quiet lead-in.
+ */
+export function activeStartMonth(total: number[], leadIn = 3): number {
+  if (!total.length) return 0
+  let peak = 0
+  for (let i = 0; i < total.length; i++) {
+    if (total[i] > peak) peak = total[i]
+  }
+  if (peak <= 0) return 0
+  const threshold = Math.min(peak, Math.max(3, Math.floor(peak * 0.015)))
+  let first = total.findIndex((v) => v >= threshold)
+  if (first < 0) first = total.findIndex((v) => v > 0)
+  return first <= 0 ? 0 : Math.max(0, first - leadIn)
+}
+
+/**
  * Asymmetric temporal cooldown ("afterglow") for sequential heat in [0, 1].
  * Fast attack when usage rises; exponential decay when usage subsides.
  */

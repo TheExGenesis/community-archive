@@ -30,18 +30,20 @@ Typing filters the whole vocabulary.
 
 The page reads a static export, not a database:
 
-| File                 | Content                                                                                                                                                              |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `meta.json`          | hex positions and sizes, accounts and archived accounts per hex, central accounts, months, tweets per hex per month, the 38 regions with labels and colours, caveats |
-| `vocab.json`         | the 30,000 most used tokens since 2024, for suggestions                                                                                                              |
-| `handles.json.gz`    | handle -> hex and position, for the anchors box                                                                                                                      |
-| `words/NNNN.json.gz` | uses per token per hex per month, 4,096 shards by `CRC32(token) % 4096`                                                                                              |
+| File                   | Content                                                                                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meta.json`            | hex positions and sizes, accounts and archived accounts per hex, central accounts, months, tweets per hex per month, the 38 regions with labels and colours, caveats |
+| `vocab.json`           | the 30,000 most used single tokens since 2024, for suggestions                                                                                                       |
+| `phrases_vocab.json`   | the 30,000 most used 2- and 3-word phrases since 2024, merged into suggestions                                                                                       |
+| `handles.json.gz`      | handle -> hex and position, for the anchors box                                                                                                                      |
+| `words/NNNN.json.gz`   | uses per single token per hex per month, 4,096 shards by `CRC32(token) % 4096`                                                                                       |
+| `phrases/NNNN.json.gz` | uses per 2- or 3-word phrase per hex per month, 4,096 shards by `CRC32(phrase) % 4096`                                                                               |
 
 `scripts/build-spread-explorer-data.py` writes it from the STLM workspace's
-local ClickHouse (`xyra.tpothex_word` and friends) and the explorer's data
-files. Any typed word costs one shard read (about 180 KB gzipped); shards are
-cached in memory per server instance. Tokens are whole words after removing
-URLs and @mentions; one word at a time. The whole export is about 750 MB.
+local ClickHouse (`xyra.tpothex_word`, `xyra.tpothex_phrase`, and friends) and
+the explorer's data files. Any typed word or 2–3 word phrase costs one shard
+read; shards are cached in memory per server instance. Tokens are whole words
+after removing URLs and @mentions.
 
 Where the server reads it from:
 

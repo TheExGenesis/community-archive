@@ -37,6 +37,21 @@ export const UNLISTED_POSTS: UnlistedPost[] = [
     tags: ['TPOT', 'meditation', 'contemplative', 'interactive'],
   },
   {
+    slug: 'tpot-outputs',
+    href: '/unlisted/tpot-outputs',
+    title: 'What Has TPOT Produced?',
+    summary:
+      'Clean, shareable evidence dossier of 127 verified single-project outputs (+36 audited exclusions), 118 ranked books, Substacks, practices, and concepts (+16 disconfirmed items), and primary outward credit receipts — with plain-English hover definitions of every social-graph metric.',
+    createdAt: '2026-12-14',
+    epistemicLabel: 'Sourced working inventory',
+    epistemicNote:
+      'Built from the Community Archive 1-hop social graph (165.7M original tweets across 158k mapped accounts), public grant registries, and primary tweet receipts. Rough counterfactual TPOT credit percentages are transparent starting hypotheses meant to be refined through direct founder outreach.',
+    modelLabel: 'Antigravity',
+    promptContext:
+      'Clean projects, exports, and primary-receipts cut prepared for @NathanpmYoung',
+    tags: ['TPOT', 'projects', 'exports', 'evidence'],
+  },
+  {
     slug: 'tpot-funding-case',
     href: '/unlisted/tpot-funding-case',
     title: 'The Case for Funding TPOT Infrastructure',

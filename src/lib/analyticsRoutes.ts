@@ -79,6 +79,7 @@ export const analyticsRoutes = {
   '/unlisted/tpot-contemplative-waves': ['unlisted_post', 'product'],
   '/unlisted/posting-consistency': ['unlisted_post', 'product'],
   '/unlisted/tpot-funding-case': ['unlisted_post', 'product'],
+  '/unlisted/tpot-outputs': ['unlisted_post', 'product'],
   '/unlisted/[slug]': ['unlisted_post', 'product'],
   '/login': ['login', 'authentication'],
   '/auth/auth-code-error': ['auth_error', 'authentication'],

@@ -1,0 +1,1230 @@
+{
+  "monthly": [
+    {
+      "m": "2018-01",
+      "ca_ppm": 0.0,
+      "out_ppm": 0.0,
+      "ca_n": 0,
+      "out_n": 0
+    },
+    {
+      "m": "2018-02",
+      "ca_ppm": 0.0,
+      "out_ppm": 0.0,
+      "ca_n": 0,
+      "out_n": 0
+    },
+    {
+      "m": "2018-03",
+      "ca_ppm": 0.0,
+      "out_ppm": 7.98,
+      "ca_n": 0,
+      "out_n": 1
+    },
+    {
+      "m": "2018-04",
+      "ca_ppm": 0.0,
+      "out_ppm": 7.75,
+      "ca_n": 0,
+      "out_n": 1
+    },
+    {
+      "m": "2018-05",
+      "ca_ppm": 97.79,
+      "out_ppm": 0.0,
+      "ca_n": 1,
+      "out_n": 0
+    },
+    {
+      "m": "2018-06",
+      "ca_ppm": 0.0,
+      "out_ppm": 6.89,
+      "ca_n": 0,
+      "out_n": 1
+    },
+    {
+      "m": "2018-07",
+      "ca_ppm": 0.0,
+      "out_ppm": 6.92,
+      "ca_n": 0,
+      "out_n": 1
+    },
+    {
+      "m": "2018-08",
+      "ca_ppm": 82.34,
+      "out_ppm": 7.0,
+      "ca_n": 1,
+      "out_n": 1
+    },
+    {
+      "m": "2018-09",
+      "ca_ppm": 0.0,
+      "out_ppm": 6.81,
+      "ca_n": 0,
+      "out_n": 1
+    },
+    {
+      "m": "2018-10",
+      "ca_ppm": 0.0,
+      "out_ppm": 6.11,
+      "ca_n": 0,
+      "out_n": 1
+    },
+    {
+      "m": "2018-11",
+      "ca_ppm": 0.0,
+      "out_ppm": 6.47,
+      "ca_n": 0,
+      "out_n": 1
+    },
+    {
+      "m": "2018-12",
+      "ca_ppm": 0.0,
+      "out_ppm": 12.8,
+      "ca_n": 0,
+      "out_n": 2
+    },
+    {
+      "m": "2019-01",
+      "ca_ppm": 107.78,
+      "out_ppm": 15.01,
+      "ca_n": 2,
+      "out_n": 3
+    },
+    {
+      "m": "2019-02",
+      "ca_ppm": 0.0,
+      "out_ppm": 20.81,
+      "ca_n": 0,
+      "out_n": 4
+    },
+    {
+      "m": "2019-03",
+      "ca_ppm": 0.0,
+      "out_ppm": 26.96,
+      "ca_n": 0,
+      "out_n": 6
+    },
+    {
+      "m": "2019-04",
+      "ca_ppm": 54.27,
+      "out_ppm": 23.27,
+      "ca_n": 1,
+      "out_n": 5
+    },
+    {
+      "m": "2019-05",
+      "ca_ppm": 95.11,
+      "out_ppm": 12.94,
+      "ca_n": 2,
+      "out_n": 3
+    },
+    {
+      "m": "2019-06",
+      "ca_ppm": 0.0,
+      "out_ppm": 25.94,
+      "ca_n": 0,
+      "out_n": 6
+    },
+    {
+      "m": "2019-07",
+      "ca_ppm": 46.59,
+      "out_ppm": 55.81,
+      "ca_n": 1,
+      "out_n": 14
+    },
+    {
+      "m": "2019-08",
+      "ca_ppm": 89.88,
+      "out_ppm": 40.13,
+      "ca_n": 2,
+      "out_n": 11
+    },
+    {
+      "m": "2019-09",
+      "ca_ppm": 68.16,
+      "out_ppm": 49.65,
+      "ca_n": 2,
+      "out_n": 24
+    },
+    {
+      "m": "2019-10",
+      "ca_ppm": 83.59,
+      "out_ppm": 30.22,
+      "ca_n": 3,
+      "out_n": 17
+    },
+    {
+      "m": "2019-11",
+      "ca_ppm": 179.74,
+      "out_ppm": 30.01,
+      "ca_n": 7,
+      "out_n": 18
+    },
+    {
+      "m": "2019-12",
+      "ca_ppm": 141.2,
+      "out_ppm": 13.13,
+      "ca_n": 7,
+      "out_n": 12
+    },
+    {
+      "m": "2020-01",
+      "ca_ppm": 63.13,
+      "out_ppm": 19.27,
+      "ca_n": 3,
+      "out_n": 9
+    },
+    {
+      "m": "2020-02",
+      "ca_ppm": 176.03,
+      "out_ppm": 16.69,
+      "ca_n": 9,
+      "out_n": 8
+    },
+    {
+      "m": "2020-03",
+      "ca_ppm": 30.37,
+      "out_ppm": 13.54,
+      "ca_n": 2,
+      "out_n": 9
+    },
+    {
+      "m": "2020-04",
+      "ca_ppm": 14.95,
+      "out_ppm": 20.25,
+      "ca_n": 1,
+      "out_n": 13
+    },
+    {
+      "m": "2020-05",
+      "ca_ppm": 27.36,
+      "out_ppm": 28.61,
+      "ca_n": 2,
+      "out_n": 19
+    },
+    {
+      "m": "2020-06",
+      "ca_ppm": 183.91,
+      "out_ppm": 29.05,
+      "ca_n": 14,
+      "out_n": 19
+    },
+    {
+      "m": "2020-07",
+      "ca_ppm": 81.51,
+      "out_ppm": 28.66,
+      "ca_n": 6,
+      "out_n": 20
+    },
+    {
+      "m": "2020-08",
+      "ca_ppm": 56.34,
+      "out_ppm": 18.38,
+      "ca_n": 4,
+      "out_n": 13
+    },
+    {
+      "m": "2020-09",
+      "ca_ppm": 269.62,
+      "out_ppm": 47.46,
+      "ca_n": 19,
+      "out_n": 34
+    },
+    {
+      "m": "2020-10",
+      "ca_ppm": 202.16,
+      "out_ppm": 21.48,
+      "ca_n": 16,
+      "out_n": 18
+    },
+    {
+      "m": "2020-11",
+      "ca_ppm": 95.85,
+      "out_ppm": 33.96,
+      "ca_n": 8,
+      "out_n": 34
+    },
+    {
+      "m": "2020-12",
+      "ca_ppm": 61.39,
+      "out_ppm": 21.13,
+      "ca_n": 6,
+      "out_n": 30
+    },
+    {
+      "m": "2021-01",
+      "ca_ppm": 31.08,
+      "out_ppm": 18.31,
+      "ca_n": 3,
+      "out_n": 16
+    },
+    {
+      "m": "2021-02",
+      "ca_ppm": 34.18,
+      "out_ppm": 20.16,
+      "ca_n": 3,
+      "out_n": 15
+    },
+    {
+      "m": "2021-03",
+      "ca_ppm": 50.39,
+      "out_ppm": 26.35,
+      "ca_n": 5,
+      "out_n": 21
+    },
+    {
+      "m": "2021-04",
+      "ca_ppm": 47.11,
+      "out_ppm": 10.43,
+      "ca_n": 5,
+      "out_n": 8
+    },
+    {
+      "m": "2021-05",
+      "ca_ppm": 50.92,
+      "out_ppm": 20.78,
+      "ca_n": 5,
+      "out_n": 16
+    },
+    {
+      "m": "2021-06",
+      "ca_ppm": 10.09,
+      "out_ppm": 32.73,
+      "ca_n": 1,
+      "out_n": 25
+    },
+    {
+      "m": "2021-07",
+      "ca_ppm": 30.64,
+      "out_ppm": 26.53,
+      "ca_n": 3,
+      "out_n": 21
+    },
+    {
+      "m": "2021-08",
+      "ca_ppm": 39.4,
+      "out_ppm": 8.24,
+      "ca_n": 4,
+      "out_n": 7
+    },
+    {
+      "m": "2021-09",
+      "ca_ppm": 9.58,
+      "out_ppm": 9.16,
+      "ca_n": 1,
+      "out_n": 8
+    },
+    {
+      "m": "2021-10",
+      "ca_ppm": 111.75,
+      "out_ppm": 23.55,
+      "ca_n": 12,
+      "out_n": 23
+    },
+    {
+      "m": "2021-11",
+      "ca_ppm": 8.97,
+      "out_ppm": 11.81,
+      "ca_n": 1,
+      "out_n": 13
+    },
+    {
+      "m": "2021-12",
+      "ca_ppm": 94.55,
+      "out_ppm": 7.84,
+      "ca_n": 12,
+      "out_n": 13
+    },
+    {
+      "m": "2022-01",
+      "ca_ppm": 25.41,
+      "out_ppm": 17.35,
+      "ca_n": 3,
+      "out_n": 17
+    },
+    {
+      "m": "2022-02",
+      "ca_ppm": 20.09,
+      "out_ppm": 7.79,
+      "ca_n": 2,
+      "out_n": 7
+    },
+    {
+      "m": "2022-03",
+      "ca_ppm": 41.97,
+      "out_ppm": 17.41,
+      "ca_n": 5,
+      "out_n": 17
+    },
+    {
+      "m": "2022-04",
+      "ca_ppm": 8.47,
+      "out_ppm": 5.16,
+      "ca_n": 1,
+      "out_n": 5
+    },
+    {
+      "m": "2022-05",
+      "ca_ppm": 150.22,
+      "out_ppm": 21.71,
+      "ca_n": 17,
+      "out_n": 22
+    },
+    {
+      "m": "2022-06",
+      "ca_ppm": 48.54,
+      "out_ppm": 20.0,
+      "ca_n": 5,
+      "out_n": 19
+    },
+    {
+      "m": "2022-07",
+      "ca_ppm": 51.49,
+      "out_ppm": 17.06,
+      "ca_n": 5,
+      "out_n": 15
+    },
+    {
+      "m": "2022-08",
+      "ca_ppm": 9.77,
+      "out_ppm": 12.81,
+      "ca_n": 1,
+      "out_n": 12
+    },
+    {
+      "m": "2022-09",
+      "ca_ppm": 93.63,
+      "out_ppm": 15.75,
+      "ca_n": 9,
+      "out_n": 13
+    },
+    {
+      "m": "2022-10",
+      "ca_ppm": 44.14,
+      "out_ppm": 20.53,
+      "ca_n": 4,
+      "out_n": 19
+    },
+    {
+      "m": "2022-11",
+      "ca_ppm": 31.95,
+      "out_ppm": 9.43,
+      "ca_n": 3,
+      "out_n": 11
+    },
+    {
+      "m": "2022-12",
+      "ca_ppm": 57.11,
+      "out_ppm": 21.69,
+      "ca_n": 7,
+      "out_n": 38
+    },
+    {
+      "m": "2023-01",
+      "ca_ppm": 33.18,
+      "out_ppm": 28.56,
+      "ca_n": 3,
+      "out_n": 22
+    },
+    {
+      "m": "2023-02",
+      "ca_ppm": 118.05,
+      "out_ppm": 12.41,
+      "ca_n": 10,
+      "out_n": 9
+    },
+    {
+      "m": "2023-03",
+      "ca_ppm": 30.24,
+      "out_ppm": 15.54,
+      "ca_n": 3,
+      "out_n": 14
+    },
+    {
+      "m": "2023-04",
+      "ca_ppm": 54.57,
+      "out_ppm": 12.14,
+      "ca_n": 5,
+      "out_n": 10
+    },
+    {
+      "m": "2023-05",
+      "ca_ppm": 55.41,
+      "out_ppm": 11.88,
+      "ca_n": 5,
+      "out_n": 10
+    },
+    {
+      "m": "2023-06",
+      "ca_ppm": 151.69,
+      "out_ppm": 12.76,
+      "ca_n": 16,
+      "out_n": 11
+    },
+    {
+      "m": "2023-07",
+      "ca_ppm": 191.68,
+      "out_ppm": 11.2,
+      "ca_n": 22,
+      "out_n": 10
+    },
+    {
+      "m": "2023-08",
+      "ca_ppm": 76.19,
+      "out_ppm": 9.16,
+      "ca_n": 9,
+      "out_n": 8
+    },
+    {
+      "m": "2023-09",
+      "ca_ppm": 82.27,
+      "out_ppm": 9.21,
+      "ca_n": 8,
+      "out_n": 8
+    },
+    {
+      "m": "2023-10",
+      "ca_ppm": 174.78,
+      "out_ppm": 35.02,
+      "ca_n": 18,
+      "out_n": 35
+    },
+    {
+      "m": "2023-11",
+      "ca_ppm": 289.98,
+      "out_ppm": 21.26,
+      "ca_n": 33,
+      "out_n": 26
+    },
+    {
+      "m": "2023-12",
+      "ca_ppm": 32.62,
+      "out_ppm": 6.47,
+      "ca_n": 5,
+      "out_n": 12
+    },
+    {
+      "m": "2024-01",
+      "ca_ppm": 24.05,
+      "out_ppm": 10.81,
+      "ca_n": 3,
+      "out_n": 12
+    },
+    {
+      "m": "2024-02",
+      "ca_ppm": 221.76,
+      "out_ppm": 17.71,
+      "ca_n": 26,
+      "out_n": 19
+    },
+    {
+      "m": "2024-03",
+      "ca_ppm": 55.58,
+      "out_ppm": 12.15,
+      "ca_n": 7,
+      "out_n": 15
+    },
+    {
+      "m": "2024-04",
+      "ca_ppm": 65.2,
+      "out_ppm": 25.52,
+      "ca_n": 8,
+      "out_n": 33
+    },
+    {
+      "m": "2024-05",
+      "ca_ppm": 164.11,
+      "out_ppm": 21.51,
+      "ca_n": 24,
+      "out_n": 35
+    },
+    {
+      "m": "2024-06",
+      "ca_ppm": 82.83,
+      "out_ppm": 12.47,
+      "ca_n": 13,
+      "out_n": 23
+    },
+    {
+      "m": "2024-07",
+      "ca_ppm": 56.13,
+      "out_ppm": 8.45,
+      "ca_n": 9,
+      "out_n": 16
+    },
+    {
+      "m": "2024-08",
+      "ca_ppm": 23.69,
+      "out_ppm": 11.23,
+      "ca_n": 4,
+      "out_n": 23
+    },
+    {
+      "m": "2024-09",
+      "ca_ppm": 55.93,
+      "out_ppm": 10.25,
+      "ca_n": 9,
+      "out_n": 21
+    },
+    {
+      "m": "2024-10",
+      "ca_ppm": 23.99,
+      "out_ppm": 13.9,
+      "ca_n": 4,
+      "out_n": 33
+    },
+    {
+      "m": "2024-11",
+      "ca_ppm": 43.67,
+      "out_ppm": 6.95,
+      "ca_n": 8,
+      "out_n": 20
+    },
+    {
+      "m": "2024-12",
+      "ca_ppm": 76.93,
+      "out_ppm": 7.44,
+      "ca_n": 16,
+      "out_n": 27
+    },
+    {
+      "m": "2025-01",
+      "ca_ppm": 7.46,
+      "out_ppm": 7.71,
+      "ca_n": 1,
+      "out_n": 17
+    },
+    {
+      "m": "2025-02",
+      "ca_ppm": 178.96,
+      "out_ppm": 16.72,
+      "ca_n": 24,
+      "out_n": 35
+    },
+    {
+      "m": "2025-03",
+      "ca_ppm": 141.28,
+      "out_ppm": 12.72,
+      "ca_n": 22,
+      "out_n": 30
+    },
+    {
+      "m": "2025-04",
+      "ca_ppm": 163.38,
+      "out_ppm": 13.39,
+      "ca_n": 22,
+      "out_n": 31
+    },
+    {
+      "m": "2025-05",
+      "ca_ppm": 126.84,
+      "out_ppm": 8.71,
+      "ca_n": 19,
+      "out_n": 23
+    },
+    {
+      "m": "2025-06",
+      "ca_ppm": 111.69,
+      "out_ppm": 7.99,
+      "ca_n": 17,
+      "out_n": 21
+    },
+    {
+      "m": "2025-07",
+      "ca_ppm": 154.45,
+      "out_ppm": 9.95,
+      "ca_n": 25,
+      "out_n": 32
+    },
+    {
+      "m": "2025-08",
+      "ca_ppm": 231.96,
+      "out_ppm": 13.63,
+      "ca_n": 38,
+      "out_n": 44
+    },
+    {
+      "m": "2025-09",
+      "ca_ppm": 213.47,
+      "out_ppm": 9.96,
+      "ca_n": 33,
+      "out_n": 33
+    },
+    {
+      "m": "2025-10",
+      "ca_ppm": 88.23,
+      "out_ppm": 4.61,
+      "ca_n": 15,
+      "out_n": 18
+    },
+    {
+      "m": "2025-11",
+      "ca_ppm": 141.16,
+      "out_ppm": 5.29,
+      "ca_n": 25,
+      "out_n": 23
+    },
+    {
+      "m": "2025-12",
+      "ca_ppm": 94.65,
+      "out_ppm": 5.6,
+      "ca_n": 18,
+      "out_n": 28
+    },
+    {
+      "m": "2026-01",
+      "ca_ppm": 162.17,
+      "out_ppm": 5.57,
+      "ca_n": 27,
+      "out_n": 26
+    },
+    {
+      "m": "2026-02",
+      "ca_ppm": 125.67,
+      "out_ppm": 5.79,
+      "ca_n": 21,
+      "out_n": 29
+    },
+    {
+      "m": "2026-03",
+      "ca_ppm": 41.38,
+      "out_ppm": 4.13,
+      "ca_n": 9,
+      "out_n": 26
+    },
+    {
+      "m": "2026-04",
+      "ca_ppm": 92.77,
+      "out_ppm": 7.25,
+      "ca_n": 24,
+      "out_n": 52
+    },
+    {
+      "m": "2026-05",
+      "ca_ppm": 77.86,
+      "out_ppm": 7.11,
+      "ca_n": 25,
+      "out_n": 70
+    },
+    {
+      "m": "2026-06",
+      "ca_ppm": 55.86,
+      "out_ppm": 4.03,
+      "ca_n": 18,
+      "out_n": 49
+    },
+    {
+      "m": "2026-07",
+      "ca_ppm": 55.44,
+      "out_ppm": 3.85,
+      "ca_n": 22,
+      "out_n": 61
+    },
+    {
+      "m": "2026-08",
+      "ca_ppm": 35.11,
+      "out_ppm": 5.26,
+      "ca_n": 10,
+      "out_n": 51
+    }
+  ],
+  "typeCensus": {
+    "n_ca": 52,
+    "n_tpot": 82,
+    "n_outer": 86,
+    "n_total": 168,
+    "types": [
+      {
+        "t": "1",
+        "name": "The Reformer",
+        "ca_n": 7,
+        "ca_pct": 13.5,
+        "tpot_n": 9,
+        "tpot_pct": 11.0,
+        "outer_n": 6,
+        "outer_pct": 7.0
+      },
+      {
+        "t": "2",
+        "name": "The Helper",
+        "ca_n": 0,
+        "ca_pct": 0.0,
+        "tpot_n": 2,
+        "tpot_pct": 2.4,
+        "outer_n": 3,
+        "outer_pct": 3.5
+      },
+      {
+        "t": "3",
+        "name": "The Achiever",
+        "ca_n": 3,
+        "ca_pct": 5.8,
+        "tpot_n": 6,
+        "tpot_pct": 7.3,
+        "outer_n": 11,
+        "outer_pct": 12.8
+      },
+      {
+        "t": "4",
+        "name": "The Individualist",
+        "ca_n": 11,
+        "ca_pct": 21.2,
+        "tpot_n": 19,
+        "tpot_pct": 23.2,
+        "outer_n": 20,
+        "outer_pct": 23.3
+      },
+      {
+        "t": "5",
+        "name": "The Investigator",
+        "ca_n": 12,
+        "ca_pct": 23.1,
+        "tpot_n": 16,
+        "tpot_pct": 19.5,
+        "outer_n": 11,
+        "outer_pct": 12.8
+      },
+      {
+        "t": "6",
+        "name": "The Loyalist",
+        "ca_n": 4,
+        "ca_pct": 7.7,
+        "tpot_n": 6,
+        "tpot_pct": 7.3,
+        "outer_n": 1,
+        "outer_pct": 1.2
+      },
+      {
+        "t": "7",
+        "name": "The Enthusiast",
+        "ca_n": 4,
+        "ca_pct": 7.7,
+        "tpot_n": 8,
+        "tpot_pct": 9.8,
+        "outer_n": 12,
+        "outer_pct": 14.0
+      },
+      {
+        "t": "8",
+        "name": "The Challenger",
+        "ca_n": 4,
+        "ca_pct": 7.7,
+        "tpot_n": 7,
+        "tpot_pct": 8.5,
+        "outer_n": 13,
+        "outer_pct": 15.1
+      },
+      {
+        "t": "9",
+        "name": "The Peacemaker",
+        "ca_n": 7,
+        "ca_pct": 13.5,
+        "tpot_n": 9,
+        "tpot_pct": 11.0,
+        "outer_n": 9,
+        "outer_pct": 10.5
+      }
+    ],
+    "top_wings_tpot": [
+      [
+        "5w4",
+        7
+      ],
+      [
+        "4w5",
+        7
+      ],
+      [
+        "7w8",
+        5
+      ],
+      [
+        "3w2",
+        3
+      ],
+      [
+        "3w4",
+        2
+      ],
+      [
+        "4w3",
+        2
+      ],
+      [
+        "1w2",
+        2
+      ],
+      [
+        "9w8",
+        2
+      ],
+      [
+        "9w1",
+        2
+      ],
+      [
+        "1w9",
+        2
+      ]
+    ],
+    "top_wings_outer": [
+      [
+        "4w5",
+        7
+      ],
+      [
+        "5w4",
+        5
+      ],
+      [
+        "8w7",
+        4
+      ],
+      [
+        "3w2",
+        2
+      ],
+      [
+        "5w6",
+        2
+      ],
+      [
+        "2w1",
+        2
+      ],
+      [
+        "4w3",
+        2
+      ],
+      [
+        "1w2",
+        1
+      ],
+      [
+        "3w4",
+        1
+      ],
+      [
+        "6w7",
+        1
+      ]
+    ]
+  },
+  "pinAvatars": {
+    "lisatomic5": "https://pbs.twimg.com/profile_images/1595685579097718784/aG6ku1ME_normal.jpg",
+    "goblinodds": "https://pbs.twimg.com/profile_images/2131639002880987138/gSO3khMT_normal.jpg",
+    "morphenius": "https://pbs.twimg.com/profile_images/2011525603380641807/GKxEerx3_normal.jpg",
+    "m_ashcroft": "https://pbs.twimg.com/profile_images/2123120995548413952/6cFMzwff_normal.jpg",
+    "catehall": "https://pbs.twimg.com/profile_images/1690081720618586112/2CmM7bgO_normal.jpg",
+    "eshear": "https://pbs.twimg.com/profile_images/1638646637710147584/odiqsmwE_normal.jpg",
+    "liquidprismata": "https://pbs.twimg.com/profile_images/2004935933246799872/ESct-gK9_normal.jpg",
+    "karpathy": "https://pbs.twimg.com/profile_images/1296667294148382721/9Pr6XrPB_normal.jpg"
+  },
+  "featuredTweets": [
+    {
+      "era": "e1",
+      "extra": false,
+      "caption": "Why TPOT preferred Enneagram over MBTI (Oct 2019)",
+      "caReplies": 0,
+      "tweet": {
+        "id": "1185460314797510656",
+        "accountId": "1016470827775086592",
+        "username": "QiaochuYuan",
+        "name": "QC",
+        "avatar": "https://pbs.twimg.com/profile_images/1746687266947555328/OIMkOG55_normal.jpg",
+        "text": "@hsiaobrandon i've never seen anyone present MBTI in a way that is compatible with the existence of developmental stages and that's super annoying. by contrast the enneagram institute website basically lays out developmental paths for each enneatype and that's dope",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2019-10-19T07:38:58Z",
+        "likes": 2,
+        "rts": 0,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e1",
+      "extra": false,
+      "caption": "First post-rat wave — same day as the Sep 2020 survey",
+      "caReplies": 2,
+      "tweet": {
+        "id": "1309631508068605962",
+        "accountId": "112212512",
+        "username": "xuenay",
+        "name": "Kaj Sotala",
+        "avatar": "https://pbs.twimg.com/profile_images/1464142459684937732/B4SRFG50_normal.jpg",
+        "text": "We need a study of how Enneagram correlates with Big5 correlates with Myers-Briggs correlates with Harry Potter houses correlates with MtG lands correlates with Which Emoticon Are You correlates with Dark Triad correlates with your D&D class correlates with Star Wars or Star Trek",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2020-09-25T23:10:57Z",
+        "likes": 54,
+        "rts": 0,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e1",
+      "extra": true,
+      "caption": "Early rationalist skepticism (Jan 2019)",
+      "caReplies": 1,
+      "tweet": {
+        "id": "1084550225992155137",
+        "accountId": "795885295",
+        "username": "Aella_Girl",
+        "name": "Aella",
+        "avatar": "https://pbs.twimg.com/profile_images/1908328831485669376/Jo1ipjZJ_normal.jpg",
+        "text": "this is like infinitely better than Enneagram, by the way, which as far as I can tell is basically some guy stumbled on some mystic traditions and was like, \"I'M GOING TO SHOVE PERSONALITIES INTO THESE ARBITRARILY CHOSEN BINS\". \nI sorta hate Enneagram.",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2019-01-13T20:38:18Z",
+        "likes": 34,
+        "rts": 0,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e1",
+      "extra": true,
+      "caption": "Diagnosing the grey tribe as Type 5 (Jun 2020)",
+      "caReplies": 1,
+      "tweet": {
+        "id": "1274235792941072384",
+        "accountId": "1163743742764998658",
+        "username": "nosilverv",
+        "name": "Guy",
+        "avatar": "https://pbs.twimg.com/profile_images/2132208490676420609/vduEHydu_normal.png",
+        "text": "Grey tribe is enneagram 5. Exit the world and amass knowledge so you might feel control. This is why cannot instantiate a political vision or see themselves as a group - literally individuals outside the world, psychologically. Also via this the analyticity. 2/3",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2020-06-20T07:01:01Z",
+        "likes": 24,
+        "rts": 0,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e2",
+      "extra": false,
+      "caption": "Trough mockery — 16 archive members replied",
+      "caReplies": 16,
+      "tweet": {
+        "id": "1379493380539871234",
+        "accountId": "881192533056827392",
+        "username": "goblinodds",
+        "name": "𝖜𝖔𝖒𝖇𝖑𝖊 𝖜𝖎𝖙𝖍𝖔𝖚𝖙 𝖆 𝖈𝖆𝖚𝖘𝖊",
+        "avatar": "https://pbs.twimg.com/profile_images/2131639002880987138/gSO3khMT_normal.jpg",
+        "text": "\"IQ doesnt matter\" but i see u all poasting MBTI, enneagrams, natal charts\n\npoast IQ cowards https://t.co/SUrSQRiwNB",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2021-04-06T17:57:06Z",
+        "likes": 261,
+        "rts": 28,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e2",
+      "extra": false,
+      "caption": "Spotting the rationalist-meets-woo crossover early",
+      "caReplies": 1,
+      "tweet": {
+        "id": "1505410063288225799",
+        "accountId": "161751748",
+        "username": "myhandle",
+        "name": "Jakeup",
+        "avatar": "https://pbs.twimg.com/profile_images/1798207457782620160/SNrhZejy_normal.jpg",
+        "text": "if you hang out with rationalists you notice that they often don't get along with normies, but do get along splendidly with people who are into meditation and psychedelics, or even more woo things like chakras and enneagram etc. isn't this surprising? https://t.co/JOcsJtrGQi",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2022-03-20T05:05:02Z",
+        "likes": 71,
+        "rts": 1,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e2",
+      "extra": true,
+      "caption": "Meta-parodying personality test culture (May 2021)",
+      "caReplies": 0,
+      "tweet": {
+        "id": "1389299393103286281",
+        "accountId": "112212512",
+        "username": "xuenay",
+        "name": "Kaj Sotala",
+        "avatar": "https://pbs.twimg.com/profile_images/1464142459684937732/B4SRFG50_normal.jpg",
+        "text": "A personality test that tests how strongly your results on other personality tests describe you\n\n\"I'm pretty strongly my Hogwarts house, somewhat my Enneagram number and somewhat my Big5 score, and my MBTI type doesn't really usefully describe me at all\"",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2021-05-03T19:22:41Z",
+        "likes": 34,
+        "rts": 0,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e2",
+      "extra": true,
+      "caption": "Quiz on the surface, mandala underneath (Dec 2022)",
+      "caReplies": 1,
+      "tweet": {
+        "id": "1607260314772406272",
+        "accountId": "1089644895076261889",
+        "username": "qorprate",
+        "name": "snav",
+        "avatar": "https://pbs.twimg.com/profile_images/1586917141814689792/1xRW8h0X_normal.jpg",
+        "text": "it needs to be easy enough to be abused by people with no interest in learning it (e.g. sun signs, MBTI, enneagram) (and therefore should have a \"quiz\" version) but also rich enough to let you stare at it mandala style until insights emerge",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2022-12-26T06:21:35Z",
+        "likes": 39,
+        "rts": 0,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e3",
+      "extra": false,
+      "caption": "The 2023 ego-glitch reframing that kickstarted Wave 2",
+      "caReplies": 2,
+      "tweet": {
+        "id": "1678763849858834433",
+        "accountId": "942914502",
+        "username": "Morphenius",
+        "name": "Michael Smith",
+        "avatar": "https://pbs.twimg.com/profile_images/2011525603380641807/GKxEerx3_normal.jpg",
+        "text": "I often summarize the Enneagram as \"In which of these nine ways are YOU most fµcked up?\"\n\nBut we all have all 9 glitches. The interesting thing is learning to see them all & see a way out.\n\nI'll sketch an outline of this in a thread. 🧵👇",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2023-07-11T13:51:06Z",
+        "likes": 74,
+        "rts": 2,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e3",
+      "extra": false,
+      "caption": "Amplifying Cate Hall’s May 2024 “Useful Fictions” essay",
+      "caReplies": 0,
+      "tweet": {
+        "id": "1793801861931135288",
+        "accountId": "905201",
+        "username": "eshear",
+        "name": "Emmett Shear",
+        "avatar": "https://pbs.twimg.com/profile_images/1638646637710147584/odiqsmwE_normal.jpg",
+        "text": "If you’ve been curious why ppl who aren’t normally into personality tests seem to get excited about Enneagram this essay is a good extended introduction as to why.",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2024-05-24T00:31:05Z",
+        "likes": 203,
+        "rts": 5,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e3",
+      "extra": true,
+      "caption": "Discovering Type 9 disintegration (Oct 2023)",
+      "caReplies": 2,
+      "tweet": {
+        "id": "1713827646834930136",
+        "accountId": "22151118",
+        "username": "m_ashcroft",
+        "name": "Michael Ashcroft",
+        "avatar": "https://pbs.twimg.com/profile_images/2123120995548413952/6cFMzwff_normal.jpg",
+        "text": "I'm in equal measure infuriated and relieved to discover that I am indeed an Enneagram Type 9 and, further, that I have been disintegrating over the last couple of years in all the ways that a Type 9 would be expected to disintegrate\n\nI'll collect observations here I think",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2023-10-16T08:02:07Z",
+        "likes": 111,
+        "rts": 2,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e3",
+      "extra": true,
+      "caption": "Polling whether TPOT is mostly 4s and 5s (Sep 2024)",
+      "caReplies": 7,
+      "tweet": {
+        "id": "1836878953346167187",
+        "accountId": "1294737900236681223",
+        "username": "aliceisplaying",
+        "name": "alice",
+        "avatar": "https://pbs.twimg.com/profile_images/1937244695496630272/SvXD1I_U_normal.png",
+        "text": "if you're tpot or tpot-adjacent, is your enneagram number 4 or 5?(if you don't know it, info in the next post)",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2024-09-19T21:24:04Z",
+        "likes": 44,
+        "rts": 5,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e4",
+      "extra": false,
+      "caption": "Most-liked Enneagram tweet in Community Archive",
+      "caReplies": 7,
+      "tweet": {
+        "id": "1900553810583367860",
+        "accountId": "161751748",
+        "username": "myhandle",
+        "name": "Jakeup",
+        "avatar": "https://pbs.twimg.com/profile_images/1798207457782620160/SNrhZejy_normal.jpg",
+        "text": "girls love to classify people: zodiac, Hogwarts houses, enneagram, attachment styles\n\nguys love to measure people: IQ, ELO, twitter followers, points per game",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2025-03-14T14:25:13Z",
+        "likes": 4344,
+        "rts": 160,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e4",
+      "extra": false,
+      "caption": "Mature TPOT lens: a structured container for otherness",
+      "caReplies": 1,
+      "tweet": {
+        "id": "1965546314223243269",
+        "accountId": "1089644895076261889",
+        "username": "qorprate",
+        "name": "snav",
+        "avatar": "https://pbs.twimg.com/profile_images/1586917141814689792/1xRW8h0X_normal.jpg",
+        "text": "when it comes to \"systems of the soul\" like MBTI, Enneagram, natal astrology, the element of narcissistic recognition is overemphasized\n\nthe real value is in the structured container to interact with *otherness*, ways people aren't like you, reasons your experience doesn't apply",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2025-09-09T22:42:14Z",
+        "likes": 100,
+        "rts": 10,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e4",
+      "extra": true,
+      "caption": "Why people fall in love with one typology over others (Apr 2025)",
+      "caReplies": 0,
+      "tweet": {
+        "id": "1914151158706589821",
+        "accountId": "1223231444429856769",
+        "username": "the_wilderless",
+        "name": "RK•CT",
+        "avatar": "https://pbs.twimg.com/profile_images/2127805095311978496/ini9XdmO_normal.jpg",
+        "text": "pro tip: when someone loves one personality typology above the others (enneagram, HD, MBTI, attachment stuff, etc),\n\nit means the description of their type there feels most salient & resonant to them, more than their types in other systems; you learn a lot about them from this",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2025-04-21T02:56:14Z",
+        "likes": 110,
+        "rts": 3,
+        "communityAuthored": true
+      }
+    },
+    {
+      "era": "e4",
+      "extra": true,
+      "caption": "Enneagram as ambient TPOT philosophy banter (Aug 2025)",
+      "caReplies": 3,
+      "tweet": {
+        "id": "1959404112635724273",
+        "accountId": "1294737900236681223",
+        "username": "aliceisplaying",
+        "name": "alice",
+        "avatar": "https://pbs.twimg.com/profile_images/1937244695496630272/SvXD1I_U_normal.png",
+        "text": "\"does a baby have qualia\" cute. that's a question for babies. \"at what age does someone get an enneagram number\" now we're talking",
+        "observedAt": "2026-08-24T00:00:00Z",
+        "createdAt": "2025-08-23T23:55:19Z",
+        "likes": 84,
+        "rts": 1,
+        "communityAuthored": true
+      }
+    }
+  ]
+}

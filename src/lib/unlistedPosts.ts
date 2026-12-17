@@ -22,6 +22,21 @@ export interface UnlistedPost {
  */
 export const UNLISTED_POSTS: UnlistedPost[] = [
   {
+    slug: 'enneagram-trends',
+    href: '/unlisted/enneagram-trends',
+    title: 'The Enneagram in TPOT: Volume, Eras & Key Voices',
+    summary:
+      'A short visual look at how the Enneagram faded outside TPOT after 2020 yet caught a second wind inside Community Archive—evolving across four distinct eras from typology bridge to ego-glitch map to LLM shorthand.',
+    createdAt: '2026-12-17',
+    epistemicLabel: 'AI-assisted exploratory note',
+    epistemicNote:
+      "This is a quick exploratory report made with AI assistance from Community Archive and local one-hop data (through August 2026). It's shared by direct link as a conversation starter—treat the era framing and aggregate trends as directional rather than definitive.",
+    modelLabel: 'Antigravity',
+    promptContext:
+      'Prompted by friends (Doro & crew) asking how popular the Enneagram has been over time in CA and who popularized it',
+    tags: ['TPOT', 'enneagram', 'trends', 'interactive'],
+  },
+  {
     slug: 'tpot-contemplative-waves',
     href: '/unlisted/tpot-contemplative-waves',
     title: 'The Contemplative Empires of TPOT (2019–2026)',

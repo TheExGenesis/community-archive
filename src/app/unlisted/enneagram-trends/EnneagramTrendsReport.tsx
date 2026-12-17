@@ -10,28 +10,26 @@ import rawData from './data.json'
 
 interface MonthlyRow {
   m: string
-  all_n: number
-  ca_n: number
-  ca_no_lp_n: number
-  out_n: number
-  out_no_hp_n: number
-  ca_au: number
   ca_ppm: number
-  ca_no_lp_ppm: number
   out_ppm: number
-  out_no_hp_ppm: number
+  ca_n: number
+  out_n: number
 }
 
-interface BenchmarkRow {
-  key: string
-  label: string
-  tot_ca: number
-  ca_share: number
-  overidx: number
+interface TypeRow {
+  t: string
+  name: string
+  ca_n: number
+  ca_pct: number
+  tpot_n: number
+  tpot_pct: number
+  outer_n: number
+  outer_pct: number
 }
 
 interface FeaturedTweetItem {
   era: 'e1' | 'e2' | 'e3' | 'e4'
+  extra?: boolean
   caption: string
   caReplies: number
   tweet: PortalTweet
@@ -39,7 +37,13 @@ interface FeaturedTweetItem {
 
 const DATA = rawData as unknown as {
   monthly: MonthlyRow[]
-  benchmarks: BenchmarkRow[]
+  typeCensus: {
+    n_ca: number
+    n_tpot: number
+    n_outer: number
+    types: TypeRow[]
+  }
+  pinAvatars: Record<string, string>
   featuredTweets: FeaturedTweetItem[]
 }
 
@@ -82,24 +86,58 @@ const ERA_BANDS = [
   },
 ] as const
 
-const PINS = [
-  { m: '2020-09', label: "Sep '20: post-rat survey", ly: 39, anchor: 'end' as const },
-  { m: '2021-04', label: "Apr '21: @goblinodds", ly: 54, anchor: 'start' as const },
-  { m: '2023-10', label: "Fall '23: Morphenius / Ashcroft", ly: 69, anchor: 'end' as const },
-  { m: '2024-05', label: "May '24: Cate Hall + @eshear", ly: 39, anchor: 'middle' as const },
-  { m: '2025-08', label: "Aug '25: CA peak", ly: 69, anchor: 'start' as const },
-  { m: '2026-04', label: "Apr '26: LLMs & Grok", ly: 54, anchor: 'end' as const },
-]
+interface PinSpec {
+  m: string
+  label: string
+  ly: number
+  align: 'left' | 'right' | 'center'
+  handles: string[]
+}
 
-const BENCH_ORDER = [
-  'aoa',
-  'ifs',
-  'jhanas',
-  'enneagram',
-  'attachment',
-  'mbti',
-  'big5',
-  'astrology',
+// 3 generous vertical rows (ly = 42, 63, 84) so avatar + text labels never collide
+const PINS: PinSpec[] = [
+  {
+    m: '2020-09',
+    label: "Sep '20: @lisatomic5",
+    ly: 42,
+    align: 'right',
+    handles: ['lisatomic5'],
+  },
+  {
+    m: '2021-04',
+    label: "Apr '21: @goblinodds",
+    ly: 63,
+    align: 'left',
+    handles: ['goblinodds'],
+  },
+  {
+    m: '2023-10',
+    label: "Fall '23: Morphenius & Ashcroft",
+    ly: 84,
+    align: 'right',
+    handles: ['morphenius', 'm_ashcroft'],
+  },
+  {
+    m: '2024-05',
+    label: "May '24: Cate Hall & @eshear",
+    ly: 42,
+    align: 'center',
+    handles: ['catehall', 'eshear'],
+  },
+  {
+    m: '2025-08',
+    label: "Aug '25: @liquidprismata",
+    ly: 84,
+    align: 'center',
+    handles: ['liquidprismata'],
+  },
+  {
+    m: '2026-04',
+    label: "Apr '26: @karpathy / LLMs",
+    ly: 63,
+    align: 'right',
+    handles: ['karpathy'],
+  },
 ]
 
 const ERAS = [
@@ -145,6 +183,20 @@ const ERAS = [
   },
 ]
 
+// Clockwise Enneagram wheel order starting at 12 o'clock (Type 9 at top)
+const WHEEL_ORDER = ['9', '1', '2', '3', '4', '5', '6', '7', '8']
+const SHORT_NAMES: Record<string, string> = {
+  '1': 'Reformer',
+  '2': 'Helper',
+  '3': 'Achiever',
+  '4': 'Individualist',
+  '5': 'Investigator',
+  '6': 'Loyalist',
+  '7': 'Enthusiast',
+  '8': 'Challenger',
+  '9': 'Peacemaker',
+}
+
 function rolling3(arr: number[]): number[] {
   return arr.map((_, i) => {
     let s = 0
@@ -163,49 +215,40 @@ export default function EnneagramTrendsReport() {
   useEffect(() => setMounted(true), [])
   const isDark = mounted && resolvedTheme === 'dark'
 
-  const [chartMode, setChartMode] = useState<'rate' | 'raw'>('rate')
-  const [exclSuper, setExclSuper] = useState(false)
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const [hoverType, setHoverType] = useState<string | null>(null)
 
   const M = DATA.monthly
   const idxOf = (ym: string) => M.findIndex((r) => r.m === ym)
 
   const series = useMemo(() => {
-    const caRaw = M.map((r) => (exclSuper ? r.ca_no_lp_ppm : r.ca_ppm))
-    const outRaw = M.map((r) => (exclSuper ? r.out_no_hp_ppm : r.out_ppm))
+    const caRaw = M.map((r) => r.ca_ppm)
+    const outRaw = M.map((r) => r.out_ppm)
     return {
       caRaw,
       outRaw,
       caSm: rolling3(caRaw),
       outSm: rolling3(outRaw),
     }
-  }, [M, exclSuper])
+  }, [M])
 
-  const benchmarksOrdered = useMemo(() => {
-    const map = new Map(DATA.benchmarks.map((b) => [b.key, b]))
-    return BENCH_ORDER.map((k) => map.get(k)).filter(
-      (x): x is BenchmarkRow => Boolean(x),
-    )
-  }, [])
+  const typeMap = useMemo(
+    () => new Map(DATA.typeCensus.types.map((t) => [t.t, t])),
+    [],
+  )
 
-  // Chart geometry
+  // Figure 1 geometry
   const W = 960
-  const H = 370
+  const H = 385
   const ml = 46
   const mr = 16
-  const mt = 82
+  const mt = 98
   const mb = 32
   const pw = W - ml - mr
   const ph = H - mt - mb
   const xOf = (i: number) => ml + (i / Math.max(1, M.length - 1)) * pw
-
-  const maxY = chartMode === 'raw' ? 100 : exclSuper ? 180 : 220
-  const yTicks =
-    chartMode === 'raw'
-      ? [0, 25, 50, 75, 100]
-      : exclSuper
-        ? [0, 45, 90, 135, 180]
-        : [0, 55, 110, 165, 220]
+  const maxY = 220
+  const yTicks = [0, 55, 110, 165, 220]
 
   const cTpot = isDark ? '#3EC3B1' : '#0D8A7D'
   const cOuter = isDark ? '#EC7A54' : '#C95B34'
@@ -223,6 +266,45 @@ export default function EnneagramTrendsReport() {
     .join(' ')
 
   const hovered = hoverIdx !== null ? M[hoverIdx] : null
+
+  // Enneagram radial plot geometry (360 x 340)
+  const RW = 360
+  const RH = 340
+  const rcx = 180
+  const rcy = 172
+  const maxR = 114
+  const maxPct = 26 // outer ring = 26%
+
+  const angleOf = (typeNum: string) => {
+    const idx = WHEEL_ORDER.indexOf(typeNum)
+    return (-Math.PI / 2) + (idx * 2 * Math.PI) / 9
+  }
+  const polarPt = (typeNum: string, radius: number) => {
+    const a = angleOf(typeNum)
+    return [rcx + radius * Math.cos(a), rcy + radius * Math.sin(a)] as const
+  }
+
+  const caPolyPts = WHEEL_ORDER.map((t) => {
+    const pct = typeMap.get(t)?.ca_pct ?? 0
+    const [x, y] = polarPt(t, (Math.min(maxPct, pct) / maxPct) * maxR)
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  }).join(' ')
+
+  const outerPolyPts = WHEEL_ORDER.map((t) => {
+    const pct = typeMap.get(t)?.outer_pct ?? 0
+    const [x, y] = polarPt(t, (Math.min(maxPct, pct) / maxPct) * maxR)
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  }).join(' ')
+
+  // Iconic Enneagram inner geometry: triangle (9-3-6) + hexad (1-4-2-8-5-7-1)
+  const triPts = ['9', '3', '6']
+    .map((t) => polarPt(t, maxR).map((n) => n.toFixed(1)).join(','))
+    .join(' ')
+  const hexadPts = ['1', '4', '2', '8', '5', '7', '1']
+    .map((t) => polarPt(t, maxR).map((n) => n.toFixed(1)).join(','))
+    .join(' ')
+
+  const hoveredTypeRow = hoverType ? typeMap.get(hoverType) : null
 
   return (
     <article className="mt-5 space-y-7">
@@ -272,13 +354,12 @@ export default function EnneagramTrendsReport() {
               2 · Treated Like Inner Tech
             </div>
             <div className="text-[17px] font-bold leading-snug text-zinc-900 dark:text-zinc-50">
-              Roughly 8× denser in CA
+              Over-indexed ~8× in CA
             </div>
             <p className={`text-[13px] leading-relaxed ${BODY}`}>
-              It’s the only personality typology that clusters with{' '}
-              <strong>IFS</strong> and <strong>Jhanas</strong> instead of MBTI
-              or astrology—beating Myers-Briggs inside CA, with nearly half of
-              all mentions coming from Meditation and Vibecamp.
+              Enneagram over-indexes ~8× in Community Archive—closer to Jhanas,
+              IFS, and Art of Accomplishment (~15×) than to other personality
+              typologies like MBTI or astrology (~2×).
             </p>
           </div>
 
@@ -301,54 +382,15 @@ export default function EnneagramTrendsReport() {
         </div>
       </header>
 
-      {/* Centerpiece Volume & Eras Diagram */}
+      {/* Figure 1: Clean Single Rate-per-Million Volume & Eras Diagram with Avatars */}
       <section className={`${CARD} space-y-3 p-5`}>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <div className={`font-mono text-[11px] uppercase tracking-[0.07em] ${MUTED}`}>
-              Figure 1 · Volume &amp; Phase Shifts
-            </div>
-            <h2 className="mt-0.5 text-xl font-bold text-zinc-900 dark:text-zinc-50">
-              How Enneagram chatter diverged inside vs. outside Community Archive
-            </h2>
+        <div>
+          <div className={`font-mono text-[11px] uppercase tracking-[0.07em] ${MUTED}`}>
+            Figure 1 · Volume &amp; Phase Shifts (tweets per million, 3-month rolling average)
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100/90 p-0.5 text-xs dark:border-zinc-700 dark:bg-zinc-800/80">
-              <button
-                type="button"
-                onClick={() => setChartMode('rate')}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
-                  chartMode === 'rate'
-                    ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-50'
-                    : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
-                }`}
-              >
-                Share of tweets
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartMode('raw')}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
-                  chartMode === 'raw'
-                    ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-50'
-                    : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
-                }`}
-              >
-                Raw monthly volume
-              </button>
-            </div>
-
-            <label className="inline-flex cursor-pointer select-none items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100/80 px-2.5 py-1 font-mono text-[11.5px] text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
-              <input
-                type="checkbox"
-                checked={exclSuper}
-                onChange={(e) => setExclSuper(e.target.checked)}
-                className="accent-[#0D8A7D]"
-              />
-              <span>Exclude top 2 super-posters</span>
-            </label>
-          </div>
+          <h2 className="mt-0.5 text-xl font-bold text-zinc-900 dark:text-zinc-50">
+            How Enneagram chatter diverged inside vs. outside Community Archive
+          </h2>
         </div>
 
         {/* Legend + Hover Readout */}
@@ -359,23 +401,19 @@ export default function EnneagramTrendsReport() {
                 className="inline-block h-2.5 w-2.5 rounded-sm"
                 style={{ backgroundColor: cTpot }}
               />
-              Community Archive{exclSuper ? ' (excl. @liquidprismata)' : ''}
+              Community Archive
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="inline-block h-2.5 w-2.5 rounded-sm"
-                style={{
-                  backgroundColor: chartMode === 'raw' ? '#94A3B8' : cOuter,
-                }}
+                style={{ backgroundColor: cOuter }}
               />
-              Wider 1-hop network{exclSuper ? ' (excl. @HeidiPriebe1)' : ''}
+              Wider 1-hop network
             </span>
           </div>
           <div className={`font-mono text-[11.5px] ${MUTED}`}>
             {hovered && hoverIdx !== null
-              ? chartMode === 'raw'
-                ? `${hovered.m}: ${exclSuper ? hovered.ca_no_lp_n : hovered.ca_n} CA · ${exclSuper ? hovered.out_no_hp_n : hovered.out_n} wider network`
-                : `${hovered.m}: CA ${series.caRaw[hoverIdx].toFixed(0)}/M · Wider ${series.outRaw[hoverIdx].toFixed(0)}/M`
+              ? `${hovered.m}: CA ${series.caRaw[hoverIdx].toFixed(0)}/M · Wider ${series.outRaw[hoverIdx].toFixed(0)}/M`
               : 'Hover chart for monthly detail'}
           </div>
         </div>
@@ -384,11 +422,38 @@ export default function EnneagramTrendsReport() {
         <div className="w-full overflow-x-auto">
           <svg
             viewBox={`0 0 ${W} ${H}`}
-            className="block h-auto w-full min-w-[640px]"
+            className="block h-auto w-full min-w-[660px]"
             role="img"
-            aria-label="Enneagram volume and four eras chart"
+            aria-label="Enneagram rate per million and four eras chart"
             onMouseLeave={() => setHoverIdx(null)}
           >
+            <defs>
+              {PINS.flatMap((p) =>
+                p.handles.map((h, hi) => {
+                  const mi = idxOf(p.m)
+                  if (mi < 0) return null
+                  const x = xOf(mi)
+                  const avSize = 15
+                  const avStep = 13
+                  const textApproxW = p.label.length * 6.3
+                  const avBlockW = p.handles.length * avStep + 4
+                  const totalW = avBlockW + textApproxW
+                  let startX = x
+                  if (p.align === 'right') startX = Math.min(W - mr, x + 8) - totalW
+                  else if (p.align === 'center') startX = x - totalW / 2
+                  else startX = Math.max(ml, x - 6)
+                  startX = Math.max(ml, Math.min(W - mr - totalW, startX))
+                  const cx = startX + hi * avStep + avSize / 2
+                  const cy = p.ly - 4
+                  return (
+                    <clipPath key={`clip-${p.m}-${h}`} id={`clip-${p.m}-${h}`}>
+                      <circle cx={cx} cy={cy} r={avSize / 2} />
+                    </clipPath>
+                  )
+                }),
+              )}
+            </defs>
+
             {/* Shaded Era Bands */}
             {ERA_BANDS.map((b) => {
               const i0 = Math.max(0, idxOf(b.m0))
@@ -471,214 +536,363 @@ export default function EnneagramTrendsReport() {
               ) : null,
             )}
 
-            {/* Chart Body */}
-            {chartMode === 'raw' ? (
-              M.map((r, i) => {
-                const ca = exclSuper ? r.ca_no_lp_n : r.ca_n
-                const out = exclSuper ? r.out_no_hp_n : r.out_n
-                const bw = Math.max(4, pw / M.length - 1.6)
-                const x = xOf(i) - bw / 2
-                const hCa = (ca / maxY) * ph
-                const hOut = (out / maxY) * ph
-                return (
-                  <g
-                    key={r.m}
-                    style={{ cursor: 'pointer' }}
-                    onMouseEnter={() => setHoverIdx(i)}
-                  >
-                    <rect
-                      x={x}
-                      y={mt + ph - hCa - hOut}
-                      width={bw}
-                      height={Math.max(0, hOut)}
-                      fill="#94A3B8"
-                      opacity={0.62}
-                      rx={1}
-                    />
-                    <rect
-                      x={x}
-                      y={mt + ph - hCa}
-                      width={bw}
-                      height={Math.max(0, hCa)}
-                      fill={cTpot}
-                      rx={1}
-                    />
-                  </g>
-                )
-              })
-            ) : (
-              <>
-                <polygon
-                  points={`${ml},${mt + ph} ${ptsCa} ${xOf(M.length - 1)},${mt + ph}`}
-                  fill={cTpot}
-                  opacity={0.11}
-                />
-                <polyline
-                  fill="none"
-                  stroke={cTpot}
-                  strokeWidth={2.8}
-                  points={ptsCa}
-                  strokeLinejoin="round"
-                />
-                <polyline
-                  fill="none"
-                  stroke={cOuter}
-                  strokeWidth={2.1}
-                  points={ptsOut}
-                  strokeLinejoin="round"
-                />
+            {/* Curves */}
+            <polygon
+              points={`${ml},${mt + ph} ${ptsCa} ${xOf(M.length - 1)},${mt + ph}`}
+              fill={cTpot}
+              opacity={0.11}
+            />
+            <polyline
+              fill="none"
+              stroke={cTpot}
+              strokeWidth={2.8}
+              points={ptsCa}
+              strokeLinejoin="round"
+            />
+            <polyline
+              fill="none"
+              stroke={cOuter}
+              strokeWidth={2.1}
+              points={ptsOut}
+              strokeLinejoin="round"
+            />
 
-                {/* Non-overlapping Phase-Shift Pins */}
-                {PINS.map((p) => {
-                  const mi = idxOf(p.m)
-                  if (mi < 0) return null
-                  const x = xOf(mi)
-                  const y =
-                    mt + ph - (Math.min(maxY, series.caSm[mi]) / maxY) * ph
-                  const tx =
-                    p.anchor === 'end'
-                      ? Math.min(W - mr, x + 8)
-                      : p.anchor === 'start'
-                        ? Math.max(ml, x - 6)
-                        : x
-                  return (
-                    <g key={p.m}>
-                      <line
-                        x1={x}
-                        x2={x}
-                        y1={y - 5}
-                        y2={p.ly + 4}
-                        stroke={cMuted}
-                        strokeWidth={0.9}
-                        strokeDasharray="2,2"
-                        opacity={0.75}
-                      />
-                      <circle
-                        cx={x}
-                        cy={y}
-                        r={3.8}
-                        fill={cTpot}
-                        stroke={cSurf}
-                        strokeWidth={1.5}
-                      />
-                      <text
-                        x={tx}
-                        y={p.ly}
-                        textAnchor={p.anchor}
-                        fill={cInk}
-                        fontSize={10.5}
-                        fontFamily="var(--font-mono), ui-monospace, monospace"
-                        fontWeight={500}
-                      >
-                        {p.label}
-                      </text>
-                    </g>
-                  )
-                })}
+            {/* Phase-Shift Pins with Tiny Circular Avatars */}
+            {PINS.map((p) => {
+              const mi = idxOf(p.m)
+              if (mi < 0) return null
+              const x = xOf(mi)
+              const y = mt + ph - (Math.min(maxY, series.caSm[mi]) / maxY) * ph
+              const avSize = 15
+              const avStep = 13
+              const textApproxW = p.label.length * 6.3
+              const avBlockW = p.handles.length * avStep + 4
+              const totalW = avBlockW + textApproxW
+              let startX = x
+              if (p.align === 'right') startX = Math.min(W - mr, x + 8) - totalW
+              else if (p.align === 'center') startX = x - totalW / 2
+              else startX = Math.max(ml, x - 6)
+              startX = Math.max(ml, Math.min(W - mr - totalW, startX))
 
-                {/* Hover vertical indicator & hit strips */}
-                {hoverIdx !== null && (
+              const textX = startX + avBlockW + 2
+              const avCenterY = p.ly - 4
+
+              return (
+                <g key={p.m}>
                   <line
-                    x1={xOf(hoverIdx)}
-                    x2={xOf(hoverIdx)}
-                    y1={mt}
-                    y2={mt + ph}
+                    x1={x}
+                    x2={x}
+                    y1={y - 5}
+                    y2={p.ly + 6}
                     stroke={cMuted}
-                    strokeWidth={1}
-                    opacity={0.45}
+                    strokeWidth={0.9}
+                    strokeDasharray="2,2"
+                    opacity={0.72}
                   />
-                )}
-                {M.map((r, i) => (
-                  <rect
-                    key={r.m}
-                    x={xOf(i) - 4}
-                    y={mt}
-                    width={9}
-                    height={ph}
-                    fill="transparent"
-                    style={{ cursor: 'crosshair' }}
-                    onMouseEnter={() => setHoverIdx(i)}
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r={3.8}
+                    fill={cTpot}
+                    stroke={cSurf}
+                    strokeWidth={1.5}
                   />
-                ))}
-              </>
+                  {p.handles.map((h, hi) => {
+                    const url = DATA.pinAvatars[h]
+                    const cx = startX + hi * avStep + avSize / 2
+                    return (
+                      <g key={h}>
+                        {url ? (
+                          <image
+                            href={url}
+                            x={cx - avSize / 2}
+                            y={avCenterY - avSize / 2}
+                            width={avSize}
+                            height={avSize}
+                            clipPath={`url(#clip-${p.m}-${h})`}
+                            preserveAspectRatio="xMidYMid slice"
+                          />
+                        ) : (
+                          <circle
+                            cx={cx}
+                            cy={avCenterY}
+                            r={avSize / 2}
+                            fill={cTpot}
+                          />
+                        )}
+                        <circle
+                          cx={cx}
+                          cy={avCenterY}
+                          r={avSize / 2}
+                          fill="none"
+                          stroke={cSurf}
+                          strokeWidth={1.2}
+                        />
+                      </g>
+                    )
+                  })}
+                  <text
+                    x={textX}
+                    y={p.ly}
+                    textAnchor="start"
+                    fill={cInk}
+                    fontSize={10.5}
+                    fontFamily="var(--font-mono), ui-monospace, monospace"
+                    fontWeight={500}
+                  >
+                    {p.label}
+                  </text>
+                </g>
+              )
+            })}
+
+            {/* Hover vertical indicator & hit strips */}
+            {hoverIdx !== null && (
+              <line
+                x1={xOf(hoverIdx)}
+                x2={xOf(hoverIdx)}
+                y1={mt}
+                y2={mt + ph}
+                stroke={cMuted}
+                strokeWidth={1}
+                opacity={0.45}
+              />
             )}
+            {M.map((r, i) => (
+              <rect
+                key={r.m}
+                x={xOf(i) - 4}
+                y={mt}
+                width={9}
+                height={ph}
+                fill="transparent"
+                style={{ cursor: 'crosshair' }}
+                onMouseEnter={() => setHoverIdx(i)}
+              />
+            ))}
           </svg>
         </div>
 
         <p className={`text-[12.5px] leading-relaxed ${MUTED}`}>
-          {chartMode === 'raw'
-            ? 'Raw monthly tweets climb over time largely because total database volume grew roughly tenfold from 2019 to 2026. Switch to “Share of tweets” to see the real divergence.'
-            : exclSuper
-              ? 'Even after removing the two most prolific posters (@liquidprismata and @HeidiPriebe1), Community Archive still shows two clear waves—2020 and 2023–25—while the wider network fades.'
-              : 'Smoothed 3-month share of all tweets (per million). Outside TPOT, the Enneagram faded after 2020; inside Community Archive, it surged back in 2023–25 and remains far more common in 2026.'}
+          Outside TPOT, the Enneagram faded steadily after 2020. Inside
+          Community Archive, it dipped in 2021–22, revived strongly in 2023–25,
+          and remains far more common than in the wider network today.
         </p>
+      </section>
 
-        {/* Compact Context Strip: Over-indexing + Qualitative Type Census */}
-        <div className="grid grid-cols-1 items-center gap-4 border-t border-zinc-200/80 pt-3.5 dark:border-zinc-800 md:grid-cols-[1.45fr_1fr]">
-          <div>
-            <div className={`mb-2 font-mono text-[10.5px] uppercase tracking-wider ${MUTED}`}>
-              How strongly each framework over-indexes in Community Archive
-            </div>
-            <div className="space-y-1.5">
-              {benchmarksOrdered.map((b) => {
-                const isEnn = b.key === 'enneagram'
-                const col =
-                  b.overidx >= 8
-                    ? cTpot
-                    : b.overidx >= 4
-                      ? '#1D7FC2'
-                      : '#94A3B8'
+      {/* Figure 2: Radial Enneagram Symmetry Plot ("What Type Is TPOT?") + Single Over-Indexing Sentence */}
+      <section className={`${CARD} p-5`}>
+        <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-[360px_1fr]">
+          {/* 9-Pointed Radial Enneagram Plot */}
+          <div className="flex flex-col items-center">
+            <svg
+              viewBox={`0 0 ${RW} ${RH}`}
+              className="block h-auto w-full max-w-[350px]"
+              role="img"
+              aria-label="9-pointed radial Enneagram plot comparing Community Archive types against the wider network"
+            >
+              {/* Concentric faint rings (10%, 20%, outer circle) */}
+              {[10, 20, maxPct].map((pct) => (
+                <circle
+                  key={pct}
+                  cx={rcx}
+                  cy={rcy}
+                  r={(pct / maxPct) * maxR}
+                  fill="none"
+                  stroke={pct === maxPct ? cRule : cGrid}
+                  strokeWidth={pct === maxPct ? 1.4 : 1}
+                  strokeDasharray={pct === maxPct ? undefined : '2,3'}
+                />
+              ))}
+
+              {/* Subtle iconic Enneagram inner triangle (9-3-6) and hexad (1-4-2-8-5-7-1) */}
+              <polygon
+                points={triPts}
+                fill="none"
+                stroke={cMuted}
+                strokeWidth={1}
+                opacity={0.18}
+              />
+              <polyline
+                points={hexadPts}
+                fill="none"
+                stroke={cMuted}
+                strokeWidth={1}
+                opacity={0.15}
+              />
+
+              {/* Radial spokes */}
+              {WHEEL_ORDER.map((t) => {
+                const [x, y] = polarPt(t, maxR)
                 return (
-                  <div
-                    key={b.key}
-                    className={`grid grid-cols-[142px_1fr_44px] items-center gap-2 text-xs ${
-                      isEnn
-                        ? '-mx-1.5 rounded-md bg-teal-600/10 px-1.5 py-0.5 font-semibold text-zinc-900 dark:bg-teal-400/15 dark:text-zinc-50'
-                        : BODY
-                    }`}
-                  >
-                    <span className="truncate">
-                      {b.label}
-                      {isEnn ? ' ★' : ''}
-                    </span>
-                    <div className="h-2 overflow-hidden rounded bg-zinc-200/80 dark:bg-zinc-800">
-                      <div
-                        className="h-full rounded"
-                        style={{
-                          width: `${Math.min(100, (b.overidx / 16.5) * 100)}%`,
-                          backgroundColor: col,
-                        }}
-                      />
-                    </div>
-                    <span className="text-right font-mono text-[11.5px] font-medium">
-                      ~{Math.round(b.overidx)}×
-                    </span>
-                  </div>
+                  <line
+                    key={`spoke-${t}`}
+                    x1={rcx}
+                    y1={rcy}
+                    x2={x}
+                    y2={y}
+                    stroke={cGrid}
+                    strokeWidth={1}
+                  />
                 )
               })}
+
+              {/* Wider 1-hop polygon */}
+              <polygon
+                points={outerPolyPts}
+                fill={cOuter}
+                fillOpacity={0.08}
+                stroke={cOuter}
+                strokeWidth={1.8}
+                strokeDasharray="4,3"
+                strokeLinejoin="round"
+              />
+
+              {/* Community Archive polygon */}
+              <polygon
+                points={caPolyPts}
+                fill={cTpot}
+                fillOpacity={0.2}
+                stroke={cTpot}
+                strokeWidth={2.4}
+                strokeLinejoin="round"
+              />
+
+              {/* Vertices & outer Type 1-9 labels */}
+              {WHEEL_ORDER.map((t) => {
+                const row = typeMap.get(t)
+                const caPct = row?.ca_pct ?? 0
+                const outPct = row?.outer_pct ?? 0
+                const [cx, cy] = polarPt(
+                  t,
+                  (Math.min(maxPct, caPct) / maxPct) * maxR,
+                )
+                const [ox, oy] = polarPt(
+                  t,
+                  (Math.min(maxPct, outPct) / maxPct) * maxR,
+                )
+                const [lx, ly] = polarPt(t, maxR + 24)
+                const isHot = t === '4' || t === '5'
+                const isActive = hoverType === t
+                return (
+                  <g
+                    key={`node-${t}`}
+                    style={{ cursor: 'pointer' }}
+                    onMouseEnter={() => setHoverType(t)}
+                    onMouseLeave={() => setHoverType(null)}
+                  >
+                    <circle
+                      cx={ox}
+                      cy={oy}
+                      r={2.8}
+                      fill={cSurf}
+                      stroke={cOuter}
+                      strokeWidth={1.5}
+                    />
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={isActive ? 5.5 : isHot ? 4.5 : 3.6}
+                      fill={cTpot}
+                      stroke={cSurf}
+                      strokeWidth={1.5}
+                    />
+                    {/* Invisible generous hover target around label */}
+                    <circle cx={lx} cy={ly} r={18} fill="transparent" />
+                    <text
+                      x={lx}
+                      y={ly - 1}
+                      textAnchor="middle"
+                      fill={isActive || isHot ? cTpot : cInk}
+                      fontSize={isHot ? 14 : 12.5}
+                      fontWeight={700}
+                      fontFamily="var(--font-mono), ui-monospace, monospace"
+                    >
+                      {t}
+                    </text>
+                    <text
+                      x={lx}
+                      y={ly + 11}
+                      textAnchor="middle"
+                      fill={cMuted}
+                      fontSize={9}
+                      fontFamily="var(--font-body), system-ui, sans-serif"
+                    >
+                      {SHORT_NAMES[t]}
+                    </text>
+                  </g>
+                )
+              })}
+            </svg>
+
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-4 text-xs">
+              <span className={`inline-flex items-center gap-1.5 ${BODY}`}>
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: cTpot }}
+                />
+                Community Archive
+              </span>
+              <span className={`inline-flex items-center gap-1.5 ${BODY}`}>
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full border-2"
+                  style={{ borderColor: cOuter }}
+                />
+                Wider 1-hop network
+              </span>
+            </div>
+            <div className={`mt-1.5 min-h-[18px] text-center font-mono text-[11px] ${MUTED}`}>
+              {hoveredTypeRow
+                ? `Type ${hoveredTypeRow.t} (${SHORT_NAMES[hoveredTypeRow.t]}): CA ${hoveredTypeRow.ca_pct}% vs. Wider ${hoveredTypeRow.outer_pct}%`
+                : 'Hover any type around the circle to compare'}
             </div>
           </div>
 
-          <div className="rounded-lg border border-zinc-200/90 bg-[#F7F5F0] p-3.5 text-[13px] leading-relaxed dark:border-zinc-800 dark:bg-zinc-900/60">
-            <div className={`mb-1 font-mono text-[10.5px] uppercase tracking-wider ${MUTED}`}>
-              What type is TPOT?
+          {/* Qualitative Interpretation + Crisp Over-Indexing Sentence */}
+          <div className="space-y-4">
+            <div>
+              <div className={`font-mono text-[11px] uppercase tracking-[0.07em] ${MUTED}`}>
+                Figure 2 · What Type Is TPOT?
+              </div>
+              <h2
+                className="mt-0.5 text-2xl font-bold text-zinc-900 dark:text-zinc-50"
+                style={SERIF}
+              >
+                Heavily 4s and 5s—and not a single Type 2
+              </h2>
             </div>
-            <p className={BODY}>
-              Among self-identified Community Archive members,{' '}
-              <strong>almost half are Types 4 and 5</strong> (with{' '}
+
+            <p className={`text-[14.5px] leading-relaxed ${BODY}`}>
+              People in TPOT often joke that the scene’s collective personality
+              is a “disembodied Enneagram 5.” Looking at self-identified accounts
+              backs that up: almost half of Community Archive members identify as{' '}
+              <strong>Types 5 and 4</strong> (with{' '}
               <code className="font-mono text-xs">5w4</code> and{' '}
-              <code className="font-mono text-xs">4w5</code> tied as the most
-              common wings), followed by 1s and 9s.
-            </p>
-            <p className={`mt-1.5 ${MUTED}`}>
+              <code className="font-mono text-xs">4w5</code> tied as the top
+              wings), followed by 1s and 9s.{' '}
               <strong>Not a single archive member identified as a Type 2</strong>
-              , whereas the wider network leans much more toward 8s, 7s, and 3s.
+              , whereas the wider network bulges out toward 8s, 7s, and 3s.
             </p>
+
+            <div className="rounded-lg border border-zinc-200/90 bg-[#F7F5F0] p-3.5 text-[13.5px] leading-relaxed dark:border-zinc-800 dark:bg-zinc-900/60">
+              <div className={`mb-1 font-mono text-[10.5px] uppercase tracking-wider ${MUTED}`}>
+                Why it lives here
+              </div>
+              <p className={BODY}>
+                Enneagram gets over-indexed roughly <strong>8×</strong> inside
+                Community Archive—closer to contemplative and therapy tools like
+                Jhanas, IFS, and Art of Accomplishment (around{' '}
+                <strong>15×</strong>) than to other personality typologies like
+                MBTI, Big Five, or astrology (around <strong>2×</strong>).
+                Nearly half of all mentions come from just two scenes:
+                Meditation and Vibecamp.
+              </p>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Four Eras + Native Community Archive Tweets */}
+      {/* Four Eras + Native Community Archive Tweets + Optional Extra Tweets Toggle */}
       <section className="space-y-4">
         <div>
           <div className={`font-mono text-[11px] uppercase tracking-[0.07em] ${MUTED}`}>
@@ -691,7 +905,12 @@ export default function EnneagramTrendsReport() {
 
         <div className="space-y-4">
           {ERAS.map((era) => {
-            const items = DATA.featuredTweets.filter((t) => t.era === era.id)
+            const primary = DATA.featuredTweets.filter(
+              (t) => t.era === era.id && !t.extra,
+            )
+            const extras = DATA.featuredTweets.filter(
+              (t) => t.era === era.id && t.extra,
+            )
             return (
               <div
                 key={era.id}
@@ -709,7 +928,10 @@ export default function EnneagramTrendsReport() {
                     </h3>
                   </div>
                   <div className={`font-mono text-[11.5px] ${MUTED}`}>
-                    Key voices: <span className="text-zinc-800 dark:text-zinc-200">{era.voices}</span>
+                    Key voices:{' '}
+                    <span className="text-zinc-800 dark:text-zinc-200">
+                      {era.voices}
+                    </span>
                   </div>
                 </div>
 
@@ -718,7 +940,7 @@ export default function EnneagramTrendsReport() {
                 </p>
 
                 <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-                  {items.map((item) => (
+                  {primary.map((item) => (
                     <div key={item.tweet.id} className="flex flex-col gap-1.5">
                       <div className={`${CARD} overflow-hidden`}>
                         <TweetRow
@@ -735,13 +957,47 @@ export default function EnneagramTrendsReport() {
                     </div>
                   ))}
                 </div>
+
+                {extras.length > 0 && (
+                  <details className="group pt-1">
+                    <summary
+                      className={`inline-flex cursor-pointer list-none items-center gap-1.5 font-mono text-[11.5px] font-medium ${MUTED} hover:text-zinc-900 dark:hover:text-zinc-100`}
+                    >
+                      <ChevronDown
+                        className="h-3.5 w-3.5 -rotate-90 transition-transform group-open:rotate-0"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        More tweets from this era ({extras.length})
+                      </span>
+                    </summary>
+                    <div className="mt-3 grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                      {extras.map((item) => (
+                        <div key={item.tweet.id} className="flex flex-col gap-1.5">
+                          <div className={`${CARD} overflow-hidden`}>
+                            <TweetRow
+                              tweet={item.tweet}
+                              showEngagement
+                              showDate
+                              showExternalLink
+                              noClamp
+                            />
+                          </div>
+                          <p className={`px-1 text-[12px] ${MUTED}`}>
+                            {item.caption}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                )}
               </div>
             )
           })}
         </div>
       </section>
 
-      {/* Collapsible Method & Numbers Section */}
+      {/* Collapsible Method & Exact Figures Section */}
       <details className={`${CARD} group p-4`}>
         <summary className="flex cursor-pointer list-none items-center justify-between font-mono text-xs font-medium text-zinc-800 dark:text-zinc-200">
           <span>Method, exact figures &amp; limitations</span>
@@ -761,34 +1017,38 @@ export default function EnneagramTrendsReport() {
             <strong>2,823 non-retweet tweets</strong> from{' '}
             <strong>1,107 accounts</strong> (921 tweets by 181 CA members).
             Auditing for non-personality geometric uses found just 3 false
-            positives (99.9% precision). All rendered tweet cards above are
+            positives (99.9% precision). All 16 rendered tweet cards above are
             exclusively opted-in Community Archive members.
           </p>
           <p>
-            <strong>Key underlying rates:</strong> Wider 1-hop mentions peaked
-            at 32.2 tweets/million in 2020 and fell 78% to 7.1/M in 2026. CA
-            members jumped to 105.1/M in 2020, dropped to ~45/M in 2021–22,
-            rebounded to 108.6/M in 2023 and 137.9/M in 2025, and cooled to
-            73.1/M through August 2026 (still ~20× higher than far 1-hop
-            neighbors). Two regions—<em>Meditation &amp; psychedelics</em>{' '}
-            (233.5/M) and <em>TPOT vibecamp</em> (114.0/M)—account for 46.8% of
-            all mentions.
+            <strong>Key underlying rates &amp; benchmarks:</strong> Wider 1-hop
+            mentions peaked at 32.2 tweets/million in 2020 and fell 78% to 7.1/M
+            in 2026. CA members jumped to 105.1/M in 2020, dropped to ~45/M in
+            2021–22, rebounded to 108.6/M in 2023 and 137.9/M in 2025, and
+            cooled to 73.1/M through August 2026. Over-indexing multipliers (CA
+            rate ÷ non-CA 1-hop rate): Art of Accomplishment 16.3×, IFS 15.9×,
+            Jhanas 11.4×, <strong>Enneagram 8.0×</strong>, Attachment Style
+            4.2×, MBTI 2.3×, Big Five 2.1×, Astrology 1.9×. Two regions—
+            <em>Meditation &amp; psychedelics</em> (233.5/M) and{' '}
+            <em>TPOT vibecamp</em> (114.0/M)—account for 46.8% of all mentions.
           </p>
           <p>
             <strong>Super-poster sensitivity:</strong> Two accounts wrote 14% of
             the corpus: @HeidiPriebe1 (204 tweets, mostly 2019–21) and CA member
-            @liquidprismata (190 tweets, mostly 2025–26). Toggling them off in
-            Figure 1 confirms the broader community pattern: twin peaks in 2020
-            (105/M) and 2023 (108/M), a sustained 2024–25 plateau (70–84/M), and
-            a 2026 cooldown (39/M).
+            @liquidprismata (190 tweets, mostly 2025–26). Even excluding both,
+            CA shows the same two-wave shape: twin peaks in 2020 (105/M) and
+            2023 (108/M), a strong 2024–25 plateau (70–84/M), and a 2026
+            cooldown (39/M).
           </p>
           <p>
-            <strong>Type census &amp; off-Twitter limits:</strong> The Type
-            Census covers 168 unique self-identified accounts (52 CA members:
-            23% Type 5, 21% Type 4, 13.5% each Types 1 &amp; 9, 0% Type 2).
-            Because this only observes Twitter posts inside the one-hop network,
-            major off-Twitter catalysts—podcasts like <em>Art of Accomplishment</em>,
-            Substacks, therapy, and vibecamps—show up only when cited.
+            <strong>Type census &amp; off-Twitter limits:</strong> The radial
+            Enneagram plot covers 168 unique self-identified accounts (52 CA
+            members: 23% Type 5, 21% Type 4, 13.5% each Types 1 &amp; 9, 0% Type
+            2; 86 outer 1-hop accounts: 23% Type 4, 15% Type 8, 14% Type 7, 13%
+            each Types 3 &amp; 5). Because this only observes Twitter posts
+            inside the one-hop network, major off-Twitter catalysts—podcasts
+            like <em>Art of Accomplishment</em>, Substacks, therapy, and
+            vibecamps—appear only when cited.
           </p>
         </div>
       </details>

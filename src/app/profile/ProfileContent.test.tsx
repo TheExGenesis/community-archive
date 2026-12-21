@@ -206,6 +206,22 @@ describe('ProfileContent opt-in preference', () => {
     ).toBeVisible()
   })
 
+  it('clarifies streaming vs manual upload for opted-in users with no uploaded archive', async () => {
+    const interaction = userEvent.setup()
+    render(
+      <ProfileContent
+        user={user}
+        initialOptInData={{ opted_in: true, explicit_optout: false }}
+        archives={[]}
+      />,
+    )
+
+    await interaction.click(screen.getByRole('tab', { name: 'My Archives' }))
+    expect(
+      screen.getByText(/recent public tweets are collected automatically/i),
+    ).toBeVisible()
+  })
+
   it('deletes all data for the Twitter identity account, not user_metadata', async () => {
     mockFetch.mockResolvedValueOnce(
       new Response('{"removed":1}', { status: 200 }),
@@ -427,7 +443,9 @@ test('pages by the gateway offset, steps back after a deletion and drops overlap
   await interaction.click(screen.getByRole('tab', { name: 'My Tweets' }))
   expect(await screen.findByText('paged tweet 9')).toBeVisible()
 
-  await interaction.click(screen.getByRole('button', { name: 'Delete tweet 9' }))
+  await interaction.click(
+    screen.getByRole('button', { name: 'Delete tweet 9' }),
+  )
   await waitFor(() =>
     expect(mockRpc).toHaveBeenCalledWith('delete_own_tweets', {
       p_tweet_ids: ['9'],

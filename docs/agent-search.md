@@ -1,7 +1,8 @@
 # Ask the archive (agentic search)
 
-`/search/ask` lets an opted-in member with an uploaded archive ask a question
-about members' tweets. An agent searches the archive through the ClickHouse
+`/search/ask` lets a Community Archive member (opted in or with an uploaded
+archive) ask a question about members' tweets. An agent searches the archive
+through the ClickHouse
 gateway, follows threads and quote posts, scores candidates, and streams an
 answer whose claims cite tweets inline. The page renders the cited tweets with
 `TweetCard`, the other posts the search found, and a coverage note.

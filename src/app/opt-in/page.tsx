@@ -1,4 +1,5 @@
 import { requireAuth, getOptInStatus } from '@/lib/auth-utils'
+import { askReturnPath } from '@/lib/askFromSearch'
 import OptInForm from '@/components/OptInForm'
 import { isStagingOptInPreviewEnabled } from '@/lib/stagingOptInPreview'
 import Link from 'next/link'
@@ -10,6 +11,23 @@ interface OptInPageProps {
   }>
 }
 
+function safeAskReturn(redirect: string | string[] | undefined): string | null {
+  if (typeof redirect !== 'string') return null
+  if (redirect === '/search/ask') return '/search/ask'
+  if (!redirect.startsWith('/search/ask?')) return null
+  try {
+    const url = new URL(redirect, 'https://community-archive.local')
+    if (url.pathname !== '/search/ask') return null
+    const params: Record<string, string> = {}
+    url.searchParams.forEach((value, key) => {
+      params[key] = value
+    })
+    return askReturnPath(params)
+  } catch {
+    return null
+  }
+}
+
 export default async function OptInPage({ searchParams }: OptInPageProps) {
   const resolvedSearchParams = await searchParams
   const tweetReturn =
@@ -18,12 +36,15 @@ export default async function OptInPage({ searchParams }: OptInPageProps) {
       ? resolvedSearchParams.redirect
       : null
   const fromBulletin = resolvedSearchParams?.redirect === '/bulletin'
+  const askReturn = safeAskReturn(resolvedSearchParams?.redirect)
   const { user } = await requireAuth(
     fromBulletin
       ? '/opt-in?redirect=/bulletin'
-      : tweetReturn
-        ? `/opt-in?redirect=${encodeURIComponent(tweetReturn)}`
-        : '/opt-in',
+      : askReturn
+        ? `/opt-in?redirect=${encodeURIComponent(askReturn)}`
+        : tweetReturn
+          ? `/opt-in?redirect=${encodeURIComponent(tweetReturn)}`
+          : '/opt-in',
   )
   const mockOptIn = isStagingOptInPreviewEnabled(
     resolvedSearchParams?.mockOptIn === '1',
@@ -43,6 +64,23 @@ export default async function OptInPage({ searchParams }: OptInPageProps) {
             >
               Continue to the conversation
             </Link>
+          </div>
+        )}
+        {askReturn && (
+          <div className="mb-8 rounded-lg border p-4">
+            {canVisitBulletin ? (
+              <Link
+                href={askReturn}
+                className="font-medium text-brand underline"
+              >
+                Continue to Ask the archive
+              </Link>
+            ) : (
+              <p>
+                Ask the archive is open to Community Archive members. Review the
+                data policy below and opt in to start asking questions.
+              </p>
+            )}
           </div>
         )}
         {fromBulletin && (

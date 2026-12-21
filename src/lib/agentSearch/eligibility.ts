@@ -64,9 +64,17 @@ function trustedUsername(user: User): string {
     .replace(/[^a-z0-9_]/g, '')
 }
 
+type ConsentRow = {
+  user_id: string | null
+  twitter_user_id: string | null
+  username: string | null
+  opted_in: boolean | null
+  explicit_optout: boolean | null
+}
+
 /**
- * Who may ask: a signed-in member whose account has a completed archive
- * upload and no explicit opt-out. In development, the member preview cookie
+ * Who may ask: a signed-in member who has opted in or has a completed archive
+ * upload, with no explicit opt-out. In development, the member preview cookie
  * stands in for an eligible viewer with account id 'dev'. Only local
  * development counts: on a deployed preview every cookie holder would share
  * the 'dev' account, its quota and its runs. Query failures
@@ -91,17 +99,18 @@ export async function getAgentSearchViewer(): Promise<AgentSearchViewerResult> {
   if (!accountId) return { ok: false, reason: 'not_eligible' }
 
   // archive_upload is publicly readable under RLS, so the session client is
-  // enough. The opt-out lookup uses the service role because an admin opt-out
-  // can be stored with user_id null, and RLS hides such a row from the user.
+  // enough. The opt-in/opt-out lookup uses the service role because an admin
+  // opt-in or opt-out can be stored with user_id null, and RLS hides such a
+  // row from the user.
   const supabase = createServerClient(cookieStore)
   const username = trustedUsername(user)
-  const optOutFilters = [
+  const optInFilters = [
     `user_id.eq.${user.id}`,
     `twitter_user_id.eq.${accountId}`,
-    ...(username ? [`username.eq.${username}`] : []),
+    ...(username ? [`username.ilike.${username.replace(/_/g, '\\_')}`] : []),
   ].join(',')
 
-  const [uploads, optOuts] = await Promise.all([
+  const [uploads, consent] = await Promise.all([
     supabase
       .from('archive_upload')
       .select('id', { count: 'exact', head: true })
@@ -109,19 +118,43 @@ export async function getAgentSearchViewer(): Promise<AgentSearchViewerResult> {
       .eq('upload_phase', 'completed'),
     createServerServiceRoleClient()
       .from('optin')
-      .select('id')
-      .eq('explicit_optout', true)
-      .or(optOutFilters)
-      .limit(1),
+      .select('user_id, twitter_user_id, username, opted_in, explicit_optout')
+      .or(optInFilters),
   ])
 
   if (uploads.error) {
     throw new Error(`Archive upload check failed: ${uploads.error.message}`)
   }
-  if (optOuts.error) {
-    throw new Error(`Opt-out check failed: ${optOuts.error.message}`)
+  if (consent.error) {
+    throw new Error(`Opt-in check failed: ${consent.error.message}`)
   }
-  if (!uploads.count || (optOuts.data ?? []).length > 0) {
+
+  let optedIn = false
+  let optedOut = false
+  for (const row of (consent.data ?? []) as ConsentRow[]) {
+    const rowUsername =
+      typeof row.username === 'string' ? row.username.toLowerCase() : ''
+    const matchesIdentity =
+      row.user_id === user.id ||
+      row.twitter_user_id === accountId ||
+      (username !== '' && rowUsername === username)
+    if (!matchesIdentity) continue
+
+    // Opt-outs apply conservatively even when a record is incomplete.
+    if (row.explicit_optout === true) optedOut = true
+
+    // Stable provider/user IDs prevent a recycled handle from inheriting
+    // another account's opt-in.
+    const ownsRecord = row.twitter_user_id
+      ? row.twitter_user_id === accountId
+      : row.user_id
+        ? row.user_id === user.id
+        : username !== '' && rowUsername === username
+    if (ownsRecord && row.opted_in === true) optedIn = true
+  }
+
+  const hasCompletedUpload = (uploads.count ?? 0) > 0
+  if (optedOut || (!hasCompletedUpload && !optedIn)) {
     return { ok: false, reason: 'not_eligible' }
   }
 

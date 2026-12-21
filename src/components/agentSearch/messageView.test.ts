@@ -793,7 +793,7 @@ describe('describeChatError', () => {
       /spending limit/,
     )
     expect(describeChatError(failed(403, '{"error":"not_eligible"}'))).toMatch(
-      /uploaded their archive/,
+      /opted in or uploaded their archive/,
     )
     expect(describeChatError(failed(503, 'upstream'))).toMatch(/not responding/)
     expect(describeChatError(undefined)).toBeNull()

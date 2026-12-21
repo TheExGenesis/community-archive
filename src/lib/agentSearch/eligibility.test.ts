@@ -1,16 +1,14 @@
 const mockCookieGet = jest.fn()
 const mockGetUser = jest.fn()
 const mockUploadsResult = jest.fn()
-const mockOptOutResult = jest.fn()
+const mockConsentResult = jest.fn()
 const mockUploadQuery = {
   select: jest.fn(),
   eq: jest.fn(),
 }
-const mockOptOutQuery = {
+const mockConsentQuery = {
   select: jest.fn(),
-  eq: jest.fn(),
   or: jest.fn(),
-  limit: jest.fn(),
 }
 const mockSessionFrom = jest.fn()
 const mockServiceFrom = jest.fn()
@@ -56,15 +54,13 @@ describe('getAgentSearchViewer', () => {
     mockUploadQuery.eq.mockImplementation(() =>
       ++uploadEqCalls % 2 === 0 ? mockUploadsResult() : mockUploadQuery,
     )
-    mockOptOutQuery.select.mockReturnValue(mockOptOutQuery)
-    mockOptOutQuery.eq.mockReturnValue(mockOptOutQuery)
-    mockOptOutQuery.or.mockReturnValue(mockOptOutQuery)
-    mockOptOutQuery.limit.mockImplementation(() => mockOptOutResult())
+    mockConsentQuery.select.mockReturnValue(mockConsentQuery)
+    mockConsentQuery.or.mockImplementation(() => mockConsentResult())
     mockSessionFrom.mockReturnValue(mockUploadQuery)
-    mockServiceFrom.mockReturnValue(mockOptOutQuery)
+    mockServiceFrom.mockReturnValue(mockConsentQuery)
 
     mockUploadsResult.mockResolvedValue({ count: 1, error: null })
-    mockOptOutResult.mockResolvedValue({ data: [], error: null })
+    mockConsentResult.mockResolvedValue({ data: [], error: null })
   })
 
   afterAll(() => {
@@ -127,13 +123,81 @@ describe('getAgentSearchViewer', () => {
     expect(mockUploadQuery.eq).toHaveBeenCalledWith('account_id', '42')
     expect(mockUploadQuery.eq).toHaveBeenCalledWith('upload_phase', 'completed')
     expect(mockServiceFrom).toHaveBeenCalledWith('optin')
-    expect(mockOptOutQuery.eq).toHaveBeenCalledWith('explicit_optout', true)
-    expect(mockOptOutQuery.or).toHaveBeenCalledWith(
-      `user_id.eq.${member.id},twitter_user_id.eq.42,username.eq.example_user`,
+    expect(mockConsentQuery.select).toHaveBeenCalledWith(
+      'user_id, twitter_user_id, username, opted_in, explicit_optout',
+    )
+    expect(mockConsentQuery.or).toHaveBeenCalledWith(
+      `user_id.eq.${member.id},twitter_user_id.eq.42,username.ilike.example\\_user`,
     )
   })
 
-  test('refuses a member without a completed upload', async () => {
+  test('admits an opted-in member without a completed upload', async () => {
+    signedIn(member)
+    mockUploadsResult.mockResolvedValue({ count: 0, error: null })
+    mockConsentResult.mockResolvedValue({
+      data: [
+        {
+          user_id: member.id,
+          twitter_user_id: '42',
+          username: 'example_user',
+          opted_in: true,
+          explicit_optout: false,
+        },
+      ],
+      error: null,
+    })
+
+    await expect(getAgentSearchViewer()).resolves.toEqual({
+      ok: true,
+      viewer: { accountId: '42', userId: member.id, preview: false },
+    })
+  })
+
+  test('admits a member with a manual username-only opt-in row', async () => {
+    signedIn(member)
+    mockUploadsResult.mockResolvedValue({ count: 0, error: null })
+    mockConsentResult.mockResolvedValue({
+      data: [
+        {
+          user_id: null,
+          twitter_user_id: null,
+          username: 'Example_User',
+          opted_in: true,
+          explicit_optout: false,
+        },
+      ],
+      error: null,
+    })
+
+    await expect(getAgentSearchViewer()).resolves.toEqual({
+      ok: true,
+      viewer: { accountId: '42', userId: member.id, preview: false },
+    })
+  })
+
+  test('does not let a recycled handle inherit another account opt-in', async () => {
+    signedIn(member)
+    mockUploadsResult.mockResolvedValue({ count: 0, error: null })
+    mockConsentResult.mockResolvedValue({
+      data: [
+        {
+          user_id: 'other-user',
+          twitter_user_id: '999',
+          username: 'example_user',
+          opted_in: true,
+          explicit_optout: false,
+        },
+      ],
+      error: null,
+    })
+
+    await expect(getAgentSearchViewer()).resolves.toEqual({
+      ok: false,
+      reason: 'not_eligible',
+    })
+  })
+
+  test('refuses a signed-in user with neither an upload nor an opt-in', async () => {
     signedIn(member)
     mockUploadsResult.mockResolvedValue({ count: 0, error: null })
 
@@ -143,9 +207,27 @@ describe('getAgentSearchViewer', () => {
     })
   })
 
-  test('refuses a member who explicitly opted out', async () => {
+  test('refuses a member who explicitly opted out even if uploaded or opted in', async () => {
     signedIn(member)
-    mockOptOutResult.mockResolvedValue({ data: [{ id: 'x' }], error: null })
+    mockConsentResult.mockResolvedValue({
+      data: [
+        {
+          user_id: member.id,
+          twitter_user_id: '42',
+          username: 'example_user',
+          opted_in: true,
+          explicit_optout: false,
+        },
+        {
+          user_id: null,
+          twitter_user_id: null,
+          username: 'example_user',
+          opted_in: false,
+          explicit_optout: true,
+        },
+      ],
+      error: null,
+    })
 
     await expect(getAgentSearchViewer()).resolves.toEqual({
       ok: false,
@@ -165,18 +247,18 @@ describe('getAgentSearchViewer', () => {
 
   test('throws when a lookup fails instead of refusing the member', async () => {
     signedIn(member)
-    mockOptOutResult.mockResolvedValue({
+    mockConsentResult.mockResolvedValue({
       data: null,
       error: { message: 'timeout' },
     })
 
-    await expect(getAgentSearchViewer()).rejects.toThrow('Opt-out check failed')
+    await expect(getAgentSearchViewer()).rejects.toThrow('Opt-in check failed')
   })
 
   test('routes see a failed lookup as unavailable, answered with 503', async () => {
     signedIn(member)
     mockUploadsResult.mockResolvedValue({ count: 1, error: null })
-    mockOptOutResult.mockResolvedValue({
+    mockConsentResult.mockResolvedValue({
       data: null,
       error: { message: 'timeout' },
     })

@@ -2073,7 +2073,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   global_budget:
     'Ask the archive has reached its spending limit for today. Try again tomorrow.',
   not_eligible:
-    'Ask the archive is for members who have uploaded their archive.',
+    'Ask the archive is for members who have opted in or uploaded their archive.',
 }
 
 /**

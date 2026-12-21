@@ -536,6 +536,14 @@ export default function ProfileContent({
                 <div className="py-8 text-center text-muted-foreground">
                   <Archive className="mx-auto mb-3 h-12 w-12 opacity-50" />
                   <p>You haven&apos;t uploaded any archives yet</p>
+                  {optInStatus && !explicitOptOut && (
+                    <p className="mx-auto mt-2 max-w-md text-sm">
+                      Because you&apos;re opted in, your recent public tweets
+                      are collected automatically. Manually uploading your X
+                      archive (.zip) is optional and adds your full older tweet
+                      history.
+                    </p>
+                  )}
                   <ArchiveUploadButton variant="outline" className="mt-4 gap-2">
                     Upload Archive
                   </ArchiveUploadButton>

@@ -23,7 +23,7 @@ type AskSearchParams = { c?: string | string[] } & Partial<
 const BASE_METADATA: Metadata = {
   title: 'Ask the archive · Community Archive',
   description:
-    'Members with an uploaded archive can ask questions about the community’s tweets and get answers that cite them.',
+    'Community Archive members can ask questions about the community’s tweets and get answers that cite them.',
   robots: { index: false, follow: false },
 }
 
@@ -141,15 +141,25 @@ export default async function AskTheArchivePage({
     return (
       <Gate
         title="Ask the archive is for archive members"
-        action={{ href: '/#upload-archive', label: 'Upload your archive' }}
+        action={{
+          href: `/opt-in?redirect=${encodeURIComponent(askReturnPath(searchParams))}`,
+          label: 'Opt in to the archive',
+        }}
       >
         <p>
-          Questions are open to members who have uploaded their Twitter archive.
-          Your account does not have a completed upload yet, or it has opted
+          Questions are open to members who have opted in or uploaded their
+          Twitter archive. Your account hasn’t opted in yet, or it has opted
           out.
         </p>
         <p>
-          Once your upload finishes, come back here to ask. You can still use{' '}
+          Opt in below, or{' '}
+          <Link
+            href="/#upload-archive"
+            className="text-brand underline-offset-2 hover:underline"
+          >
+            upload your archive
+          </Link>
+          , to start asking. You can still use{' '}
           <Link
             href="/search"
             className="text-brand underline-offset-2 hover:underline"

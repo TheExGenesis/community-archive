@@ -3,7 +3,7 @@ import 'server-only'
 import { cache } from 'react'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/portal/auth'
-import { getOptInStatus } from '@/lib/auth-utils'
+import { checkMemberEligibility } from '@/lib/memberEligibility'
 import { getLocalAdminPreview } from '@/lib/localAdminPreview'
 import { getAdminClient, requireAdmin, checkIsAdmin } from '@/app/admin/data'
 import { createServerServiceRoleClient } from '@/utils/supabase'
@@ -26,13 +26,15 @@ async function readBulletinUser() {
   // local admin read preview follows the same convention as Birdseye.
   const user = await getCurrentUser()
   if (!user || user.is_anonymous) redirect('/login?redirect=/bulletin')
-  // Read current consent from PostgreSQL, never session metadata or archive
-  // membership. An explicit opt-out overrides even a stale positive flag.
-  const { data: consent, error } = await getOptInStatus(user.id)
-  if (error && error.code !== 'PGRST116')
+  // Read live membership from PostgreSQL (opted in or completed archive
+  // upload). An explicit opt-out overrides even a stale positive flag.
+  let eligibility
+  try {
+    eligibility = await checkMemberEligibility(user)
+  } catch {
     throw new Error('Bulletin opt-in status could not be checked. Try again.')
-  if (error || consent?.opted_in !== true || consent.explicit_optout === true)
-    redirect('/opt-in?redirect=/bulletin')
+  }
+  if (!eligibility.isMember) redirect('/opt-in?redirect=/bulletin')
   return user
 }
 

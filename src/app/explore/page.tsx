@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import MemberSearchLanding from '@/components/MemberSearchLanding'
-import { getOptInStatus, requireAuth } from '@/lib/auth-utils'
+import { requireAuth } from '@/lib/auth-utils'
+import { checkMemberEligibility } from '@/lib/memberEligibility'
 import { getStats } from '@/lib/stats'
 
 export const metadata = {
@@ -10,10 +11,10 @@ export const metadata = {
 
 export default async function ExplorePage() {
   const { user } = await requireAuth('/explore')
-  const { data: optInData } = await getOptInStatus(user.id)
+  const { isMember } = await checkMemberEligibility(user)
 
-  if (!optInData?.opted_in) {
-    redirect('/opt-in')
+  if (!isMember) {
+    redirect('/opt-in?redirect=/explore')
   }
 
   const stats = await getStats().catch((error) => {

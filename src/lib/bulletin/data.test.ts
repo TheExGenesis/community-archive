@@ -15,7 +15,7 @@ import {
 } from './data'
 import { getLocalAdminPreview } from '@/lib/localAdminPreview'
 import { getCurrentUser } from '@/lib/portal/auth'
-import { getOptInStatus } from '@/lib/auth-utils'
+import { checkMemberEligibility } from '@/lib/memberEligibility'
 import { getAdminClient } from '@/app/admin/data'
 import { createServerServiceRoleClient } from '@/utils/supabase'
 import { readBulletinTitles } from './titles'
@@ -27,7 +27,9 @@ jest.mock('@/lib/localAdminPreview', () => ({
   getLocalAdminPreview: jest.fn(),
 }))
 jest.mock('@/lib/portal/auth', () => ({ getCurrentUser: jest.fn() }))
-jest.mock('@/lib/auth-utils', () => ({ getOptInStatus: jest.fn() }))
+jest.mock('@/lib/memberEligibility', () => ({
+  checkMemberEligibility: jest.fn(),
+}))
 jest.mock('@/app/admin/data', () => ({
   getAdminClient: jest.fn(),
 }))
@@ -59,10 +61,14 @@ beforeEach(() => {
   clearBulletinCaches()
   mockDataCache.clear()
   jest.mocked(readBulletinTitles).mockResolvedValue(new Map())
-  jest.mocked(getOptInStatus).mockResolvedValue({
-    data: { opted_in: true, explicit_optout: false },
-    error: null,
-  } as Awaited<ReturnType<typeof getOptInStatus>>)
+  jest.mocked(checkMemberEligibility).mockResolvedValue({
+    isMember: true,
+    hasCompletedUpload: false,
+    optedIn: true,
+    optedOut: false,
+    accountId: '42',
+    username: 'member',
+  })
   jest.mocked(getLocalAdminPreview).mockResolvedValue(null)
   jest
     .mocked(createServerServiceRoleClient)
@@ -78,7 +84,7 @@ test.each([null, { is_anonymous: true }])(
       'redirect:/login?redirect=/bulletin',
     )
     expect(createServerServiceRoleClient).not.toHaveBeenCalled()
-    expect(getOptInStatus).not.toHaveBeenCalled()
+    expect(checkMemberEligibility).not.toHaveBeenCalled()
   },
 )
 test('opted-in users read the policy-aware RPC, with upstream errors kept distinct from empty results', async () => {
@@ -89,7 +95,9 @@ test('opted-in users read the policy-aware RPC, with upstream errors kept distin
     .mockResolvedValueOnce({ data: [], error: null })
     .mockResolvedValueOnce({ data: null, error: { message: 'unavailable' } })
   await expect(loadNotices()).resolves.toEqual([])
-  expect(getOptInStatus).toHaveBeenCalledWith('member')
+  expect(checkMemberEligibility).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'member' }),
+  )
   expect(rpc).toHaveBeenCalledWith('get_bulletin_board_state', {
     max_results: 2000,
   })
@@ -117,7 +125,9 @@ test('protected Preview reads production board metadata for an opted-in staging 
     await expect(loadBulletinBoardState(false)).resolves.toMatchObject({
       notices: [{ tweet_id: '1' }],
     })
-    expect(getOptInStatus).toHaveBeenCalledWith('member')
+    expect(checkMemberEligibility).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'member' }),
+    )
     expect(fetchMock).toHaveBeenCalledWith(
       new URL(process.env.BULLETIN_PRODUCTION_BOARD_URL),
       expect.objectContaining({ method: 'POST', cache: 'no-store' }),
@@ -125,10 +135,14 @@ test('protected Preview reads production board metadata for an opted-in staging 
     expect(createServerServiceRoleClient).not.toHaveBeenCalled()
 
     fetchMock.mockClear()
-    jest.mocked(getOptInStatus).mockResolvedValueOnce({
-      data: { opted_in: false, explicit_optout: true },
-      error: null,
-    } as Awaited<ReturnType<typeof getOptInStatus>>)
+    jest.mocked(checkMemberEligibility).mockResolvedValueOnce({
+      isMember: false,
+      hasCompletedUpload: false,
+      optedIn: false,
+      optedOut: true,
+      accountId: '42',
+      username: 'member',
+    })
     await expect(loadBulletinBoardState(false)).rejects.toThrow(
       'redirect:/opt-in?redirect=/bulletin',
     )
@@ -193,21 +207,25 @@ test.each(['valid', 'edited', 'missing', 'other-author'])(
 )
 
 test.each([
-  { data: null, error: null },
-  { data: null, error: { code: 'PGRST116' } },
-  { data: { opted_in: false, explicit_optout: false }, error: null },
-  { data: { opted_in: null, explicit_optout: null }, error: null },
-  { data: { opted_in: true, explicit_optout: true }, error: null },
+  {
+    isMember: false,
+    hasCompletedUpload: false,
+    optedIn: false,
+    optedOut: false,
+  },
+  { isMember: false, hasCompletedUpload: true, optedIn: true, optedOut: true },
 ])(
-  'users without active consent cannot read bulletin data: %j',
+  'users without active membership cannot read bulletin data: %j',
   async (status) => {
     jest.mocked(getCurrentUser).mockResolvedValue({
       id: 'signed-in-user',
       user_metadata: { opted_in: true, is_member: true },
     } as unknown as User)
-    jest
-      .mocked(getOptInStatus)
-      .mockResolvedValue(status as Awaited<ReturnType<typeof getOptInStatus>>)
+    jest.mocked(checkMemberEligibility).mockResolvedValue({
+      ...status,
+      accountId: '42',
+      username: 'signed_in_user',
+    })
     for (const read of [
       loadNotices,
       loadBulletinViewer,
@@ -216,7 +234,9 @@ test.each([
       await expect(read()).rejects.toThrow(
         'redirect:/opt-in?redirect=/bulletin',
       )
-    expect(getOptInStatus).toHaveBeenCalledWith('signed-in-user')
+    expect(checkMemberEligibility).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'signed-in-user' }),
+    )
     expect(createServerServiceRoleClient).not.toHaveBeenCalled()
     expect(fetchAnalyticsGatewayJson).not.toHaveBeenCalled()
   },
@@ -224,10 +244,11 @@ test.each([
 
 test('consent lookup failures deny access without pretending the user has not opted in', async () => {
   jest.mocked(getCurrentUser).mockResolvedValue({ id: 'member' } as User)
-  jest.mocked(getOptInStatus).mockResolvedValue({
-    data: null,
-    error: { code: '08006', message: 'Connection unavailable' },
-  } as Awaited<ReturnType<typeof getOptInStatus>>)
+  jest
+    .mocked(checkMemberEligibility)
+    .mockRejectedValueOnce(
+      new Error('Opt-in check failed: Connection unavailable'),
+    )
   await expect(loadNotices()).rejects.toThrow(
     'opt-in status could not be checked',
   )
@@ -238,14 +259,18 @@ test('consent lookup failures deny access without pretending the user has not op
 test('consent is checked again after opt-out, even with the same authenticated session', async () => {
   jest.mocked(getCurrentUser).mockResolvedValue({ id: 'member' } as User)
   await expect(requireBulletinUser()).resolves.toMatchObject({ id: 'member' })
-  jest.mocked(getOptInStatus).mockResolvedValue({
-    data: { opted_in: false, explicit_optout: true },
-    error: null,
-  } as Awaited<ReturnType<typeof getOptInStatus>>)
+  jest.mocked(checkMemberEligibility).mockResolvedValueOnce({
+    isMember: false,
+    hasCompletedUpload: false,
+    optedIn: false,
+    optedOut: true,
+    accountId: '42',
+    username: 'member',
+  })
   await expect(requireBulletinUser()).rejects.toThrow(
     'redirect:/opt-in?redirect=/bulletin',
   )
-  expect(getOptInStatus).toHaveBeenCalledTimes(2)
+  expect(checkMemberEligibility).toHaveBeenCalledTimes(2)
 })
 test('run history uses bounded keyset pagination and rejects malformed cursors', async () => {
   ;(getAdminClient as jest.Mock).mockResolvedValue({ rpc })
@@ -273,7 +298,7 @@ test('explicit local admin read preview does not fabricate an Auth user', async 
   rpc.mockResolvedValue({ data: [], error: null })
   await expect(loadNotices()).resolves.toEqual([])
   expect(getCurrentUser).not.toHaveBeenCalled()
-  expect(getOptInStatus).not.toHaveBeenCalled()
+  expect(checkMemberEligibility).not.toHaveBeenCalled()
 })
 test('signed-out local preview still requires login', async () => {
   jest.mocked(getLocalAdminPreview).mockResolvedValue('signed-out')

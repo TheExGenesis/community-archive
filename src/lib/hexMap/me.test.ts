@@ -32,11 +32,16 @@ const consent = {
   explicit_optout: false,
 }
 const range = jest.fn()
+const uploadsResult = jest.fn()
 const query = {
   select: jest.fn().mockReturnThis(),
   or: jest.fn().mockReturnThis(),
   order: jest.fn().mockReturnThis(),
   range,
+}
+const uploadQuery = {
+  select: jest.fn().mockReturnThis(),
+  eq: jest.fn(),
 }
 const request = (query = '') =>
   new NextRequest(
@@ -45,11 +50,16 @@ const request = (query = '') =>
 beforeEach(() => {
   jest.clearAllMocks()
   jest.mocked(getCurrentUser).mockResolvedValue(user)
-  jest
-    .mocked(createServerServiceRoleClient)
-    .mockReturnValue({ from: jest.fn(() => query) } as unknown as ReturnType<
-      typeof createServerServiceRoleClient
-    >)
+  let uploadEqCalls = 0
+  uploadQuery.eq.mockImplementation(() =>
+    ++uploadEqCalls % 2 === 0 ? uploadsResult() : uploadQuery,
+  )
+  jest.mocked(createServerServiceRoleClient).mockReturnValue({
+    from: jest.fn((table: string) =>
+      table === 'archive_upload' ? uploadQuery : query,
+    ),
+  } as unknown as ReturnType<typeof createServerServiceRoleClient>)
+  uploadsResult.mockResolvedValue({ count: 0, error: null })
   range.mockResolvedValue({ data: [consent], error: null })
   jest.mocked(getAppPolicy).mockResolvedValue({
     members: new Set(['me_one']),
@@ -126,8 +136,16 @@ it('returns only the verified self pin with no-store caching', async () => {
   })
   expect(mapGateway).toHaveBeenCalledWith('hex-self', { account_id: '123' })
 })
-it('requires explicit opt-in even when an archive makes the account a member', async () => {
+it('admits an archive uploader without an opt-in row when not opted out', async () => {
   range.mockResolvedValue({ data: [], error: null })
+  uploadsResult.mockResolvedValue({ count: 1, error: null })
+  const res = await GET(request())
+  expect(res.status).toBe(200)
+  expect(mapGateway).toHaveBeenCalledWith('hex-self', { account_id: '123' })
+})
+it('refuses a signed-in user with neither an opt-in nor a completed archive upload', async () => {
+  range.mockResolvedValue({ data: [], error: null })
+  uploadsResult.mockResolvedValue({ count: 0, error: null })
   const res = await GET(request())
   expect(res.status).toBe(403)
   expect((await res.json()).status).toBe('opt_in')

@@ -2,11 +2,15 @@ import React from 'react'
 import { render, screen } from '@testing-library/react'
 import OptInPage from './page'
 import { getOptInStatus, requireAuth } from '@/lib/auth-utils'
+import { checkMemberEligibility } from '@/lib/memberEligibility'
 import { isStagingOptInPreviewEnabled } from '@/lib/stagingOptInPreview'
 
 jest.mock('@/lib/auth-utils', () => ({
   requireAuth: jest.fn(),
   getOptInStatus: jest.fn(),
+}))
+jest.mock('@/lib/memberEligibility', () => ({
+  checkMemberEligibility: jest.fn(),
 }))
 jest.mock('@/lib/stagingOptInPreview', () => ({
   isStagingOptInPreviewEnabled: jest.fn(),
@@ -23,6 +27,14 @@ beforeEach(() => {
   } as Awaited<ReturnType<typeof requireAuth>>)
   jest.mocked(isStagingOptInPreviewEnabled).mockReturnValue(false)
   jest.mocked(getOptInStatus).mockResolvedValue({ data: null, error: null })
+  jest.mocked(checkMemberEligibility).mockResolvedValue({
+    isMember: false,
+    hasCompletedUpload: false,
+    optedIn: false,
+    optedOut: false,
+    accountId: null,
+    username: '',
+  })
 })
 
 test('explains the bulletin requirement and preserves the destination through login', async () => {
@@ -38,13 +50,17 @@ test('explains the bulletin requirement and preserves the destination through lo
   ).not.toBeInTheDocument()
 })
 
-test.each([false, true])(
-  'only active consent offers the return link (opt-out: %s)',
-  async (optedOut) => {
-    jest.mocked(getOptInStatus).mockResolvedValue({
-      data: { opted_in: true, explicit_optout: optedOut },
-      error: null,
-    } as Awaited<ReturnType<typeof getOptInStatus>>)
+test.each([true, false])(
+  'only active membership offers the return link (isMember: %s)',
+  async (isMember) => {
+    jest.mocked(checkMemberEligibility).mockResolvedValue({
+      isMember,
+      hasCompletedUpload: false,
+      optedIn: isMember,
+      optedOut: !isMember,
+      accountId: '42',
+      username: 'member',
+    })
     render(
       await OptInPage({
         searchParams: Promise.resolve({ redirect: '/bulletin' }),
@@ -53,10 +69,29 @@ test.each([false, true])(
     const link = screen.queryByRole('link', {
       name: /continue to the bulletin/i,
     })
-    if (optedOut) expect(link).not.toBeInTheDocument()
+    if (!isMember) expect(link).not.toBeInTheDocument()
     else expect(link).toHaveAttribute('href', '/bulletin')
   },
 )
+
+test('offers the return link for archive uploaders even without an opt-in row', async () => {
+  jest.mocked(checkMemberEligibility).mockResolvedValue({
+    isMember: true,
+    hasCompletedUpload: true,
+    optedIn: false,
+    optedOut: false,
+    accountId: '42',
+    username: 'member',
+  })
+  render(
+    await OptInPage({
+      searchParams: Promise.resolve({ redirect: '/explore' }),
+    }),
+  )
+  expect(
+    screen.getByRole('link', { name: /continue to explore/i }),
+  ).toHaveAttribute('href', '/explore')
+})
 
 test.each([undefined, 'https://example.com', ['/bulletin']])(
   'ignores unrelated or malformed redirect destinations: %s',
@@ -81,6 +116,7 @@ test('mock opt-in never enables bulletin access', async () => {
     }),
   )
   expect(getOptInStatus).not.toHaveBeenCalled()
+  expect(checkMemberEligibility).not.toHaveBeenCalled()
   expect(
     screen.queryByRole('link', { name: /continue to the bulletin/i }),
   ).not.toBeInTheDocument()

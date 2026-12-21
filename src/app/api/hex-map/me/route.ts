@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import type { Database } from '@/database-types'
 import { getCurrentUser } from '@/lib/portal/auth'
+import { checkMemberEligibility } from '@/lib/memberEligibility'
 import { getTwitterProviderId, getTwitterUsername } from '@/lib/twitterIdentity'
-import { createServerServiceRoleClient } from '@/utils/supabase'
 import { getAppPolicy } from '@/lib/community-apps/data'
 import { mapGateway } from '@/lib/hexMap/gateway'
 import { readMapLookup } from '@/lib/hexMap/lookup'
@@ -12,10 +11,6 @@ import { parseMapUsernames } from '@/lib/hexMap/usernames'
 import { estimateCell, type EstimateCell } from '@/lib/hexMap/estimate'
 
 export const dynamic = 'force-dynamic'
-type ConsentRow = Pick<
-  Database['public']['Tables']['optin']['Row'],
-  'user_id' | 'username' | 'twitter_user_id' | 'opted_in' | 'explicit_optout'
->
 const headers = { 'Cache-Control': 'private, no-store' }
 const reply = (status: number, body: Record<string, unknown>) =>
   NextResponse.json(body, { status, headers })
@@ -44,43 +39,10 @@ export async function GET(request: NextRequest) {
       })
     const isSelf = targets.length === 1 && targets[0] === username
 
-    // Recognize existing manual consent as well as OAuth-linked records. The
-    // stable provider ID prevents a recycled handle from granting consent.
-    const admin = createServerServiceRoleClient({ readSource: 'app' })
-    let optedIn = false
-    let optedOut = false
-    for (let offset = 0; ; offset += 1000) {
-      const consentPage: { data: ConsentRow[] | null; error: unknown } =
-        await admin
-          .from('optin')
-          .select('user_id,username,twitter_user_id,opted_in,explicit_optout')
-          .or(
-            `user_id.eq.${user.id},twitter_user_id.eq.${accountId},username.ilike.${username}`,
-          )
-          .order('id')
-          .range(offset, offset + 999)
-      if (consentPage.error) throw new Error('Consent unavailable')
-      const rows: ConsentRow[] = consentPage.data ?? []
-      for (const row of rows) {
-        // ILIKE treats underscores as wildcards; only exact handles count.
-        if (
-          row.user_id !== user.id &&
-          row.twitter_user_id !== accountId &&
-          row.username.toLowerCase() !== username
-        )
-          continue
-        // Opt-outs apply conservatively even when the record is inconsistent.
-        if (row.explicit_optout) optedOut = true
-        const ownsRecord = row.twitter_user_id
-          ? row.twitter_user_id === accountId
-          : row.user_id
-            ? row.user_id === user.id
-            : row.username.toLowerCase() === username
-        if (ownsRecord && row.opted_in) optedIn = true
-      }
-      if (rows.length < 1000) break
-    }
-    if (!optedIn || optedOut)
+    // Recognize opted-in members (including manual consent) as well as archive
+    // uploaders, with explicit opt-out taking precedence.
+    const eligibility = await checkMemberEligibility(user)
+    if (!eligibility.isMember)
       return reply(403, {
         status: 'opt_in',
         username,

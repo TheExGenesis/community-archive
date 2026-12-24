@@ -26,6 +26,12 @@ const STAGING_USERS = [
     displayName: 'XIQ Dev',
     isAdmin: true,
   },
+  {
+    username: 'demo_owner',
+    providerId: '111',
+    displayName: 'Demo Owner',
+    isAdmin: false,
+  },
 ] as const
 
 const isAdminRedirectPath = (redirectTo: string | null) =>
@@ -34,6 +40,10 @@ const isAdminRedirectPath = (redirectTo: string | null) =>
     redirectTo.startsWith('/admin/') ||
     redirectTo === '/unlisted' ||
     redirectTo.startsWith('/tools/warm-paths'))
+
+const isSavedRedirectPath = (redirectTo: string | null) =>
+  redirectTo !== null &&
+  (redirectTo === '/me/saved' || redirectTo.startsWith('/me/saved/'))
 
 export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
   const preview = usePreviewSession()
@@ -50,7 +60,10 @@ export default function SignIn({ fullPage = false }: { fullPage?: boolean }) {
   const asParam = searchParams.get('as')
   const defaultUser = isAdminRedirectPath(redirectTo)
     ? (STAGING_USERS.find((u) => u.isAdmin) ?? STAGING_USERS[0])
-    : STAGING_USERS[0]
+    : isSavedRedirectPath(redirectTo)
+      ? (STAGING_USERS.find((u) => u.username === 'demo_owner') ??
+        STAGING_USERS[0])
+      : STAGING_USERS[0]
   const initialUser =
     STAGING_USERS.find((u) => u.username === asParam) ?? defaultUser
   const [selectedUser, setSelectedUser] =

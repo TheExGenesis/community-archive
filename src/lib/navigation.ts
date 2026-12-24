@@ -23,6 +23,7 @@ export type TweetOrigin =
   | 'trends'
   | 'search'
   | 'profile'
+  | 'saved'
 
 export function userProfileHref(
   username: string | null | undefined,
@@ -90,6 +91,11 @@ const TWEET_ORIGINS: Record<
     href: '/user-dir',
     label: 'Back to profile',
     matches: (href) => href.startsWith('/user/'),
+  },
+  saved: {
+    href: '/me/saved',
+    label: 'Back to Saved',
+    matches: (href) => href === '/me/saved' || href.startsWith('/me/saved?'),
   },
 }
 

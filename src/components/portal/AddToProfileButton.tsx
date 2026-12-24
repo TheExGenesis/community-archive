@@ -7,13 +7,44 @@ import { addTweetToOwnProfile } from '@/app/user/[account_id]/actions'
 import { createBrowserClient } from '@/utils/supabase'
 
 let viewerAccountIdPromise: Promise<string | null> | null = null
+let cachedViewerUserId: string | null | undefined = undefined
+let unsubscribeAuthListener: (() => void) | null = null
+
+export function resetViewerAccountCache() {
+  viewerAccountIdPromise = null
+  cachedViewerUserId = undefined
+}
+
+function ensureAuthResetListener(
+  supabase: ReturnType<typeof createBrowserClient>,
+) {
+  if (
+    unsubscribeAuthListener ||
+    typeof supabase.auth?.onAuthStateChange !== 'function'
+  ) {
+    return
+  }
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    const nextUserId = session?.user?.id ?? null
+    if (
+      event === 'SIGNED_OUT' ||
+      (cachedViewerUserId !== undefined && cachedViewerUserId !== nextUserId)
+    ) {
+      resetViewerAccountCache()
+    }
+    cachedViewerUserId = nextUserId
+  })
+  unsubscribeAuthListener = () => data.subscription.unsubscribe()
+}
 
 function getViewerAccountId() {
   if (!viewerAccountIdPromise) {
     const supabase = createBrowserClient()
+    ensureAuthResetListener(supabase)
     viewerAccountIdPromise = supabase.auth
       .getUser()
       .then(({ data }) => {
+        cachedViewerUserId = data.user?.id ?? null
         const providerId = data.user?.app_metadata?.provider_id
         return typeof providerId === 'string' ? providerId : null
       })
@@ -98,5 +129,7 @@ export function AddToProfileButton({
 }
 
 export function resetViewerAccountForTests() {
-  viewerAccountIdPromise = null
+  resetViewerAccountCache()
+  unsubscribeAuthListener?.()
+  unsubscribeAuthListener = null
 }

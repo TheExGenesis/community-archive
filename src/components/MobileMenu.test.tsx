@@ -52,6 +52,10 @@ test('uses the signed-in avatar and links Profile separately from Settings', asy
     'href',
     '/user/alice',
   )
+  expect(screen.getByRole('menuitem', { name: 'Saved' })).toHaveAttribute(
+    'href',
+    '/me/saved',
+  )
   expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute(
     'href',
     '/settings',

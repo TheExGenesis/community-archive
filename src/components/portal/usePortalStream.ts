@@ -15,6 +15,7 @@ function compareTweetIds(left: string, right: string): number {
 function newestCursor(tweets: PortalTweet[]) {
   return tweets.reduce<{ observedAt: string; id: string } | null>(
     (latest, tweet) => {
+      if (!tweet.observedAt) return latest
       if (!latest) return { observedAt: tweet.observedAt, id: tweet.id }
       const timeDiff =
         new Date(tweet.observedAt).getTime() -
@@ -184,8 +185,9 @@ export function usePortalStream(
           .filter((t) => !seenIds.current.has(t.id))
           .sort(
             (a, b) =>
-              new Date(a.observedAt).getTime() -
-                new Date(b.observedAt).getTime() || compareTweetIds(a.id, b.id),
+              new Date(a.observedAt ?? a.createdAt).getTime() -
+                new Date(b.observedAt ?? b.createdAt).getTime() ||
+              compareTweetIds(a.id, b.id),
           )
         if (fresh.length > 0) {
           fresh.forEach((t) => seenIds.current.add(t.id))

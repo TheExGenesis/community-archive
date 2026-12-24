@@ -113,6 +113,14 @@ export function ProfileHeader({
           <div className="flex flex-wrap justify-end gap-2 pt-3.5">
             {ownerActionsSlot ?? (
               <>
+                {isOwner ? (
+                  <Link
+                    href="/me/saved"
+                    className="rounded-full border border-border bg-transparent px-4 py-[7px] text-sm font-semibold text-foreground hover:bg-muted"
+                  >
+                    Saved
+                  </Link>
+                ) : null}
                 {archiveUrl && downloadArchiveVisible && (
                   <a
                     href={archiveUrl}
@@ -251,6 +259,12 @@ export function ProfileOwnerActions({
 }) {
   return (
     <>
+      <Link
+        href="/me/saved"
+        className="rounded-full border border-border bg-transparent px-4 py-[7px] text-sm font-semibold text-foreground hover:bg-muted"
+      >
+        Saved
+      </Link>
       {profile.has_archive && downloadArchiveVisible ? (
         <a
           href={`/api/archive/${encodeURIComponent(profile.username.toLowerCase())}`}

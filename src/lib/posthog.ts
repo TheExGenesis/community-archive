@@ -107,6 +107,7 @@ const isTweetOrigin = isOneOf([
   'digest',
   'home',
   'profile',
+  'saved',
   'search',
   'stream',
   'trends',

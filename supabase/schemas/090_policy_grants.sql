@@ -562,3 +562,32 @@ ALTER TABLE private.forecast_track_record_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.forecast_track_record_authors ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON private.forecast_track_record_runs, private.forecast_track_record_authors
   FROM PUBLIC, anon, authenticated, readclient, service_role;
+
+-- Private Saved collections (likes & bookmarks): service-role RPCs only;
+-- no client role (nor service_role directly) reads or writes the private tables.
+ALTER TABLE private.saved_sources ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.saved_devices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.saved_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.saved_outbox ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE
+  private.saved_sources,
+  private.saved_devices,
+  private.saved_items,
+  private.saved_outbox
+  FROM PUBLIC, anon, authenticated, readclient, service_role;
+REVOKE ALL ON SEQUENCE private.saved_outbox_id_seq
+  FROM PUBLIC, anon, authenticated, readclient, service_role;
+REVOKE ALL ON FUNCTION public.saved_get_status(text, text, text)
+  FROM PUBLIC, anon, authenticated, readclient;
+REVOKE ALL ON FUNCTION public.saved_manage_connection(uuid, text, text, text, text, text)
+  FROM PUBLIC, anon, authenticated, readclient;
+REVOKE ALL ON FUNCTION public.saved_apply_sync_batch(text, text, bigint, text, text, jsonb, text)
+  FROM PUBLIC, anon, authenticated, readclient;
+REVOKE ALL ON FUNCTION public.saved_delete_data(uuid, text, text)
+  FROM PUBLIC, anon, authenticated, readclient;
+REVOKE ALL ON FUNCTION private.cleanup_saved_for_deleted_user()
+  FROM PUBLIC, anon, authenticated, readclient, service_role;
+GRANT EXECUTE ON FUNCTION public.saved_get_status(text, text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.saved_manage_connection(uuid, text, text, text, text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.saved_apply_sync_batch(text, text, bigint, text, text, jsonb, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.saved_delete_data(uuid, text, text) TO service_role;

@@ -1,0 +1,326 @@
+{
+  "description": "Synthetic only. See docs/likes-and-bookmarks-implementation-plan.md. IDs are opaque test values. Never send these records to production.",
+  "verifiedOwner": "111",
+  "workerOutput": {
+    "account_likes": [
+      {
+        "account_id": "111",
+        "liked_tweet_id": "501",
+        "archive_upload_id": "9",
+        "is_tombstone": 0,
+        "source": "archive_upload",
+        "event_id": "archive:9:like:501",
+        "observed_at": "2026-12-10T12:00:00.000Z"
+      },
+      {
+        "account_id": "111",
+        "liked_tweet_id": "502",
+        "archive_upload_id": "9",
+        "is_tombstone": 0,
+        "source": "archive_upload",
+        "event_id": "archive:9:like:502",
+        "observed_at": "2026-12-10T12:00:00.000Z"
+      },
+      {
+        "account_id": "111",
+        "liked_tweet_id": "503",
+        "archive_upload_id": "9",
+        "is_tombstone": 0,
+        "source": "archive_upload",
+        "event_id": "archive:9:like:503",
+        "observed_at": "2026-12-10T12:00:00.000Z"
+      },
+      {
+        "account_id": "111",
+        "liked_tweet_id": "504",
+        "archive_upload_id": "9",
+        "is_tombstone": 0,
+        "source": "archive_upload",
+        "event_id": "archive:9:like:504",
+        "observed_at": "2026-12-10T12:00:00.000Z"
+      },
+      {
+        "account_id": "111",
+        "liked_tweet_id": "502",
+        "archive_upload_id": "10",
+        "is_tombstone": 0,
+        "source": "archive_upload",
+        "event_id": "archive:10:like:502",
+        "observed_at": "2026-12-11T12:00:00.000Z"
+      },
+      {
+        "account_id": "222",
+        "liked_tweet_id": "507",
+        "archive_upload_id": "11",
+        "is_tombstone": 0,
+        "source": "archive_upload",
+        "event_id": "archive:11:like:507",
+        "observed_at": "2026-12-12T12:00:00.000Z"
+      }
+    ],
+    "liked_tweet_versions": [
+      {
+        "tweet_id": "501",
+        "author_account_id": null,
+        "full_text": "",
+        "is_tombstone": 1,
+        "source": "archive_upload",
+        "event_id": "archive:9:liked_tweet:501",
+        "observed_at": "2026-12-10T12:00:00.000Z"
+      },
+      {
+        "tweet_id": "502",
+        "author_account_id": null,
+        "full_text": "",
+        "is_tombstone": 1,
+        "source": "archive_upload",
+        "event_id": "archive:9:liked_tweet:502",
+        "observed_at": "2026-12-10T12:00:00.000Z"
+      },
+      {
+        "tweet_id": "503",
+        "author_account_id": null,
+        "full_text": "",
+        "is_tombstone": 1,
+        "source": "archive_upload",
+        "event_id": "archive:9:liked_tweet:503",
+        "observed_at": "2026-12-10T12:00:00.000Z"
+      },
+      {
+        "tweet_id": "504",
+        "author_account_id": null,
+        "full_text": "",
+        "is_tombstone": 1,
+        "source": "archive_upload",
+        "event_id": "archive:9:liked_tweet:504",
+        "observed_at": "2026-12-10T12:00:00.000Z"
+      },
+      {
+        "tweet_id": "502",
+        "author_account_id": null,
+        "full_text": "",
+        "is_tombstone": 1,
+        "source": "archive_upload",
+        "event_id": "archive:10:liked_tweet:502",
+        "observed_at": "2026-12-11T12:00:00.000Z"
+      },
+      {
+        "tweet_id": "507",
+        "author_account_id": null,
+        "full_text": "",
+        "is_tombstone": 1,
+        "source": "archive_upload",
+        "event_id": "archive:11:liked_tweet:507",
+        "observed_at": "2026-12-12T12:00:00.000Z"
+      }
+    ]
+  },
+  "v1Likes": {
+    "data": [
+      {
+        "liked_tweet_id": "504",
+        "full_text": null,
+        "author_account_id": null
+      },
+      {
+        "liked_tweet_id": "503",
+        "full_text": null,
+        "author_account_id": null
+      },
+      {
+        "liked_tweet_id": "502",
+        "full_text": null,
+        "author_account_id": null
+      },
+      {
+        "liked_tweet_id": "501",
+        "full_text": null,
+        "author_account_id": null
+      }
+    ],
+    "total": 4,
+    "next_cursor": null,
+    "request_id": "example"
+  },
+  "proposedPrivateRows": [
+    {
+      "owner_id": "111",
+      "tweet_id": "503",
+      "kind": "like",
+      "state": "removed",
+      "source": "stream",
+      "generation": 1,
+      "revision": 1,
+      "saved_at": null,
+      "observed_at": "2026-12-14T12:00:00.000Z",
+      "source_position": null
+    },
+    {
+      "owner_id": "111",
+      "tweet_id": "508",
+      "kind": "like",
+      "state": "present",
+      "source": "stream",
+      "generation": 1,
+      "revision": 2,
+      "saved_at": "2026-12-16T12:00:00.000Z",
+      "observed_at": "2026-12-16T12:00:00.000Z",
+      "source_position": null
+    },
+    {
+      "owner_id": "111",
+      "tweet_id": "502",
+      "kind": "bookmark",
+      "state": "present",
+      "source": "stream",
+      "generation": 1,
+      "revision": 1,
+      "saved_at": null,
+      "observed_at": "2026-12-15T12:00:00.000Z",
+      "source_position": 18
+    },
+    {
+      "owner_id": "111",
+      "tweet_id": "506",
+      "kind": "bookmark",
+      "state": "present",
+      "source": "stream",
+      "generation": 1,
+      "revision": 2,
+      "saved_at": "2026-12-17T12:00:00.000Z",
+      "observed_at": "2026-12-17T12:00:00.000Z",
+      "source_position": null
+    },
+    {
+      "owner_id": "222",
+      "tweet_id": "507",
+      "kind": "bookmark",
+      "state": "present",
+      "source": "stream",
+      "generation": 1,
+      "revision": 1,
+      "saved_at": "2026-12-18T12:00:00.000Z",
+      "observed_at": "2026-12-18T12:00:00.000Z",
+      "source_position": null
+    }
+  ],
+  "gatewayCards": {
+    "data": {
+      "tweets": [
+        {
+          "tweetId": "508",
+          "accountId": "900",
+          "createdAt": "2026-12-14T12:00:00.000Z",
+          "fullText": "More space for bicycles.",
+          "replyToTweetId": null,
+          "replyToUsername": null,
+          "favoriteCount": "3",
+          "retweetCount": null,
+          "username": "demo",
+          "accountDisplayName": "Demo",
+          "avatarMediaUrl": null,
+          "media": [],
+          "conversationId": "508",
+          "quoteTweetId": null,
+          "quotedTweet": null,
+          "urls": []
+        },
+        {
+          "tweetId": "506",
+          "accountId": "900",
+          "createdAt": "2026-12-13T12:00:00.000Z",
+          "fullText": "How trees cool a city.",
+          "replyToTweetId": null,
+          "replyToUsername": null,
+          "favoriteCount": "3",
+          "retweetCount": null,
+          "username": "demo",
+          "accountDisplayName": "Demo",
+          "avatarMediaUrl": null,
+          "media": [
+            {
+              "mediaUrl": "https://example.invalid/tree.jpg",
+              "mediaType": "photo",
+              "width": 800,
+              "height": 600
+            }
+          ],
+          "conversationId": "506",
+          "quoteTweetId": null,
+          "quotedTweet": null,
+          "urls": []
+        },
+        {
+          "tweetId": "502",
+          "accountId": "900",
+          "createdAt": "2026-12-12T12:00:00.000Z",
+          "fullText": "Which trees provide shade?",
+          "replyToTweetId": null,
+          "replyToUsername": null,
+          "favoriteCount": "3",
+          "retweetCount": null,
+          "username": "demo",
+          "accountDisplayName": "Demo",
+          "avatarMediaUrl": null,
+          "media": [],
+          "conversationId": "502",
+          "quoteTweetId": "600",
+          "quotedTweet": {
+            "tweetId": "600",
+            "accountId": "901",
+            "createdAt": "2026-12-10T12:00:00.000Z",
+            "fullText": "A shaded street.",
+            "replyToTweetId": null,
+            "replyToUsername": null,
+            "favoriteCount": "3",
+            "retweetCount": null,
+            "username": "demo_author",
+            "accountDisplayName": "Demo Author",
+            "avatarMediaUrl": null,
+            "media": []
+          },
+          "urls": []
+        },
+        {
+          "tweetId": "501",
+          "accountId": "900",
+          "createdAt": "2026-12-11T12:00:00.000Z",
+          "fullText": "A city designed for walking.",
+          "replyToTweetId": null,
+          "replyToUsername": null,
+          "favoriteCount": "3",
+          "retweetCount": null,
+          "username": "demo",
+          "accountDisplayName": "Demo",
+          "avatarMediaUrl": null,
+          "media": [],
+          "conversationId": "501",
+          "quoteTweetId": null,
+          "quotedTweet": null,
+          "urls": []
+        }
+      ]
+    }
+  },
+  "indexedCandidateIds": ["501", "502", "506"],
+  "expected": {
+    "archiveLikes": ["501", "502", "503", "504"],
+    "likes": ["501", "502", "504", "508"],
+    "bookmarks": ["502", "506"],
+    "both": ["502"],
+    "all": ["501", "502", "504", "506", "508"],
+    "unavailable": ["504"],
+    "newestCards": ["508", "506", "502", "501"],
+    "recentlySavedCards": {
+      "dated": ["506", "508"],
+      "undated": ["502", "501"]
+    },
+    "keywordTrees": ["506", "502"],
+    "semanticCandidates": ["501", "502", "506"],
+    "afterRemovingBookmark502": {
+      "likes": ["501", "502", "504", "508"],
+      "bookmarks": ["506"],
+      "both": []
+    }
+  }
+}

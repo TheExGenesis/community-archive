@@ -168,6 +168,9 @@ test('puts the owner edit control immediately before the subtle X link', async (
   const editButton = screen.getByRole('button', { name: 'Edit profile' })
   const xLink = screen.getByRole('link', { name: 'View on X' })
   expect(
+    screen.getByRole('link', { name: 'Saved' }),
+  ).toHaveAttribute('href', '/me/saved')
+  expect(
     screen.getByRole('link', { name: 'Download archive' }),
   ).toHaveAttribute('href', '/api/archive/alice')
   expect(editButton.nextElementSibling).toBe(xLink)

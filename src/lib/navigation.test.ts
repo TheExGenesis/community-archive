@@ -175,6 +175,20 @@ describe('tweet detail navigation', () => {
     })
   })
 
+  it('maps saved origin to /me/saved and rejects mismatched targets', () => {
+    expect(tweetPermalinkHref('508', 'saved', '/me/saved')).toBe(
+      '/tweets/508?from=saved&returnTo=%2Fme%2Fsaved',
+    )
+    expect(getTweetBackLink({ from: 'saved', returnTo: '/me/saved' })).toEqual({
+      href: '/me/saved',
+      label: 'Back to Saved',
+      hasKnownOrigin: true,
+    })
+    expect(
+      getTweetBackLink({ from: 'saved', returnTo: '/search?q=secret' }).href,
+    ).toBe('/me/saved')
+  })
+
   it('rejects mismatched and external return targets', () => {
     expect(
       getTweetBackLink({ from: 'bangers', returnTo: '/search?q=wrong' }).href,

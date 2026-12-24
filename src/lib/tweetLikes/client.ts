@@ -30,6 +30,7 @@ const queued = new Set<string>()
 const requested = new Set<string>()
 const inFlight = new Set<string>()
 let flushTimer: ReturnType<typeof setTimeout> | null = null
+let cacheEpoch = 0
 
 const getState = (tweetId: string) => states.get(tweetId) ?? INITIAL
 
@@ -47,20 +48,24 @@ const confirm = (tweetId: string, summary: TweetLikeSummary) =>
 
 async function flush() {
   flushTimer = null
+  const epoch = cacheEpoch
   const ids = Array.from(queued)
   queued.clear()
   for (let start = 0; start < ids.length; start += BATCH_SIZE) {
     const batch = ids.slice(start, start + BATCH_SIZE)
     try {
       const response = await fetch(`/api/tweets/likes?ids=${batch.join(',')}`)
+      if (epoch !== cacheEpoch) return
       if (!response.ok) {
         throw new Error(`Like lookup failed: ${response.status}`)
       }
       const data = (await response.json()) as TweetLikeSummaryResponse
+      if (epoch !== cacheEpoch) return
       batch.forEach((id) =>
         confirm(id, data.likes[id] ?? { count: 0, liked: false }),
       )
     } catch {
+      if (epoch !== cacheEpoch) return
       // The buttons stay disabled; the next mount of these tweets retries.
       batch.forEach((id) => requested.delete(id))
     }
@@ -115,6 +120,7 @@ export async function toggleTweetLike(
   const previous = getState(tweetId)
   if (!previous.ready || inFlight.has(tweetId)) return 'busy'
 
+  const epoch = cacheEpoch
   const liked = !previous.liked
   const optimistic = {
     liked,
@@ -127,6 +133,7 @@ export async function toggleTweetLike(
     const response = await fetch(`/api/tweets/${tweetId}/like`, {
       method: liked ? 'POST' : 'DELETE',
     })
+    if (epoch !== cacheEpoch) return 'error'
     if (response.status === 401) {
       setState(tweetId, previous)
       return 'signed_out'
@@ -136,26 +143,40 @@ export async function toggleTweetLike(
       liked: boolean
       count: number | null
     }
+    if (epoch !== cacheEpoch) return 'error'
     confirm(tweetId, {
       liked: data.liked,
       count: data.count ?? optimistic.count,
     })
     return liked ? 'liked' : 'unliked'
   } catch (error) {
+    if (epoch !== cacheEpoch) return 'error'
     console.error(error)
     setState(tweetId, previous)
     return 'error'
   } finally {
-    inFlight.delete(tweetId)
+    if (epoch === cacheEpoch) inFlight.delete(tweetId)
   }
 }
 
-export function resetTweetLikesForTests() {
+/**
+ * Clears cached viewer like states on logout or account switch and notifies
+ * mounted buttons so stale private state never persists across sessions.
+ */
+export function resetTweetLikesCache() {
+  cacheEpoch += 1
   states.clear()
-  listeners.clear()
   queued.clear()
   requested.clear()
   inFlight.clear()
   if (flushTimer) clearTimeout(flushTimer)
   flushTimer = null
+  listeners.forEach((tweetListeners) => {
+    tweetListeners.forEach((listener) => listener())
+  })
+}
+
+export function resetTweetLikesForTests() {
+  resetTweetLikesCache()
+  listeners.clear()
 }

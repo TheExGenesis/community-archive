@@ -274,3 +274,54 @@ export async function fetchAnalyticsGatewayJson<T>(
 }
 
 export type AnalyticsGatewayFetcher = typeof fetchAnalyticsGatewayJson
+
+// Private Saved gateway endpoints accept JSON POST bodies only so owner IDs,
+// search queries, filters, and cursors never appear in URL query strings or
+// access logs.
+const ALLOWED_POST_ENDPOINTS = new Set(['saved-status', 'saved-collections'])
+
+export async function postAnalyticsGatewayJson<T>(
+  path: string[],
+  body: Record<string, unknown>,
+  options: AnalyticsGatewayJsonOptions = {},
+): Promise<T> {
+  const token = options.token ?? process.env.CLICKHOUSE_ANALYTICS_API_TOKEN
+  if (!token)
+    throw new Error('CLICKHOUSE_ANALYTICS_API_TOKEN is not configured')
+
+  const baseUrl = options.baseUrl ?? clickHouseAnalyticsGatewayBaseUrl()
+  if (!baseUrl)
+    throw new Error('CLICKHOUSE_ANALYTICS_API_URL is not configured')
+
+  const cleanPath = path.map((segment) => decodeURIComponent(segment))
+  if (cleanPath.length !== 1 || !ALLOWED_POST_ENDPOINTS.has(cleanPath[0])) {
+    throw new Error('Unsupported ClickHouse analytics POST endpoint')
+  }
+
+  const base = new URL(baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`)
+  const target = new URL(encodeURIComponent(cleanPath[0]), base)
+  const fetchImpl = options.fetchImpl ?? fetch
+
+  const response = await fetchImpl(target, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+  })
+  const text = await response.text()
+  if (!response.ok) {
+    throw new AnalyticsGatewayError(response.status, text.slice(0, 300))
+  }
+
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    throw new Error('ClickHouse analytics returned invalid JSON')
+  }
+}
+
+export type AnalyticsGatewayPostFetcher = typeof postAnalyticsGatewayJson

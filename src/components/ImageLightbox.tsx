@@ -39,6 +39,28 @@ interface ImageLightboxProps {
   index?: number
 }
 
+const OPTIMIZED_IMAGE_HOSTS = new Set([
+  'opencollective-production.s3.us-west-1.amazonaws.com',
+  'd1ts43dypk8bqh.cloudfront.net',
+  'pbs.twimg.com',
+])
+
+// Mirrors images.remotePatterns in next.config.js so unconfigured hosts fall
+// back to unoptimized <img> rendering instead of throwing a Next.js runtime error.
+export function isOptimizedImageSrc(src: string): boolean {
+  if (src.startsWith('/') && !src.startsWith('//')) return true
+  try {
+    const parsed = new URL(src)
+    if (parsed.protocol !== 'https:' || parsed.port !== '') return false
+    if (parsed.hostname === 'www.gravatar.com') {
+      return parsed.pathname.startsWith('/avatar/')
+    }
+    return OPTIMIZED_IMAGE_HOSTS.has(parsed.hostname)
+  } catch {
+    return false
+  }
+}
+
 const isEditable = (target: EventTarget) =>
   target instanceof HTMLElement &&
   (target.isContentEditable ||
@@ -127,6 +149,7 @@ export default function ImageLightbox({
               width={width}
               height={height}
               sizes={sizes}
+              unoptimized={!isOptimizedImageSrc(src)}
               className={imageClassName}
             />
             {badge}
@@ -159,6 +182,7 @@ export default function ImageLightbox({
               width={image.width ?? 1200}
               height={image.height ?? 800}
               sizes="96vw"
+              unoptimized={!isOptimizedImageSrc(image.src)}
               style={{ width: previewWidth(image, hasFooter) }}
               className="h-auto rounded-md object-contain"
             />
@@ -219,6 +243,7 @@ export default function ImageLightbox({
                   height={neighbour.height ?? 800}
                   sizes="96vw"
                   loading="eager"
+                  unoptimized={!isOptimizedImageSrc(neighbour.src)}
                   className="hidden"
                 />
               )

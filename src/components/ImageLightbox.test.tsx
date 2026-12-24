@@ -6,7 +6,7 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import ImageLightbox from './ImageLightbox'
+import ImageLightbox, { isOptimizedImageSrc } from './ImageLightbox'
 
 test('dismisses the lightbox from the backdrop without activating its parent card', async () => {
   const user = userEvent.setup()
@@ -125,4 +125,40 @@ test('keeps a single image free of gallery controls', async () => {
   expect(
     within(dialog).queryByRole('link', { name: 'View post' }),
   ).not.toBeInTheDocument()
+})
+
+test('classifies configured next.config.js hosts as optimizable and skips optimization for unconfigured hosts', async () => {
+  expect(isOptimizedImageSrc('/local.png')).toBe(true)
+  expect(isOptimizedImageSrc('https://pbs.twimg.com/media/abc.jpg')).toBe(true)
+  expect(
+    isOptimizedImageSrc('https://www.gravatar.com/avatar/0123456789abcdef'),
+  ).toBe(true)
+  expect(isOptimizedImageSrc('https://www.gravatar.com/other/path')).toBe(false)
+  expect(
+    isOptimizedImageSrc(
+      'https://opencollective-production.s3.us-west-1.amazonaws.com/avatar.png',
+    ),
+  ).toBe(true)
+  expect(
+    isOptimizedImageSrc('https://d1ts43dypk8bqh.cloudfront.net/avatar.png'),
+  ).toBe(true)
+  expect(isOptimizedImageSrc('https://example.invalid/tree.jpg')).toBe(false)
+  expect(isOptimizedImageSrc('//example.invalid/tree.jpg')).toBe(false)
+  expect(isOptimizedImageSrc('http://pbs.twimg.com/media/abc.jpg')).toBe(false)
+
+  const user = userEvent.setup()
+  render(
+    <ImageLightbox
+      src="https://example.invalid/tree.jpg"
+      alt="Synthetic photo"
+    />,
+  )
+  const thumb = screen.getByRole('img', { name: 'Synthetic photo' })
+  expect(thumb).toHaveAttribute('src', 'https://example.invalid/tree.jpg')
+  await user.click(screen.getByRole('button', { name: 'Enlarge synthetic photo' }))
+  const dialog = screen.getByRole('dialog', { name: 'Synthetic photo' })
+  expect(within(dialog).getByRole('img')).toHaveAttribute(
+    'src',
+    'https://example.invalid/tree.jpg',
+  )
 })

@@ -265,3 +265,19 @@ CREATE INDEX IF NOT EXISTS "search_alert_matches_send_idx"
   WHERE "email_send_id" IS NOT NULL;
 CREATE INDEX IF NOT EXISTS "search_alert_email_sends_user_idx"
   ON "public"."search_alert_email_sends" ("user_id", "created_at");
+
+-- Private Saved collections (likes & bookmarks, v1).
+CREATE INDEX IF NOT EXISTS saved_sources_owner_user_idx
+  ON private.saved_sources (owner_user_id);
+CREATE INDEX IF NOT EXISTS saved_devices_active_source_idx
+  ON private.saved_devices (owner_account_id, kind, generation)
+  WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS saved_items_owner_kind_state_updated_idx
+  ON private.saved_items (owner_account_id, kind, state, updated_at DESC);
+CREATE INDEX IF NOT EXISTS saved_items_owner_kind_revision_idx
+  ON private.saved_items (owner_account_id, kind, revision DESC);
+CREATE INDEX IF NOT EXISTS saved_outbox_pending_idx
+  ON private.saved_outbox (delivery_state, created_at, id)
+  WHERE delivery_state = 'pending';
+CREATE INDEX IF NOT EXISTS saved_outbox_owner_kind_gen_rev_idx
+  ON private.saved_outbox (owner_account_id, kind, generation, revision);

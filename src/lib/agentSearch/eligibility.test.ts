@@ -9,8 +9,9 @@ const mockUploadQuery = {
 const mockConsentQuery = {
   select: jest.fn(),
   or: jest.fn(),
+  order: jest.fn(),
+  range: jest.fn(),
 }
-const mockSessionFrom = jest.fn()
 const mockServiceFrom = jest.fn()
 
 jest.mock('next/headers', () => ({
@@ -19,7 +20,6 @@ jest.mock('next/headers', () => ({
 jest.mock('@/utils/supabase', () => ({
   createServerClient: () => ({
     auth: { getUser: mockGetUser },
-    from: mockSessionFrom,
   }),
   createServerServiceRoleClient: () => ({ from: mockServiceFrom }),
 }))
@@ -55,9 +55,12 @@ describe('getAgentSearchViewer', () => {
       ++uploadEqCalls % 2 === 0 ? mockUploadsResult() : mockUploadQuery,
     )
     mockConsentQuery.select.mockReturnValue(mockConsentQuery)
-    mockConsentQuery.or.mockImplementation(() => mockConsentResult())
-    mockSessionFrom.mockReturnValue(mockUploadQuery)
-    mockServiceFrom.mockReturnValue(mockConsentQuery)
+    mockConsentQuery.or.mockReturnValue(mockConsentQuery)
+    mockConsentQuery.order.mockReturnValue(mockConsentQuery)
+    mockConsentQuery.range.mockImplementation(() => mockConsentResult())
+    mockServiceFrom.mockImplementation((table: string) =>
+      table === 'archive_upload' ? mockUploadQuery : mockConsentQuery,
+    )
 
     mockUploadsResult.mockResolvedValue({ count: 1, error: null })
     mockConsentResult.mockResolvedValue({ data: [], error: null })
@@ -115,7 +118,7 @@ describe('getAgentSearchViewer', () => {
       ok: true,
       viewer: { accountId: '42', userId: member.id, preview: false },
     })
-    expect(mockSessionFrom).toHaveBeenCalledWith('archive_upload')
+    expect(mockServiceFrom).toHaveBeenCalledWith('archive_upload')
     expect(mockUploadQuery.select).toHaveBeenCalledWith('id', {
       count: 'exact',
       head: true,
@@ -242,7 +245,7 @@ describe('getAgentSearchViewer', () => {
       ok: false,
       reason: 'not_eligible',
     })
-    expect(mockSessionFrom).not.toHaveBeenCalled()
+    expect(mockServiceFrom).not.toHaveBeenCalled()
   })
 
   test('throws when a lookup fails instead of refusing the member', async () => {

@@ -1,5 +1,6 @@
 import { requireAuth, getOptInStatus } from '@/lib/auth-utils'
 import { askReturnPath } from '@/lib/askFromSearch'
+import { checkMemberEligibility } from '@/lib/memberEligibility'
 import OptInForm from '@/components/OptInForm'
 import { isStagingOptInPreviewEnabled } from '@/lib/stagingOptInPreview'
 import Link from 'next/link'
@@ -36,27 +37,35 @@ export default async function OptInPage({ searchParams }: OptInPageProps) {
       ? resolvedSearchParams.redirect
       : null
   const fromBulletin = resolvedSearchParams?.redirect === '/bulletin'
+  const fromExplore = resolvedSearchParams?.redirect === '/explore'
   const askReturn = safeAskReturn(resolvedSearchParams?.redirect)
   const { user } = await requireAuth(
     fromBulletin
       ? '/opt-in?redirect=/bulletin'
-      : askReturn
-        ? `/opt-in?redirect=${encodeURIComponent(askReturn)}`
-        : tweetReturn
-          ? `/opt-in?redirect=${encodeURIComponent(tweetReturn)}`
-          : '/opt-in',
+      : fromExplore
+        ? '/opt-in?redirect=/explore'
+        : askReturn
+          ? `/opt-in?redirect=${encodeURIComponent(askReturn)}`
+          : tweetReturn
+            ? `/opt-in?redirect=${encodeURIComponent(tweetReturn)}`
+            : '/opt-in',
   )
   const mockOptIn = isStagingOptInPreviewEnabled(
     resolvedSearchParams?.mockOptIn === '1',
   )
-  const optInData = mockOptIn ? null : (await getOptInStatus(user.id)).data
-  const canVisitBulletin =
-    optInData?.opted_in === true && optInData.explicit_optout !== true
+  const [optInData, isMember] = mockOptIn
+    ? [null, false]
+    : await Promise.all([
+        getOptInStatus(user.id).then((res) => res.data),
+        checkMemberEligibility(user)
+          .then((res) => res.isMember)
+          .catch(() => false),
+      ])
 
   return (
     <main className="min-h-screen bg-card dark:bg-background">
       <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
-        {tweetReturn && canVisitBulletin && (
+        {tweetReturn && isMember && (
           <div className="mb-8 rounded-lg border p-4">
             <Link
               href={tweetReturn}
@@ -66,9 +75,16 @@ export default async function OptInPage({ searchParams }: OptInPageProps) {
             </Link>
           </div>
         )}
+        {fromExplore && isMember && (
+          <div className="mb-8 rounded-lg border p-4">
+            <Link href="/explore" className="font-medium text-brand underline">
+              Continue to Explore
+            </Link>
+          </div>
+        )}
         {askReturn && (
           <div className="mb-8 rounded-lg border p-4">
-            {canVisitBulletin ? (
+            {isMember ? (
               <Link
                 href={askReturn}
                 className="font-medium text-brand underline"
@@ -85,16 +101,17 @@ export default async function OptInPage({ searchParams }: OptInPageProps) {
         )}
         {fromBulletin && (
           <div className="mb-8 rounded-lg border p-4">
-            {canVisitBulletin ? (
+            {isMember ? (
               <Link href="/bulletin" className="font-medium underline">
                 Continue to the bulletin
               </Link>
             ) : (
               <p>
                 The bulletin shows asks and offers from the community. To
-                maintain this high trust environment, we gate the page to users
-                who have opted into Community Archive. Review the data policy
-                below and choose whether to opt in.
+                maintain this high trust environment, we gate the page to
+                Community Archive members (opted in or with an uploaded
+                archive). Review the data policy below and choose whether to opt
+                in.
               </p>
             )}
           </div>

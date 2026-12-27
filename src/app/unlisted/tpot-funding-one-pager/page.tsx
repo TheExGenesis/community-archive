@@ -1,13 +1,10 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ArrowUpRight } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { getUnlistedPost } from '@/lib/unlistedPosts'
 import { EpistemicStatusBanner } from '@/components/unlisted/EpistemicStatusBanner'
 import { BODY, CARD, MUTED, SERIF } from '@/components/portal/styles'
 import {
   CASE_TIERS,
-  FLOW_UPSTREAM_TPOT,
-  OUTREACH_DB,
   PROJECTS_DB,
   type CaseGroup,
   type CaseTier,
@@ -16,7 +13,6 @@ import {
 export const dynamic = 'force-static'
 
 const POST = getUnlistedPost('tpot-funding-one-pager')!
-const DETAIL = '/unlisted/tpot-funding-case'
 
 export const metadata: Metadata = {
   title: `${POST.title} · Community Archive`,
@@ -35,230 +31,237 @@ export const metadata: Metadata = {
   },
 }
 
-interface Featured {
+interface Item {
   name: string
-  href: string
-  line: string
+  href?: string
+  line?: string
 }
 
-interface Category {
-  title: string
-  tier: CaseTier
-  group?: CaseGroup
-  blurb?: string
-  featured: Featured[]
+/** Project rows by id suffix, used for names/links in the expandable lists. */
+const BY_ID = new Map(PROJECTS_DB.map((p) => [p.id, p]))
+
+function projectLink(id: string): Item {
+  const p = BY_ID.get(id)!
+  const href =
+    p.primary_urls.find((u) => !/\/\/(x|twitter)\.com\//.test(u)) ??
+    p.primary_urls[0]
+  // Drop parenthetical qualifiers so the inline list stays compact.
+  return { name: p.project_name.replace(/\s*\(.*?\)\s*/g, ' ').trim(), href }
 }
 
-const CORE: Category[] = [
+/** Everything in the given tiers/groups except the featured ids. */
+function rest(
+  match: (tier: CaseTier, group?: CaseGroup) => boolean,
+  featuredIds: string[],
+): Item[] {
+  const skip = new Set(featuredIds.map((i) => `TPOT-${i}`))
+  return PROJECTS_DB.filter((p) => {
+    const info = CASE_TIERS[p.id]
+    return info && !skip.has(p.id) && match(info.tier, info.group)
+  }).map((p) => projectLink(p.id))
+}
+
+const PROJECTS: Item[] = [
   {
-    title: 'Events & camps',
-    tier: 'core',
-    group: 'Events & camps',
-    featured: [
-      {
-        name: 'Vibecamp',
-        href: 'https://vibe.camp/',
-        line: 'the ~2,500-person flagship festival',
-      },
-      {
-        name: 'JessCamp',
-        href: 'https://x.com/frideswyth/status/2042651756979470369',
-        line: 'seeded the European camp network',
-      },
-      {
-        name: 'Office Hours',
-        href: 'https://www.officehours.lol',
-        line: 'zero-budget meetups in 20+ cities',
-      },
-    ],
+    name: 'Jhourney',
+    href: 'https://jhourney.io/',
+    line: 'Jhana retreats. 1,450+ participants, 100+ of them frontier AI lab engineers.',
   },
   {
-    title: 'Community hubs',
-    tier: 'core',
-    group: 'Community hubs',
-    featured: [
+    name: 'Anima Labs',
+    href: 'https://animalabs.ai/',
+    line: 'Model behaviour and welfare research. $2.1M from Lightcone Commons.',
+  },
+  {
+    name: 'Art of Accomplishment',
+    href: 'https://www.artofaccomplishment.com/',
+    line: 'Emotional-mastery and leadership school with tens of thousands of students.',
+  },
+  {
+    name: 'Softmax',
+    href: 'https://softmax.com/',
+    line: 'Emmett Shear’s a16z-backed organic-alignment lab.',
+  },
+  {
+    name: 'Chroma',
+    href: 'https://github.com/chroma-core/chroma',
+    line: 'Core AI retrieval infrastructure. $18M seed.',
+  },
+  {
+    name: 'ClusterFree',
+    href: 'https://clusterfree.org/impact',
+    line: 'Relief for cluster headaches at about $1.75 per attack-hour.',
+  },
+  {
+    name: 'Roam Research',
+    href: 'https://roamresearch.com/',
+    line: 'Launched the modern tools-for-thought wave. $9M seed.',
+  },
+  {
+    name: 'Chris Lakin',
+    href: 'https://manifund.org/projects/seed-fund-for-bo',
+    line: 'Convened alignment researchers around conceptual boundaries on a $40k grant.',
+  },
+]
+const MORE_PROJECTS = rest(
+  (tier) => tier === 'peripheral' || tier === 'lower',
+  ['016', '094', '083', '007', '049', '112', '121', '002'],
+)
+
+const PEOPLE: Item[] = [
+  { name: 'roon', href: 'https://x.com/tszzl' },
+  { name: 'Emmett Shear', href: 'https://x.com/eshear' },
+  { name: 'patio11', href: 'https://x.com/patio11' },
+  { name: 'Nick Cammarata', href: 'https://x.com/nickcammarata' },
+  { name: 'Romeo Stevens', href: 'https://x.com/RomeoStevens76' },
+  { name: 'Michael Smith' },
+  { name: 'QC', href: 'https://x.com/QiaochuYuan' },
+  { name: 'Rich Decibels', href: 'https://x.com/RichDecibels' },
+  { name: 'Guy', href: 'https://x.com/nosilverv' },
+  { name: 'Janus', href: 'https://x.com/repligate' },
+  { name: 'deepfates', href: 'https://x.com/deepfates' },
+]
+
+interface Place {
+  verb: string
+  intro: string
+  items: Item[]
+  more: Item[]
+}
+
+const PLACES: Place[] = [
+  {
+    verb: 'Listen',
+    intro: 'You can get a sense of it from these podcasts and salons.',
+    items: [
+      { name: 'The Metagame', href: 'https://themetagame.substack.com' },
+      { name: 'The Students' },
+      { name: 'The Stoa', href: 'https://www.thestoa.ca/' },
+      { name: 'Interintellect', href: 'https://interintellect.com/' },
+    ],
+    more: rest(
+      (t, g) => t === 'core' && g === 'Podcasts & salons',
+      ['078', '028'],
+    ),
+  },
+  {
+    verb: 'Gather',
+    intro: 'The scene meets at these events and venues.',
+    items: [
+      { name: 'Vibecamp', href: 'https://vibe.camp/' },
+      { name: 'Casa Tilo', href: 'https://eltilo.casa/' },
+      { name: 'Berkeley Alembic', href: 'https://berkeleyalembic.org' },
       {
         name: 'Fractal',
         href: 'https://x.com/TylerAlterman/status/1935510431709430051',
-        line: 'NYC campus, peer university and bootcamp',
-      },
-      {
-        name: 'The Commons',
-        href: 'https://www.thesfcommons.com/',
-        line: 'SF third space, 800+ events in 4 years',
-      },
-      {
-        name: 'The Neighborhood',
-        href: 'https://x.com/jasoncbenn/status/1596156770459607040',
-        line: '100+ residents across 30+ SF homes',
       },
     ],
+    more: rest(
+      (t, g) =>
+        t === 'core' && (g === 'Events & camps' || g === 'Community hubs'),
+      ['037', '022', '013', '027'],
+    ),
   },
   {
-    title: 'Digital infra',
-    tier: 'core',
-    group: 'Digital infra',
-    featured: [
-      {
-        name: 'Community Archive',
-        href: 'https://www.community-archive.org/',
-        line: '40M+ opt-in tweets as open data',
-      },
-      {
-        name: 'Cuties',
-        href: 'https://x.com/christineist/status/2028843848974160053',
-        line: 'matchmaking with an 11% IRL meet rate',
-      },
-      {
-        name: 'DirectorySF',
-        href: 'https://directorysf.com',
-        line: 'the SF scene’s people directory',
-      },
+    verb: 'Coordinate',
+    intro: 'It even has its own digital coordination infrastructure.',
+    items: [
+      { name: 'Cuties', href: 'https://cuties.app' },
+      { name: 'Community Archive', href: 'https://www.community-archive.org/' },
+      { name: 'DirectorySF', href: 'https://directorysf.com' },
     ],
-  },
-  {
-    title: 'Podcasts & salons',
-    tier: 'core',
-    group: 'Podcasts & salons',
-    featured: [
-      {
-        name: 'Interintellect',
-        href: 'https://interintellect.com/',
-        line: 'global salon platform',
-      },
-      {
-        name: 'The Metagame',
-        href: 'https://themetagame.substack.com',
-        line: 'systems-thinking interviews',
-      },
-      {
-        name: 'Seeing Clearly',
-        href: 'https://cxgonzalez.substack.com',
-        line: 'contemplative and psychology interviews',
-      },
-    ],
-  },
-]
-
-const DOWNSTREAM: Category[] = [
-  {
-    title: 'High-profile projects on the edge',
-    tier: 'peripheral',
-    blurb:
-      'Started by people who interact heavily with the scene. It was plausibly their early adopters, inspiration and support.',
-    featured: [
-      {
-        name: 'Jhourney',
-        href: 'https://jhourney.io/',
-        line: 'jhana retreats; 1,450+ participants, 100+ from frontier AI labs',
-      },
-      {
-        name: 'Softmax',
-        href: 'https://softmax.com/',
-        line: 'a16z-backed organic-alignment lab',
-      },
-      {
-        name: 'Chroma',
-        href: 'https://github.com/chroma-core/chroma',
-        line: '$18M seed; core AI retrieval infrastructure',
-      },
-    ],
-  },
-  {
-    title: 'Lower-profile projects from the core',
-    tier: 'lower',
-    blurb: 'Less famous outside the scene, clearly of it. Mostly bootstrapped.',
-    featured: [
-      {
-        name: 'Nervous System Mastery',
-        href: 'https://www.nsmastery.com/',
-        line: '1,500+ alumni, $1M+ revenue, no grants',
-      },
-      {
-        name: 'The Pathless Path',
-        href: 'https://pathlesspath.com',
-        line: '93,000+ copies, self-published',
-      },
-      {
-        name: 'PsychCrisis',
-        href: 'https://psychcrisis.org/',
-        line: 'non-coercive crisis-care reform',
-      },
-    ],
+    more: [],
   },
 ]
 
 /**
- * Money lines. Sums of the disclosed figures in each project's
- * `funding_summary` / `impact_rationale` (projects.json), vetted tiers only.
+ * Napkin math. Inputs are 90% intervals treated as lognormal (5th/95th
+ * percentiles) and multiplied through with 2M Monte Carlo draws; outputs are
+ * the 5th / 50th / 95th percentiles of the result.
  *
- * coreGrants: Vibecamp $313.5k + Vibegala $7.5k + Commons $60k + Nameless
- *   Mountain $35k + Community Archive $250k–$500k + Cuties $0.85k
- *   = $0.67M–$0.92M. Excludes Interintellect's VC round and undisclosed
- *   amounts (Vibecamp EV grant, Alembic donations).
- * edgeRaised: Chroma $18M + Honcho $13.9M + Roam $10.6M + TwoCents $3M +
- *   Anima $2.14M + QRI $1.28M + ClusterFree $0.4M + Softmax SFF $0.09M
- *   = $49.4M. Excludes undisclosed rounds (Softmax a16z, WebSim).
- * earned: NSM $1M+ + Pathless Path $300k+ + Applied Presence $110k+ +
- *   Friendly Ambitious Nerd $100k+ = $1.5M+.
+ *   researchers/yr  ~ LN(2, 12)        years regained ~ LN(1, 5)
+ *   value per researcher-year ~ LN($0.5M, $20M) GiveWell-equivalent
+ *   researcher-years = researchers × years        → 3.3 / 11 / 37
+ *   cost per researcher-year = $1M / researcher-years → $27k / $91k / $305k
+ *   P(cost < $100k) = 55%
+ *   GiveWell multiple = researcher-years × value / $1M → 3.8× / 35× / 314×
  */
-const MONEY = [
+const MATH_INPUTS = [
   {
-    figure: 'Under $1M',
-    label: 'in grants and crowdfunding has ever gone into the core scene',
+    label:
+      'AI researchers per year who avoid or recover from burnout because of these spaces',
+    range: '2 to 12',
   },
+  { label: 'Productive years each of them regains', range: '1 to 5' },
   {
-    figure: '$49M+',
-    label: 'raised by the high-profile projects on its edge',
-  },
-  {
-    figure: '$1.5M+',
-    label: 'earned by the lower-profile projects, with almost no grants',
+    label:
+      'What one AI-safety researcher-year is worth in GiveWell-equivalent dollars',
+    range: '$0.5M to $20M',
   },
 ] as const
 
-function countIn(tier: CaseTier, group?: CaseGroup): number {
-  return PROJECTS_DB.filter((p) => {
-    const info = CASE_TIERS[p.id]
-    return info?.tier === tier && (group ? info.group === group : true)
-  }).length
-}
+const MATH_OUTPUTS = [
+  {
+    figure: '$27k–$305k',
+    mid: 'median $91k',
+    label:
+      'per researcher-year regained. Funders already pay roughly $100k per researcher-year for AI-safety field-building; this beats that about 55% of the time.',
+  },
+  {
+    figure: '4×–310×',
+    mid: 'median 35×',
+    label:
+      'the cost-effectiveness of GiveWell’s top charities, if you accept the value of a researcher-year above. That input carries most of the uncertainty.',
+  },
+] as const
 
 const A =
   'font-medium text-zinc-900 underline decoration-zinc-300 underline-offset-[3px] hover:decoration-brand dark:text-zinc-100 dark:decoration-[#3a3a42]'
 const EYEBROW =
   'font-mono text-[11px] uppercase tracking-[0.14em] text-zinc-500 dark:text-[#8d8d99]'
+const H2 = 'mt-1 text-2xl font-semibold tracking-tight'
 
-function CategoryCard({ cat }: { cat: Category }) {
-  const more = countIn(cat.tier, cat.group) - cat.featured.length
+function Name({ item }: { item: Item }) {
+  return item.href ? (
+    <a href={item.href} target="_blank" rel="noreferrer" className={A}>
+      {item.name}
+    </a>
+  ) : (
+    <span className="font-medium text-zinc-900 dark:text-zinc-100">
+      {item.name}
+    </span>
+  )
+}
+
+function InlineList({ items }: { items: Item[] }) {
   return (
-    <div className={`${CARD} flex flex-col gap-2.5 p-4`}>
-      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-        {cat.title}
-      </h3>
-      {cat.blurb ? (
-        <p className={`-mt-1 text-[13px] leading-snug ${MUTED}`}>{cat.blurb}</p>
-      ) : null}
-      <ul className="flex flex-col gap-1.5">
-        {cat.featured.map((f) => (
-          <li key={f.name} className={`text-[13.5px] leading-snug ${BODY}`}>
-            <a href={f.href} target="_blank" rel="noreferrer" className={A}>
-              {f.name}
-            </a>
-            <span className={MUTED}> · {f.line}</span>
-          </li>
-        ))}
-      </ul>
-      {more > 0 ? (
-        <Link
-          href={`${DETAIL}#database`}
-          className="mt-auto inline-flex items-center gap-1 pt-1 text-[13px] font-medium text-brand hover:underline"
-        >
-          and {more} more
-          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </Link>
-      ) : null}
-    </div>
+    <>
+      {items.map((it, i) => (
+        <span key={it.name}>
+          {i > 0 ? <span className={MUTED}> · </span> : null}
+          <Name item={it} />
+        </span>
+      ))}
+    </>
+  )
+}
+
+/** "and N more" toggle that expands in place; works without JavaScript. */
+function More({ items }: { items: Item[] }) {
+  if (items.length === 0) return null
+  return (
+    <details className="group">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[13px] font-medium text-brand hover:underline [&::-webkit-details-marker]:hidden">
+        and {items.length} more
+        <ChevronDown
+          className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
+      <p className="mt-2 text-[13.5px] leading-relaxed">
+        <InlineList items={items} />
+      </p>
+    </details>
   )
 }
 
@@ -266,7 +269,6 @@ export default function TpotFundingOnePagerPage() {
   return (
     <main className="min-h-screen bg-zinc-100/80 text-zinc-900 dark:bg-transparent dark:text-zinc-100">
       <article className="mx-auto flex w-full max-w-[860px] flex-col gap-12 px-5 py-12 sm:px-6 sm:py-16">
-        {/* 1 · The scene */}
         <header className="flex flex-col gap-5">
           <span className={EYEBROW}>The case in one page</span>
           <h1
@@ -275,140 +277,98 @@ export default function TpotFundingOnePagerPage() {
           >
             If you like these projects, fund the hosts.
           </h1>
-          <p className={`max-w-[640px] text-[17px] leading-relaxed ${BODY}`}>
-            There’s a scene called TPOT. It overlaps with rationality and EA but
-            isn’t the same: similar epistemics, plus real care for fuzzier
-            things like meditation, emotions, embodiment and community building.
-            Here is what comes out of it.
+          <p className={`max-w-[660px] text-[17px] leading-relaxed ${BODY}`}>
+            There’s a scene where left-field projects with clear impact
+            arguments tend to incubate. Some sprout from its intellectual
+            environment; others find their first users there.
           </p>
         </header>
 
-        {/* 2 · What the scene built */}
+        {/* Projects */}
         <section className="flex flex-col gap-4">
           <div>
-            <span className={EYEBROW}>The core</span>
-            <h2
-              className="mt-1 text-2xl font-semibold tracking-tight"
-              style={SERIF}
-            >
-              Things that obviously wouldn’t exist without the scene
+            <span className={EYEBROW}>What came out of it</span>
+            <h2 className={H2} style={SERIF}>
+              Projects you may already like
             </h2>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {CORE.map((c) => (
-              <CategoryCard key={c.title} cat={c} />
-            ))}
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-4">
-          <div>
-            <span className={EYEBROW}>What grew from it</span>
-            <h2
-              className="mt-1 text-2xl font-semibold tracking-tight"
-              style={SERIF}
-            >
-              Projects the scene incubated
-            </h2>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {DOWNSTREAM.map((c) => (
-              <CategoryCard key={c.title} cat={c} />
-            ))}
-          </div>
-        </section>
-
-        {/* 3 · Money */}
-        <section className="grid gap-px overflow-hidden rounded-lg border border-zinc-200 bg-zinc-200 dark:border-[#26262a] dark:bg-[#26262a] sm:grid-cols-3">
-          {MONEY.map((m) => (
-            <div
-              key={m.figure}
-              className="flex flex-col gap-1 bg-white p-5 dark:bg-[#1b1b1e]"
-            >
-              <span
-                className="text-3xl font-semibold tracking-tight"
-                style={SERIF}
-              >
-                {m.figure}
-              </span>
-              <span className={`text-[13px] leading-snug ${MUTED}`}>
-                {m.label}
-              </span>
-            </div>
-          ))}
-        </section>
-
-        {/* 4 · The argument */}
-        <section className="flex flex-col gap-4">
-          <div>
-            <span className={EYEBROW}>The argument</span>
-            <h2
-              className="mt-1 text-2xl font-semibold tracking-tight"
-              style={SERIF}
-            >
-              Support the ground they spring from
-            </h2>
-          </div>
-          <div
-            className={`flex max-w-[680px] flex-col gap-3.5 text-[15.5px] leading-relaxed ${BODY}`}
-          >
-            <p>
-              My best heuristic for doing that is to{' '}
-              <strong className="text-zinc-900 dark:text-zinc-100">
-                fund hosts
-              </strong>
-              . Hosts cohere the scene, offline and online. Ties get stronger
-              and more numerous, including the weak ties where luck comes from.
-              New people get onboarded into a creative scene and unblocked in
-              the ways this scene is good at unblocking.
-            </p>
-            <p>
-              You could fund projects directly, but that’s what people already
-              do. Scenes incubate projects before they’re legible enough to be
-              funded on their own merits. Funding hosts is an intervention
-              further up the pipeline.
-            </p>
-          </div>
-        </section>
-
-        {/* 5 · Cultural exports */}
-        <section className="flex flex-col gap-3">
-          <div>
-            <span className={EYEBROW}>Cultural exports</span>
-            <h2
-              className="mt-1 text-2xl font-semibold tracking-tight"
-              style={SERIF}
-            >
-              Ideas travel outward too
-            </h2>
-          </div>
-          <p className={`max-w-[680px] text-[15.5px] leading-relaxed ${BODY}`}>
-            Concepts that took off in TPOT months before they spread among
-            rationalists and AI researchers:
-          </p>
-          <ul className="flex flex-wrap gap-1.5">
-            {FLOW_UPSTREAM_TPOT.map((c) => (
-              <li
-                key={c.key}
-                className="rounded-full border border-zinc-200 bg-white px-3 py-1 text-[13px] dark:border-[#2a2a30] dark:bg-[#1b1b1e]"
-              >
-                <span className="font-medium text-zinc-900 dark:text-zinc-100">
-                  {c.concept}
-                </span>
-                <span className={MUTED}> · {c.headStart}</span>
+          <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+            {PROJECTS.map((p) => (
+              <li key={p.name} className={`text-[14.5px] leading-snug ${BODY}`}>
+                <Name item={p} />
+                <span className={`block ${MUTED}`}>{p.line}</span>
               </li>
             ))}
           </ul>
-          <Link
-            href={`${DETAIL}#flows`}
-            className="inline-flex items-center gap-1 text-[13px] font-medium text-brand hover:underline"
-          >
-            Books, Substacks, practices and the receipts
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+          <More items={MORE_PROJECTS} />
         </section>
 
-        {/* 6 · The ask */}
+        {/* People */}
+        <section className="flex flex-col gap-3">
+          <div>
+            <span className={EYEBROW}>Who is in it</span>
+            <h2 className={H2} style={SERIF}>
+              People you might know
+            </h2>
+          </div>
+          <ul className="flex flex-wrap gap-1.5">
+            {PEOPLE.map((p) => (
+              <li
+                key={p.name}
+                className="rounded-full border border-zinc-200 bg-white px-3 py-1 text-[13.5px] dark:border-[#2a2a30] dark:bg-[#1b1b1e]"
+              >
+                {p.href ? (
+                  <a
+                    href={p.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium text-zinc-900 hover:text-brand dark:text-zinc-100"
+                  >
+                    {p.name}
+                  </a>
+                ) : (
+                  <span className="font-medium">{p.name}</span>
+                )}
+              </li>
+            ))}
+            <li className={`px-1 py-1 text-[13.5px] ${MUTED}`}>and more</li>
+          </ul>
+        </section>
+
+        {/* Places */}
+        <section className="flex flex-col gap-4">
+          <div>
+            <span className={EYEBROW}>Where it lives</span>
+            <h2 className={H2} style={SERIF}>
+              Where to find it
+            </h2>
+          </div>
+          <div
+            className={`${CARD} divide-y divide-zinc-200 dark:divide-[#26262a]`}
+          >
+            {PLACES.map((pl) => (
+              <div
+                key={pl.verb}
+                className="grid gap-x-5 gap-y-1.5 p-4 sm:grid-cols-[110px_1fr]"
+              >
+                <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  {pl.verb}
+                </span>
+                <div className="flex flex-col gap-1.5">
+                  <p className={`text-[13.5px] leading-snug ${MUTED}`}>
+                    {pl.intro}
+                  </p>
+                  <p className="text-[14.5px] leading-relaxed">
+                    <InlineList items={pl.items} />
+                  </p>
+                  <More items={pl.more} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* The ask */}
         <section className="rounded-lg bg-zinc-900 p-6 text-zinc-100 dark:bg-[#f4f4f5] dark:text-zinc-900 sm:p-8">
           <span className="font-mono text-[11px] uppercase tracking-[0.14em] opacity-60">
             The ask
@@ -417,37 +377,67 @@ export default function TpotFundingOnePagerPage() {
             className="mt-2 text-2xl font-semibold leading-snug tracking-tight sm:text-[28px]"
             style={SERIF}
           >
-            Fund the hosts directly, or fund me to fund them.
+            Fund the hosts who care for the soil and the collision spaces.
           </p>
-          <p className="mt-3 max-w-[620px] text-[15px] leading-relaxed opacity-80">
-            I don’t love forcing this into QALY math, but I’ve done it: an AI
-            researcher burns out, then recovers at a camp or through the
-            contemplative and therapeutic practices this scene carries.{' '}
-            <Link
-              href={`${DETAIL}#fermi`}
-              className="font-medium underline underline-offset-[3px]"
-            >
-              Here is the estimate
-            </Link>
-            . And there are {OUTREACH_DB.length} AI-safety and EA-adjacent
-            people who can likely speak to these events and hosts first-hand;{' '}
-            <Link
-              href={`${DETAIL}#outreach`}
-              className="font-medium underline underline-offset-[3px]"
-            >
-              here is the list
-            </Link>
-            .
+          <p className="mt-3 max-w-[620px] text-[15.5px] leading-relaxed opacity-80">
+            Not only because of these projects, but because you want the
+            generator function to keep producing more of them.
           </p>
-          <div className="mt-5 flex flex-wrap gap-2.5">
-            <Link
-              href={DETAIL}
-              className="inline-flex items-center gap-1.5 rounded-md bg-white px-3.5 py-2 text-sm font-medium text-zinc-900 hover:bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
-            >
-              See the full case
-              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+        </section>
+
+        {/* Napkin math */}
+        <section className="flex flex-col gap-4">
+          <div>
+            <span className={EYEBROW}>Napkin math · 90% intervals</span>
+            <h2 className={H2} style={SERIF}>
+              What $1M a year to hosts buys
+            </h2>
           </div>
+          <p className={`max-w-[680px] text-[15.5px] leading-relaxed ${BODY}`}>
+            The narrowest version of the case: an AI researcher burns out, then
+            recovers at a camp or through the contemplative and therapeutic
+            practices this scene carries. My guesses, as 90% intervals:
+          </p>
+          <ul
+            className={`${CARD} divide-y divide-zinc-200 dark:divide-[#26262a]`}
+          >
+            {MATH_INPUTS.map((m) => (
+              <li
+                key={m.label}
+                className="flex items-baseline justify-between gap-4 px-4 py-2.5 text-[14px]"
+              >
+                <span className={BODY}>{m.label}</span>
+                <span className="shrink-0 font-mono text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
+                  {m.range}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="grid gap-px overflow-hidden rounded-lg border border-zinc-200 bg-zinc-200 dark:border-[#26262a] dark:bg-[#26262a] sm:grid-cols-2">
+            {MATH_OUTPUTS.map((m) => (
+              <div
+                key={m.figure}
+                className="flex flex-col gap-1 bg-white p-5 dark:bg-[#1b1b1e]"
+              >
+                <span
+                  className="text-3xl font-semibold tracking-tight"
+                  style={SERIF}
+                >
+                  {m.figure}
+                </span>
+                <span className="font-mono text-[12px] text-zinc-500 dark:text-[#8d8d99]">
+                  {m.mid}
+                </span>
+                <span className={`mt-1 text-[13px] leading-snug ${MUTED}`}>
+                  {m.label}
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className={`max-w-[680px] text-[13px] leading-relaxed ${MUTED}`}>
+            This counts only burnout recovery among AI researchers. It leaves
+            out the projects above and everyone else the scene helps.
+          </p>
         </section>
 
         <EpistemicStatusBanner

@@ -20,6 +20,9 @@ import {
   useUnlistedFeedback,
 } from '@/components/unlisted/UnlistedFeedbackProvider'
 import {
+  CASE_TIERS,
+  CASE_TIER_LABEL,
+  caseTierSortKey,
   EXCLUDED_PROJECTS,
   EXPORT_ENTRIES,
   FLOW_UPSTREAM_RAT,
@@ -40,13 +43,17 @@ import {
 type MainTab = 'review' | 'strategy'
 
 type ProjectZoneFilter =
+  | 'vetted'
+  | 'core'
+  | 'peripheral'
+  | 'lower'
+  | 'long_tail'
   | 'all'
-  | 'Core TPOT'
-  | 'Softer Rim'
   | 'high_credit'
   | 'excluded'
 
 type ProjectSort =
+  | 'case_tier'
   | 'impact_desc'
   | 'weighted_impact'
   | 'credit_desc'
@@ -117,6 +124,16 @@ const ZONE_TIPS: Record<'Core TPOT' | 'Softer Rim' | 'Excluded', string> = {
   Excluded:
     'Explicitly Excluded: kept out of the wins ledger because early reply history shows incubation outside Core TPOT (or minimal causal credit).',
 }
+
+const CASE_TIER_TIPS = {
+  core: 'Core scene: events, camps, community hubs, digital infra, podcasts and salons that obviously would not exist without the scene.',
+  peripheral:
+    'High-profile peripheral: well-known projects whose founders interact heavily with the scene, so the scene plausibly supplied early adopters, inspiration, or support.',
+  lower:
+    'Lower-profile: core-scene projects with less outside recognition, or projects with a weaker connection to the scene.',
+  long_tail:
+    'Long tail: other audited projects not hand-picked for the funding case.',
+} as const
 
 const HEURISTIC_TIPS: Record<string, string> = {
   'Verified Venue Tweet':
@@ -436,9 +453,9 @@ function TpotFundingCaseReportInner() {
   const [mainTab, setMainTab] = useState<MainTab>('review')
 
   // Project DB state
-  const [projZone, setProjZone] = useState<ProjectZoneFilter>('all')
+  const [projZone, setProjZone] = useState<ProjectZoneFilter>('vetted')
   const [projCat, setProjCat] = useState<string>('All')
-  const [projSort, setProjSort] = useState<ProjectSort>('weighted_impact')
+  const [projSort, setProjSort] = useState<ProjectSort>('case_tier')
   const [projQuery, setProjQuery] = useState('')
   const [projFullScreen, setProjFullScreen] = useState(false)
   const [expandedProjects, setExpandedProjects] = useState<
@@ -525,14 +542,12 @@ function TpotFundingCaseReportInner() {
     ]
   }, [])
 
-  const coreCount = useMemo(
-    () => PROJECTS_DB.filter((p) => p.ecosystem_zone === 'Core TPOT').length,
-    [],
-  )
-  const rimCount = useMemo(
-    () => PROJECTS_DB.filter((p) => p.ecosystem_zone === 'Softer Rim').length,
-    [],
-  )
+  const tierCounts = useMemo(() => {
+    const c = { core: 0, peripheral: 0, lower: 0, long_tail: 0 }
+    for (const p of PROJECTS_DB) c[CASE_TIERS[p.id]?.tier ?? 'long_tail']++
+    return c
+  }, [])
+  const vettedCount = tierCounts.core + tierCounts.peripheral + tierCounts.lower
   const highCreditCount = useMemo(
     () => PROJECTS_DB.filter((p) => p.tpot_credit_pct >= 60).length,
     [],
@@ -569,8 +584,16 @@ function TpotFundingCaseReportInner() {
     }
 
     let rows: ProjectEntry[] = [...PROJECTS_DB]
-    if (projZone === 'Core TPOT' || projZone === 'Softer Rim') {
-      rows = rows.filter((r) => r.ecosystem_zone === projZone)
+    if (projZone === 'vetted') {
+      rows = rows.filter((r) => CASE_TIERS[r.id])
+    } else if (projZone === 'long_tail') {
+      rows = rows.filter((r) => !CASE_TIERS[r.id])
+    } else if (
+      projZone === 'core' ||
+      projZone === 'peripheral' ||
+      projZone === 'lower'
+    ) {
+      rows = rows.filter((r) => CASE_TIERS[r.id]?.tier === projZone)
     } else if (projZone === 'high_credit') {
       rows = rows.filter((r) => r.tpot_credit_pct >= 60)
     }
@@ -586,6 +609,12 @@ function TpotFundingCaseReportInner() {
     }
 
     rows.sort((a, b) => {
+      if (projSort === 'case_tier') {
+        return (
+          caseTierSortKey(a.id) - caseTierSortKey(b.id) ||
+          b.impact_score - a.impact_score
+        )
+      }
       if (projSort === 'impact_desc') {
         return (
           b.impact_score - a.impact_score ||
@@ -956,7 +985,8 @@ function TpotFundingCaseReportInner() {
                       {projZone === 'excluded'
                         ? EXCLUDED_PROJECTS.length
                         : PROJECTS_DB.length}{' '}
-                      · {coreCount} Core / {rimCount} Softer Rim
+                      · {tierCounts.core} core / {tierCounts.peripheral}{' '}
+                      peripheral / {tierCounts.lower} lower-profile
                     </span>
                   </div>
                   <p className={`mt-0.5 text-xs ${MUTED}`}>
@@ -992,19 +1022,34 @@ function TpotFundingCaseReportInner() {
                   {(
                     [
                       [
+                        'vetted',
+                        `Funding case (${vettedCount})`,
+                        'The hand-vetted funding-case list: core scene projects, high-profile peripheral projects, and lower-profile projects.',
+                      ],
+                      [
+                        'core',
+                        `Core scene (${tierCounts.core})`,
+                        CASE_TIER_TIPS.core,
+                      ],
+                      [
+                        'peripheral',
+                        `Peripheral (${tierCounts.peripheral})`,
+                        CASE_TIER_TIPS.peripheral,
+                      ],
+                      [
+                        'lower',
+                        `Lower-profile (${tierCounts.lower})`,
+                        CASE_TIER_TIPS.lower,
+                      ],
+                      [
+                        'long_tail',
+                        `Long tail (${tierCounts.long_tail})`,
+                        CASE_TIER_TIPS.long_tail,
+                      ],
+                      [
                         'all',
                         `All (${PROJECTS_DB.length})`,
-                        `All ${PROJECTS_DB.length} verified single projects (${coreCount} Core TPOT + ${rimCount} Softer Rim), excluding the ${EXCLUDED_PROJECTS.length} audited rejections.`,
-                      ],
-                      [
-                        'Core TPOT',
-                        `Core (${coreCount})`,
-                        'Core TPOT: founder incubated primarily inside the Core TPOT social graph (typically ≥33% of pre-breakout outgoing replies went to Core TPOT accounts).',
-                      ],
-                      [
-                        'Softer Rim',
-                        `Rim (${rimCount})`,
-                        'Softer Rim: genuine early TPOT overlap (20%–32% early ties or AI/Cyborgism Rim spinout), shared with Rationalism/EA, Progress Studies, or Tech.',
+                        `All ${PROJECTS_DB.length} audited single projects, excluding the ${EXCLUDED_PROJECTS.length} audited rejections.`,
                       ],
                       [
                         'high_credit',
@@ -1041,6 +1086,7 @@ function TpotFundingCaseReportInner() {
                   aria-label="Sort projects"
                   className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-800 dark:border-[#2e2e34] dark:bg-zinc-900 dark:text-zinc-200"
                 >
+                  <option value="case_tier">Sort: Funding-Case Tier</option>
                   <option value="weighted_impact">
                     Sort: TPOT-Weighted Impact (Impact × Credit)
                   </option>
@@ -1170,6 +1216,7 @@ function TpotFundingCaseReportInner() {
                         : `project:${r.id}`
                       const isExpanded = Boolean(expandedProjects[itemKey])
                       const p = isExcluded ? null : (r as ProjectEntry)
+                      const caseInfo = isExcluded ? undefined : CASE_TIERS[r.id]
                       const zTone =
                         r.ecosystem_zone === 'Core TPOT'
                           ? 'teal'
@@ -1259,17 +1306,35 @@ function TpotFundingCaseReportInner() {
                                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                                   {r.project_name}
                                 </span>
-                                <PillBadge
-                                  compact
-                                  tone={zTone}
-                                  tip={ZONE_TIPS[r.ecosystem_zone]}
-                                >
-                                  {r.ecosystem_zone === 'Core TPOT'
-                                    ? 'Core'
-                                    : r.ecosystem_zone === 'Softer Rim'
-                                      ? 'Rim'
-                                      : 'Excl'}
-                                </PillBadge>
+                                {caseInfo ? null : (
+                                  <PillBadge
+                                    compact
+                                    tone={zTone}
+                                    tip={ZONE_TIPS[r.ecosystem_zone]}
+                                  >
+                                    {r.ecosystem_zone === 'Core TPOT'
+                                      ? 'Graph core'
+                                      : r.ecosystem_zone === 'Softer Rim'
+                                        ? 'Graph rim'
+                                        : 'Excl'}
+                                  </PillBadge>
+                                )}
+                                {caseInfo ? (
+                                  <PillBadge
+                                    compact
+                                    tone={
+                                      caseInfo.tier === 'core'
+                                        ? 'teal'
+                                        : caseInfo.tier === 'peripheral'
+                                          ? 'sky'
+                                          : 'amber'
+                                    }
+                                    tip={CASE_TIER_TIPS[caseInfo.tier]}
+                                  >
+                                    {caseInfo.group ??
+                                      CASE_TIER_LABEL[caseInfo.tier]}
+                                  </PillBadge>
+                                ) : null}
                               </div>
                               {isExpanded ? (
                                 <div className={`mt-0.5 text-[11px] ${MUTED}`}>

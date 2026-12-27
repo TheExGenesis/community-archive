@@ -60,7 +60,7 @@ export const UNLISTED_POSTS: UnlistedPost[] = [
     createdAt: '2026-12-27',
     epistemicLabel: 'AI-assisted working draft',
     epistemicNote:
-      'Projects and people are hand-picked by Francisco. The napkin math multiplies three guessed 90% intervals; the inputs are judgment calls, not measurements.',
+      'Projects and people are hand-picked by Francisco. The napkin math multiplies two guessed 90% intervals; the inputs are judgment calls, not measurements.',
     modelLabel: 'Claude',
     promptContext:
       'Short version of the funding case prompted by discussion with @NathanpmYoung',

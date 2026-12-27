@@ -64,11 +64,9 @@ const SCENE_BARS = [
  * the 5th / 50th / 95th percentiles of the result.
  *
  *   researchers/yr  ~ LN(2, 12)        years regained ~ LN(1, 5)
- *   value per researcher-year ~ LN($0.5M, $20M) GiveWell-equivalent
  *   researcher-years = researchers × years        → 3.3 / 11 / 37
  *   cost per researcher-year = $1M / researcher-years → $27k / $91k / $305k
  *   P(cost < $100k) = 55%
- *   GiveWell multiple = researcher-years × value / $1M → 3.8× / 35× / 314×
  */
 const MATH_INPUTS = [
   {
@@ -77,11 +75,6 @@ const MATH_INPUTS = [
     range: '2 to 12',
   },
   { label: 'Productive years each of them regains', range: '1 to 5' },
-  {
-    label:
-      'What one AI-safety researcher-year is worth in GiveWell-equivalent dollars',
-    range: '$0.5M to $20M',
-  },
 ] as const
 
 const MATH_OUTPUTS = [
@@ -90,12 +83,6 @@ const MATH_OUTPUTS = [
     mid: '90% interval $27k–$305k',
     label:
       'per AI-researcher year regained. Funders already pay roughly $100k per researcher-year for AI-safety field-building, so this is about even with that bar.',
-  },
-  {
-    figure: '~35×',
-    mid: '90% interval 4×–310×',
-    label:
-      'the cost-effectiveness of GiveWell’s top charities, if you accept the value of a researcher-year below. That input carries most of the uncertainty.',
   },
 ] as const
 
@@ -295,7 +282,7 @@ export default function TpotFundingOnePagerPage() {
             recovers at a camp or through the contemplative and therapeutic
             practices this scene carries. The bottom line:
           </p>
-          <div className="grid gap-px overflow-hidden rounded-lg border border-zinc-200 bg-zinc-200 dark:border-[#26262a] dark:bg-[#26262a] sm:grid-cols-2">
+          <div className="grid gap-px overflow-hidden rounded-lg border border-zinc-200 bg-zinc-200 dark:border-[#26262a] dark:bg-[#26262a] ">
             {MATH_OUTPUTS.map((m) => (
               <div
                 key={m.figure}
@@ -317,7 +304,7 @@ export default function TpotFundingOnePagerPage() {
             ))}
           </div>
           <p className={`max-w-[680px] text-[15.5px] leading-relaxed ${BODY}`}>
-            That comes from multiplying three guesses, each a 90% interval:
+            That comes from two guesses, each a 90% interval:
           </p>
           <ul
             className={`${CARD} divide-y divide-zinc-200 dark:divide-[#26262a]`}

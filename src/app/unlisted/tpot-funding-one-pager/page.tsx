@@ -295,8 +295,9 @@ export default function TpotFundingOnePagerPage() {
               So $1M a year to hosts breaks even at 10 researcher-years: say,
               five AI researchers who burn out and each get two productive years
               back, at a camp or through the contemplative and therapeutic
-              practices this scene carries. My guess is the scene does about
-              that: 2 to 12 researchers a year, 1 to 5 years each.
+              practices this scene carries. My guess for what $1M a year
+              actually buys is about 11 researcher-years (somewhere from 3 to
+              37): 2 to 12 researchers a year, 1 to 5 years each.
             </p>
           </div>
           <p className={`max-w-[680px] text-[13px] leading-relaxed ${MUTED}`}>

@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   ChevronDown,
@@ -451,6 +451,25 @@ function TpotFundingCaseReportInner() {
 
   // Main page tab
   const [mainTab, setMainTab] = useState<MainTab>('review')
+
+  // Deep links from the one-pager: strategy-tab anchors need the tab switched
+  // before the target exists, so scroll once the tab has rendered.
+  const hashHandled = useRef(false)
+  useEffect(() => {
+    const hash = window.location.hash
+    if (!hash || hashHandled.current) return
+    const wantsStrategy = STRATEGY_JUMP_LINKS.some((l) => l.href === hash)
+    if (wantsStrategy && mainTab !== 'strategy') {
+      setMainTab('strategy')
+      return
+    }
+    hashHandled.current = true
+    window.setTimeout(() => {
+      document.getElementById(hash.slice(1))?.scrollIntoView()
+    }, 300)
+    // Only the initial hash matters; later tab clicks must not re-scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mainTab === 'strategy'])
 
   // Project DB state
   const [projZone, setProjZone] = useState<ProjectZoneFilter>('vetted')

@@ -41,7 +41,9 @@ export default function SceneGrid({ accounts }: { accounts: SceneAccount[] }) {
             map.set(row.account_id, row.avatar_media_url ?? null)
           }
         }
-        setAvatars(map)
+        // An empty result means a database without these profiles (local
+        // or staging), not 100 opt-outs: keep the initials grid there.
+        if (map.size > 0) setAvatars(map)
       })
     return () => {
       cancelled = true

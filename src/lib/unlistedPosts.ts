@@ -56,11 +56,11 @@ export const UNLISTED_POSTS: UnlistedPost[] = [
     href: '/unlisted/tpot-funding-one-pager',
     title: 'If You Like These Projects, Fund the Hosts',
     summary:
-      'One-page version of the TPOT funding case: projects the scene incubated, people in it, where it gathers, the ask to fund hosts, and burnout napkin math with 90% intervals.',
+      'One-page version of the TPOT funding case: projects the scene incubated, people in it, where it gathers, the ask to fund hosts, and a burnout break-even.',
     createdAt: '2026-12-27',
     epistemicLabel: 'AI-assisted working draft',
     epistemicNote:
-      'Projects and people are hand-picked by Francisco. The napkin math multiplies two guessed 90% intervals; the inputs are judgment calls, not measurements.',
+      'Projects and people are hand-picked by Francisco. The napkin math is a break-even against published stipend levels; how many researchers the scene actually helps is a guess.',
     modelLabel: 'Claude',
     promptContext:
       'Short version of the funding case prompted by discussion with @NathanpmYoung',

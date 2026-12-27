@@ -59,32 +59,19 @@ const SCENE_BARS = [
 ] as const
 
 /**
- * Napkin math. Inputs are 90% intervals treated as lognormal (5th/95th
- * percentiles) and multiplied through with 2M Monte Carlo draws; outputs are
- * the 5th / 50th / 95th percentiles of the result.
- *
- *   researchers/yr  ~ LN(2, 12)        years regained ~ LN(1, 5)
- *   researcher-years = researchers × years        → 3.3 / 11 / 37
- *   cost per researcher-year = $1M / researcher-years → $27k / $91k / $305k
- *   P(cost < $100k) = 55%
+ * Napkin math: a break-even against what funders already pay for an
+ * AI-safety researcher-year (~$100k).
+ *   LTFF research stipends, May 2023 – March 2024 payout report: mostly
+ *   $65k–$100k annualised (e.g. $82,298 for 12 months; $50,000, $48,084 and
+ *   $40,000 for 6 months).
+ *   MATS FAQ: $6,400/month stipend plus $8,000–$16,000/month research budget,
+ *   i.e. about $170k–$270k annualised.
+ * $1M / $100k = 10 researcher-years. The author's own guess for what the
+ * scene delivers per $1M/yr: 2–12 researchers × 1–5 years each.
  */
-const MATH_INPUTS = [
-  {
-    label:
-      'AI researchers per year who avoid or recover from burnout because of these spaces',
-    range: '2 to 12',
-  },
-  { label: 'Productive years each of them regains', range: '1 to 5' },
-] as const
-
-const MATH_OUTPUTS = [
-  {
-    figure: '~$91k',
-    mid: '90% interval $27k–$305k',
-    label:
-      'per AI-researcher year regained. Funders already pay roughly $100k per researcher-year for AI-safety field-building, so this is about even with that bar.',
-  },
-] as const
+const LTFF_URL =
+  'https://www.lesswrong.com/posts/PjDcGNXXhFpmFELnQ/long-term-future-fund-march-2024-payout-recommendations'
+const MATS_URL = 'https://www.matsprogram.org/faq'
 
 const A =
   'font-medium text-zinc-900 underline decoration-zinc-300 underline-offset-[3px] hover:decoration-brand dark:text-zinc-100 dark:decoration-[#3a3a42]'
@@ -272,55 +259,46 @@ export default function TpotFundingOnePagerPage() {
         {/* Napkin math */}
         <section className="flex flex-col gap-4">
           <div>
-            <span className={EYEBROW}>Napkin math · 90% intervals</span>
+            <span className={EYEBROW}>Napkin math</span>
             <h2 className={H2} style={SERIF}>
-              What $1M a year to hosts buys
+              What $1M a year to hosts has to do
             </h2>
           </div>
-          <p className={`max-w-[680px] text-[15.5px] leading-relaxed ${BODY}`}>
-            The narrowest version of the case: an AI researcher burns out, then
-            recovers at a camp or through the contemplative and therapeutic
-            practices this scene carries. The bottom line:
-          </p>
-          <div className="grid gap-px overflow-hidden rounded-lg border border-zinc-200 bg-zinc-200 dark:border-[#26262a] dark:bg-[#26262a] ">
-            {MATH_OUTPUTS.map((m) => (
-              <div
-                key={m.figure}
-                className="flex flex-col gap-1 bg-white p-5 dark:bg-[#1b1b1e]"
-              >
-                <span
-                  className="text-3xl font-semibold tracking-tight"
-                  style={SERIF}
-                >
-                  {m.figure}
-                </span>
-                <span className="font-mono text-[12px] text-zinc-500 dark:text-[#8d8d99]">
-                  {m.mid}
-                </span>
-                <span className={`mt-1 text-[13px] leading-snug ${MUTED}`}>
-                  {m.label}
-                </span>
-              </div>
-            ))}
+          <div className={`${CARD} flex flex-col gap-1 p-5`}>
+            <span
+              className="text-3xl font-semibold tracking-tight"
+              style={SERIF}
+            >
+              10 researcher-years
+            </span>
+            <span className={`text-[13px] leading-snug ${MUTED}`}>
+              given back each year, and it has paid for itself.
+            </span>
           </div>
-          <p className={`max-w-[680px] text-[15.5px] leading-relaxed ${BODY}`}>
-            That comes from two guesses, each a 90% interval:
-          </p>
-          <ul
-            className={`${CARD} divide-y divide-zinc-200 dark:divide-[#26262a]`}
+          <div
+            className={`flex max-w-[680px] flex-col gap-3 text-[15.5px] leading-relaxed ${BODY}`}
           >
-            {MATH_INPUTS.map((m) => (
-              <li
-                key={m.label}
-                className="flex items-baseline justify-between gap-4 px-4 py-2.5 text-[14px]"
-              >
-                <span className={BODY}>{m.label}</span>
-                <span className="shrink-0 font-mono text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
-                  {m.range}
-                </span>
-              </li>
-            ))}
-          </ul>
+            <p>
+              Funders already pay about $100k for a year of an AI-safety
+              researcher’s work.{' '}
+              <a href={LTFF_URL} target="_blank" rel="noreferrer" className={A}>
+                Long-Term Future Fund research stipends
+              </a>{' '}
+              run roughly $65k to $100k a year, and a{' '}
+              <a href={MATS_URL} target="_blank" rel="noreferrer" className={A}>
+                MATS fellow
+              </a>{' '}
+              costs roughly $170k to $270k a year in stipend and research
+              budget.
+            </p>
+            <p>
+              So $1M a year to hosts breaks even at 10 researcher-years: say,
+              five AI researchers who burn out and each get two productive years
+              back, at a camp or through the contemplative and therapeutic
+              practices this scene carries. My guess is the scene does about
+              that: 2 to 12 researchers a year, 1 to 5 years each.
+            </p>
+          </div>
           <p className={`max-w-[680px] text-[13px] leading-relaxed ${MUTED}`}>
             This counts only burnout recovery among AI researchers. It leaves
             out the projects above and everyone else the scene helps.

@@ -109,6 +109,139 @@ export interface TransferBarItem {
 
 export const PROJECTS_DB: ProjectEntry[] = rawProjects as ProjectEntry[]
 
+// ---------------------------------------------------------------------------
+// Funding-case tiers (hand-vetted by Francisco, Dec 2026).
+// core       = would obviously not exist without the scene (events, hubs,
+//              digital infra, podcasts & salons).
+// peripheral = high-profile projects whose founders interact heavily with the
+//              scene (early adopters, inspiration, support).
+// lower      = lower-profile core projects, or weaker connection.
+// Anything not listed here is unvetted "long tail".
+// ---------------------------------------------------------------------------
+export type CaseTier = 'core' | 'peripheral' | 'lower'
+export type CaseGroup =
+  | 'Events & camps'
+  | 'Community hubs'
+  | 'Digital infra'
+  | 'Podcasts & salons'
+
+export const CASE_TIER_LABEL: Record<CaseTier, string> = {
+  core: 'Core scene',
+  peripheral: 'High-profile peripheral',
+  lower: 'Lower-profile',
+}
+
+export const CASE_TIER_RANK: Record<CaseTier, number> = {
+  core: 0,
+  peripheral: 1,
+  lower: 2,
+}
+
+const CASE_GROUP_RANK: Record<CaseGroup, number> = {
+  'Events & camps': 0,
+  'Community hubs': 1,
+  'Digital infra': 2,
+  'Podcasts & salons': 3,
+}
+
+const CORE_GROUPS: Record<CaseGroup, string[]> = {
+  // Vibecamp, JessCamp, Treeweek, Office Hours, Vibegala, CascadeCamp,
+  // Caulicamp, SEAcamp
+  'Events & camps': ['037', '029', '036', '091', '038', '023', '024', '032'],
+  // Fractal NYC / Tech / U / Boston, The Commons, Avalon, The Neighborhood,
+  // Nameless Mountain, Berkeley Alembic, Vivarium, Casa Tilo
+  'Community hubs': [
+    '027',
+    '042',
+    '043',
+    '025',
+    '034',
+    '033',
+    '035',
+    '017',
+    '013',
+    '039',
+    '022',
+  ],
+  // Community Archive, Cuties, DirectorySF
+  'Digital infra': ['065', '085', '086'],
+  // Interintellect, The Metagame, Seeing Clearly
+  'Podcasts & salons': ['028', '078', '075'],
+}
+
+// Jhourney, Softmax, Art of Accomplishment, Anima Labs, Truth Terminal,
+// TwoCents, SMTM, Evolving Ground, Act I, Chroma, WebSim, Antimemetics, QRI,
+// ClusterFree, Honcho, Roam, Speculative Technologies, Heidi Priebe
+const PERIPHERAL_IDS = [
+  '016',
+  '007',
+  '083',
+  '094',
+  '098',
+  '061',
+  '011',
+  '015',
+  '001',
+  '049',
+  '122',
+  '123',
+  '108',
+  '112',
+  '118',
+  '121',
+  '110',
+  '069',
+]
+
+// Applied Presence, Nervous System Mastery, Pathless Path, FAN, Unraveling the
+// Dream, Debug Your Pain, PsychCrisis, Escaping Flatland, Open EEG, Constellation
+// Bio, Conceptual Boundaries (Chris Lakin), ChinaRxiv, Open Dharma,
+// Ultraspeaking, A Capella Science
+const LOWER_IDS = [
+  '012',
+  '018',
+  '080',
+  '068',
+  '081',
+  '014',
+  '020',
+  '067',
+  '010',
+  '008',
+  '002',
+  '048',
+  '019',
+  '062',
+  '064',
+]
+
+export interface CaseTierInfo {
+  tier: CaseTier
+  group?: CaseGroup
+}
+
+export const CASE_TIERS: Record<string, CaseTierInfo> = (() => {
+  const out: Record<string, CaseTierInfo> = {}
+  for (const [group, ids] of Object.entries(CORE_GROUPS)) {
+    for (const id of ids) {
+      out[`TPOT-${id}`] = { tier: 'core', group: group as CaseGroup }
+    }
+  }
+  for (const id of PERIPHERAL_IDS) out[`TPOT-${id}`] = { tier: 'peripheral' }
+  for (const id of LOWER_IDS) out[`TPOT-${id}`] = { tier: 'lower' }
+  return out
+})()
+
+/** Sort key: core (by group) → peripheral → lower → long tail. */
+export function caseTierSortKey(id: string): number {
+  const info = CASE_TIERS[id]
+  if (!info) return 99
+  return (
+    CASE_TIER_RANK[info.tier] * 10 +
+    (info.group ? CASE_GROUP_RANK[info.group] : 0)
+  )
+}
+
 export const OUTREACH_DB: OutreachEntry[] = rawOutreach as OutreachEntry[]
 
 // Strictly one project per row (36 audited exclusions kept out of the 127-project ledger)

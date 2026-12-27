@@ -1,0 +1,318 @@
+import type { Metadata } from 'next'
+import { ChevronDown } from 'lucide-react'
+import { getUnlistedPost } from '@/lib/unlistedPosts'
+import { EpistemicStatusBanner } from '@/components/unlisted/EpistemicStatusBanner'
+import { BODY, CARD, MUTED, SERIF } from '@/components/portal/styles'
+import content from './content.json'
+import SceneGrid from './SceneGrid'
+
+export const dynamic = 'force-static'
+
+const POST = getUnlistedPost('tpot-funding-one-pager')!
+
+export const metadata: Metadata = {
+  title: `${POST.title} · Community Archive`,
+  description: POST.summary,
+  robots: { index: false, follow: false },
+  openGraph: {
+    title: POST.title,
+    description: POST.summary,
+    type: 'article',
+    siteName: 'Community Archive',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: POST.title,
+    description: POST.summary,
+  },
+}
+
+interface Item {
+  name: string
+  href?: string
+  line?: string
+}
+
+interface Place {
+  verb: string
+  intro: string
+  items: Item[]
+  more: Item[]
+}
+
+// Names, links and one-line explainers live in content.json so the page and
+// its copy-paste export stay in sync.
+const PROJECTS: Item[] = content.projects
+const MORE_PROJECTS: Item[] = content.moreProjects
+const PLACES: Place[] = content.places
+
+/**
+ * Scene density, from replies and quotes since 2020 among Community Archive
+ * members and their mutual neighbours. "The scene" = the 2,757 accounts that
+ * exchanged 25+ replies/quotes with nine seed accounts (Vibecamp, Berkeley
+ * Alembic, Fractal, The Commons and their hosts). Figures are the median
+ * share of an account's replies/quotes that go to scene accounts.
+ */
+const SCENE_BARS = [
+  { label: 'A typical account in the scene', pct: 55 },
+  { label: 'A typical account outside it', pct: 9 },
+] as const
+
+/**
+ * Napkin math: a break-even against what funders already pay for an
+ * AI-safety researcher-year (~$100k).
+ *   LTFF research stipends, May 2023 – March 2024 payout report: mostly
+ *   $65k–$100k annualised (e.g. $82,298 for 12 months; $50,000, $48,084 and
+ *   $40,000 for 6 months).
+ *   MATS FAQ: $6,400/month stipend plus $8,000–$16,000/month research budget,
+ *   i.e. about $170k–$270k annualised.
+ * $1M / $100k = 10 researcher-years. The author's own guess for what the
+ * scene delivers per $1M/yr: 2–12 researchers × 1–5 years each.
+ */
+const LTFF_URL =
+  'https://www.lesswrong.com/posts/PjDcGNXXhFpmFELnQ/long-term-future-fund-march-2024-payout-recommendations'
+const MATS_URL = 'https://www.matsprogram.org/faq'
+
+const A =
+  'font-medium text-zinc-900 underline decoration-zinc-300 underline-offset-[3px] hover:decoration-brand dark:text-zinc-100 dark:decoration-[#3a3a42]'
+const EYEBROW =
+  'font-mono text-[11px] uppercase tracking-[0.14em] text-zinc-500 dark:text-[#8d8d99]'
+const H2 = 'mt-1 text-2xl font-semibold tracking-tight'
+
+function Name({ item }: { item: Item }) {
+  return item.href ? (
+    <a href={item.href} target="_blank" rel="noreferrer" className={A}>
+      {item.name}
+    </a>
+  ) : (
+    <span className="font-medium text-zinc-900 dark:text-zinc-100">
+      {item.name}
+    </span>
+  )
+}
+
+/** One item per line: linked name plus a half-sentence explainer. */
+function LineList({ items }: { items: Item[] }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {items.map((it) => (
+        <li key={it.name} className="text-[14px] leading-snug">
+          <Name item={it} />
+          {it.line ? <span className={MUTED}> · {it.line}</span> : null}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** "and N more" toggle that expands in place; works without JavaScript. */
+function More({ items }: { items: Item[] }) {
+  if (items.length === 0) return null
+  return (
+    <details className="group">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[13px] font-medium text-brand hover:underline [&::-webkit-details-marker]:hidden">
+        and {items.length} more
+        <ChevronDown
+          className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="mt-2">
+        <LineList items={items} />
+      </div>
+    </details>
+  )
+}
+
+export default function TpotFundingOnePagerPage() {
+  return (
+    <main className="min-h-screen bg-zinc-100/80 text-zinc-900 dark:bg-transparent dark:text-zinc-100">
+      <article className="mx-auto flex w-full max-w-[860px] flex-col gap-12 px-5 py-12 sm:px-6 sm:py-16">
+        <header className="flex flex-col gap-5">
+          <span className={EYEBROW}>The case in one page</span>
+          <h1
+            className="text-4xl font-semibold leading-[1.08] tracking-tight sm:text-[52px]"
+            style={SERIF}
+          >
+            If you like these projects, fund the hosts.
+          </h1>
+          <p className={`max-w-[660px] text-[17px] leading-relaxed ${BODY}`}>
+            You can argue there’s a scene around Vibecamp, the Berkeley Alembic,
+            Fractal NYC and the SF Commons. The interaction patterns back it up:
+            these accounts talk to each other far more than to anyone outside.
+          </p>
+        </header>
+
+        {/* The scene */}
+        <section className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2.5">
+            {SCENE_BARS.map((b, i) => (
+              <div key={b.label} className="flex flex-col gap-1">
+                <div className="flex items-baseline justify-between gap-3 text-[14px]">
+                  <span className={BODY}>{b.label}</span>
+                  <span className="font-mono text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
+                    {b.pct}%
+                  </span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-[#26262a]">
+                  <div
+                    className={
+                      i === 0
+                        ? 'h-full rounded-full bg-brand'
+                        : 'h-full rounded-full bg-zinc-400 dark:bg-[#6d6d78]'
+                    }
+                    style={{ width: `${b.pct}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+            <p className={`text-[13px] leading-snug ${MUTED}`}>
+              Share of each account’s replies and quotes that go to people in
+              the scene. Replies and quotes since 2020; the scene is the 2,757
+              accounts that regularly interact with those venues and their
+              hosts.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            <p className={`text-[14px] ${BODY}`}>
+              The {content.scene.length} Community Archive members the scene
+              talks to most:
+            </p>
+            <SceneGrid accounts={content.scene} />
+          </div>
+        </section>
+
+        {/* Projects */}
+        <section className="flex flex-col gap-4">
+          <div>
+            <span className={EYEBROW}>What came out of it</span>
+            <h2 className={H2} style={SERIF}>
+              Projects you may already like
+            </h2>
+            <p
+              className={`mt-2 max-w-[660px] text-[15.5px] leading-relaxed ${BODY}`}
+            >
+              Left-field projects with clear impact arguments tend to incubate
+              here. Some sprout from its intellectual environment; others find
+              their first users in it.
+            </p>
+          </div>
+          <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+            {PROJECTS.map((p) => (
+              <li key={p.name} className={`text-[14.5px] leading-snug ${BODY}`}>
+                <Name item={p} />
+                <span className={`block ${MUTED}`}>{p.line}</span>
+              </li>
+            ))}
+          </ul>
+          <More items={MORE_PROJECTS} />
+        </section>
+
+        {/* Places */}
+        <section className="flex flex-col gap-4">
+          <div>
+            <span className={EYEBROW}>Where it lives</span>
+            <h2 className={H2} style={SERIF}>
+              Where to find it
+            </h2>
+          </div>
+          <div
+            className={`${CARD} divide-y divide-zinc-200 dark:divide-[#26262a]`}
+          >
+            {PLACES.map((pl) => (
+              <div
+                key={pl.verb}
+                className="grid gap-x-5 gap-y-1.5 p-4 sm:grid-cols-[110px_1fr]"
+              >
+                <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  {pl.verb}
+                </span>
+                <div className="flex flex-col gap-1.5">
+                  <p className={`text-[13.5px] leading-snug ${MUTED}`}>
+                    {pl.intro}
+                  </p>
+                  <LineList items={pl.items} />
+                  <More items={pl.more} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* The ask */}
+        <section className="rounded-lg bg-zinc-900 p-6 text-zinc-100 dark:bg-[#f4f4f5] dark:text-zinc-900 sm:p-8">
+          <span className="font-mono text-[11px] uppercase tracking-[0.14em] opacity-60">
+            The ask
+          </span>
+          <p
+            className="mt-2 text-2xl font-semibold leading-snug tracking-tight sm:text-[28px]"
+            style={SERIF}
+          >
+            Fund the hosts who care for the soil and the collision spaces.
+          </p>
+          <p className="mt-3 max-w-[620px] text-[15.5px] leading-relaxed opacity-80">
+            Not only because of these projects, but because you want the
+            generator function to keep producing more of them.
+          </p>
+        </section>
+
+        {/* Napkin math */}
+        <section className="flex flex-col gap-4">
+          <div>
+            <span className={EYEBROW}>Napkin math</span>
+            <h2 className={H2} style={SERIF}>
+              What $1M a year to hosts has to do
+            </h2>
+          </div>
+          <div className={`${CARD} flex flex-col gap-1 p-5`}>
+            <span
+              className="text-3xl font-semibold tracking-tight"
+              style={SERIF}
+            >
+              10 researcher-years
+            </span>
+            <span className={`text-[13px] leading-snug ${MUTED}`}>
+              given back each year, and it has paid for itself.
+            </span>
+          </div>
+          <div
+            className={`flex max-w-[680px] flex-col gap-3 text-[15.5px] leading-relaxed ${BODY}`}
+          >
+            <p>
+              Funders already pay about $100k for a year of an AI-safety
+              researcher’s work.{' '}
+              <a href={LTFF_URL} target="_blank" rel="noreferrer" className={A}>
+                Long-Term Future Fund research stipends
+              </a>{' '}
+              run roughly $65k to $100k a year, and a{' '}
+              <a href={MATS_URL} target="_blank" rel="noreferrer" className={A}>
+                MATS fellow
+              </a>{' '}
+              costs roughly $170k to $270k a year in stipend and research
+              budget.
+            </p>
+            <p>
+              So $1M a year to hosts breaks even at 10 researcher-years: say,
+              five AI researchers who burn out and each get two productive years
+              back, at a camp or through the contemplative and therapeutic
+              practices this scene carries. My guess for what $1M a year
+              actually buys is about 11 researcher-years (somewhere from 3 to
+              37): 2 to 12 researchers a year, 1 to 5 years each.
+            </p>
+          </div>
+          <p className={`max-w-[680px] text-[13px] leading-relaxed ${MUTED}`}>
+            This counts only burnout recovery among AI researchers. It leaves
+            out the projects above and everyone else the scene helps.
+          </p>
+        </section>
+
+        <EpistemicStatusBanner
+          label={POST.epistemicLabel}
+          note={POST.epistemicNote}
+          createdAt={POST.createdAt}
+          dataNote="Based on Community Archive data + grant registries"
+        />
+      </article>
+    </main>
+  )
+}

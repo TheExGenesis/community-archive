@@ -4,6 +4,7 @@ import { getUnlistedPost } from '@/lib/unlistedPosts'
 import { EpistemicStatusBanner } from '@/components/unlisted/EpistemicStatusBanner'
 import { BODY, CARD, MUTED, SERIF } from '@/components/portal/styles'
 import content from './content.json'
+import SceneGrid from './SceneGrid'
 
 export const dynamic = 'force-static'
 
@@ -44,6 +45,18 @@ interface Place {
 const PROJECTS: Item[] = content.projects
 const MORE_PROJECTS: Item[] = content.moreProjects
 const PLACES: Place[] = content.places
+
+/**
+ * Scene density, from replies and quotes since 2020 among Community Archive
+ * members and their mutual neighbours. "The scene" = the 2,757 accounts that
+ * exchanged 25+ replies/quotes with nine seed accounts (Vibecamp, Berkeley
+ * Alembic, Fractal, The Commons and their hosts). Figures are the median
+ * share of an account's replies/quotes that go to scene accounts.
+ */
+const SCENE_BARS = [
+  { label: 'A typical account in the scene', pct: 55 },
+  { label: 'A typical account outside it', pct: 9 },
+] as const
 
 /**
  * Napkin math. Inputs are 90% intervals treated as lognormal (5th/95th
@@ -150,11 +163,50 @@ export default function TpotFundingOnePagerPage() {
             If you like these projects, fund the hosts.
           </h1>
           <p className={`max-w-[660px] text-[17px] leading-relaxed ${BODY}`}>
-            There’s a scene where left-field projects with clear impact
-            arguments tend to incubate. Some sprout from its intellectual
-            environment; others find their first users there.
+            You can argue there’s a scene around Vibecamp, the Berkeley Alembic,
+            Fractal NYC and the SF Commons. The interaction patterns back it up:
+            these accounts talk to each other far more than to anyone outside.
           </p>
         </header>
+
+        {/* The scene */}
+        <section className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2.5">
+            {SCENE_BARS.map((b, i) => (
+              <div key={b.label} className="flex flex-col gap-1">
+                <div className="flex items-baseline justify-between gap-3 text-[14px]">
+                  <span className={BODY}>{b.label}</span>
+                  <span className="font-mono text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
+                    {b.pct}%
+                  </span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-[#26262a]">
+                  <div
+                    className={
+                      i === 0
+                        ? 'h-full rounded-full bg-brand'
+                        : 'h-full rounded-full bg-zinc-400 dark:bg-[#6d6d78]'
+                    }
+                    style={{ width: `${b.pct}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+            <p className={`text-[13px] leading-snug ${MUTED}`}>
+              Share of each account’s replies and quotes that go to people in
+              the scene. Replies and quotes since 2020; the scene is the 2,757
+              accounts that regularly interact with those venues and their
+              hosts.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            <p className={`text-[14px] ${BODY}`}>
+              The {content.scene.length} Community Archive members the scene
+              talks to most:
+            </p>
+            <SceneGrid accounts={content.scene} />
+          </div>
+        </section>
 
         {/* Projects */}
         <section className="flex flex-col gap-4">
@@ -163,6 +215,13 @@ export default function TpotFundingOnePagerPage() {
             <h2 className={H2} style={SERIF}>
               Projects you may already like
             </h2>
+            <p
+              className={`mt-2 max-w-[660px] text-[15.5px] leading-relaxed ${BODY}`}
+            >
+              Left-field projects with clear impact arguments tend to incubate
+              here. Some sprout from its intellectual environment; others find
+              their first users in it.
+            </p>
           </div>
           <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
             {PROJECTS.map((p) => (

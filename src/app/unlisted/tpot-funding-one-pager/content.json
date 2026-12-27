@@ -1,0 +1,329 @@
+{
+  "projects": [
+    {
+      "name": "Jhourney",
+      "href": "https://jhourney.io/",
+      "line": "Jhana retreats. 1,450+ participants, 100+ of them frontier AI lab engineers."
+    },
+    {
+      "name": "Anima Labs",
+      "href": "https://animalabs.ai/",
+      "line": "Model behaviour and welfare research. $2.1M from Lightcone Commons."
+    },
+    {
+      "name": "Art of Accomplishment",
+      "href": "https://www.artofaccomplishment.com/",
+      "line": "Emotional-mastery and leadership school with tens of thousands of students."
+    },
+    {
+      "name": "Softmax",
+      "href": "https://softmax.com/",
+      "line": "Emmett Shear’s a16z-backed organic-alignment lab."
+    },
+    {
+      "name": "Chroma",
+      "href": "https://github.com/chroma-core/chroma",
+      "line": "Core AI retrieval infrastructure. $18M seed."
+    },
+    {
+      "name": "ClusterFree",
+      "href": "https://clusterfree.org/impact",
+      "line": "Relief for cluster headaches at about $1.75 per attack-hour."
+    },
+    {
+      "name": "Roam Research",
+      "href": "https://roamresearch.com/",
+      "line": "Launched the modern tools-for-thought wave. $9M seed."
+    },
+    {
+      "name": "Chris Lakin",
+      "href": "https://manifund.org/projects/seed-fund-for-bo",
+      "line": "Convened alignment researchers around conceptual boundaries on a $40k grant."
+    }
+  ],
+  "moreProjects": [
+    {
+      "name": "Friendly Ambitious Nerd & Introspect",
+      "href": "https://visakanv.com/",
+      "line": "Visakan Veerasamy’s books; $100k+ in ebook sales"
+    },
+    {
+      "name": "Nervous System Mastery",
+      "href": "https://www.nsmastery.com/",
+      "line": "1,500+ alumni and $1M+ revenue with no grants"
+    },
+    {
+      "name": "The Pathless Path",
+      "href": "https://pathlesspath.com",
+      "line": "93,000+ copies sold, self-published"
+    },
+    {
+      "name": "Qualia Research Institute",
+      "href": "https://qri.org/",
+      "line": "consciousness research nonprofit; $1.28M raised 2020–24"
+    },
+    {
+      "name": "Honcho",
+      "href": "https://github.com/plastic-labs/honcho",
+      "line": "AI memory infrastructure; about $13.9M raised"
+    },
+    {
+      "name": "WebSim",
+      "href": "https://websim.ai/",
+      "line": "millions of user-generated AI simulations"
+    },
+    {
+      "name": "TwoCents",
+      "href": "https://www.twocents.com/",
+      "line": "social personal-finance app; $3M seed"
+    },
+    {
+      "name": "Speculative Technologies",
+      "href": "https://spec.tech",
+      "line": "nonprofit training deep-tech research leaders"
+    },
+    {
+      "name": "Heidi Priebe",
+      "href": "https://www.youtube.com/@heidipriebe1",
+      "line": "attachment psychology on YouTube; 512k subscribers"
+    },
+    {
+      "name": "A Capella Science",
+      "href": "https://www.patreon.com/acapellascience",
+      "line": "science-education music; 373k YouTube subscribers"
+    },
+    {
+      "name": "Ultraspeaking",
+      "href": "https://ultraspeaking.com/",
+      "line": "20,000+ professionals trained in public speaking, bootstrapped"
+    },
+    {
+      "name": "Escaping Flatland",
+      "href": "https://www.henrikkarlsson.xyz",
+      "line": "Henrik Karlsson’s essays; about 68,000 Substack subscribers"
+    },
+    {
+      "name": "Slime Mold Time Mold",
+      "href": "https://slimemoldtimemold.com/",
+      "line": "citizen science; ran a 200+ participant potato-diet trial"
+    },
+    {
+      "name": "Infinite Backrooms / Truth Terminal",
+      "href": "https://x.com/repligate/status/1817305322819920337",
+      "line": "AI-to-AI conversation experiments that reached a wide audience"
+    },
+    {
+      "name": "Antimemetics",
+      "href": "https://nadia.xyz",
+      "line": "Nadia Asparouhova’s books on open source and subcultures"
+    },
+    {
+      "name": "PsychCrisis",
+      "href": "https://psychcrisis.org/",
+      "line": "non-coercive crisis-care reform; Emergent Ventures grant"
+    },
+    {
+      "name": "Evolving Ground",
+      "href": "https://evolvingground.org",
+      "line": "secular Vajrayana community; 200+ paying members in 7 months"
+    },
+    {
+      "name": "Act I",
+      "href": "https://x.com/amplifiedamp/status/1847926132743749914",
+      "line": "multi-human, multi-AI research lab"
+    },
+    {
+      "name": "Applied Presence",
+      "href": "https://expandingawareness.org/courses/",
+      "line": "online Alexander Technique school; $110k+ in its first year"
+    },
+    {
+      "name": "Unraveling the Dream",
+      "href": "https://en.wikipedia.org/wiki/Unraveling_the_Dream",
+      "line": "61-minute meditation documentary released on Waking Up"
+    },
+    {
+      "name": "Open Dharma Foundation",
+      "href": "https://opendharmafoundation.org",
+      "line": "need-based $2k meditation retreat scholarships"
+    },
+    {
+      "name": "Open EEG replication",
+      "href": "https://www.astralcodexten.com/p/never-cross-a-river-four-feet-deep",
+      "line": "$32.5k replication that refuted a Cambridge EEG study"
+    },
+    {
+      "name": "ChinaRxiv",
+      "href": "https://chinarxiv.org/",
+      "line": "automated translation of Chinese scientific preprints"
+    },
+    {
+      "name": "Constellation Bio",
+      "href": "https://tryconstellation.us",
+      "line": "microbiome biotech at pre-seed"
+    },
+    {
+      "name": "Debug Your Pain",
+      "href": "https://debugyourpain.com",
+      "line": "chronic-pain coaching built on predictive processing"
+    }
+  ],
+  "places": [
+    {
+      "verb": "Listen",
+      "intro": "You can get a sense of it from these podcasts and salons.",
+      "items": [
+        {
+          "name": "The Metagame",
+          "href": "https://themetagame.substack.com",
+          "line": "systems-thinking and coaching interviews"
+        },
+        {
+          "name": "The Students",
+          "line": ""
+        },
+        {
+          "name": "The Stoa",
+          "href": "https://www.thestoa.ca/",
+          "line": "online salon for sensemaking conversations"
+        },
+        {
+          "name": "Interintellect",
+          "href": "https://interintellect.com/",
+          "line": "global salon platform; $1M+ raised"
+        },
+        {
+          "name": "Seeing Clearly",
+          "href": "https://cxgonzalez.substack.com",
+          "line": "contemplative and psychology interviews"
+        }
+      ],
+      "more": []
+    },
+    {
+      "verb": "Gather",
+      "intro": "The scene meets at these events and venues.",
+      "items": [
+        {
+          "name": "Vibecamp",
+          "href": "https://vibe.camp/",
+          "line": "the flagship festival, about 2,500 people"
+        },
+        {
+          "name": "Casa Tilo",
+          "href": "https://eltilo.casa/",
+          "line": "residential retreat near Barcelona; €60k in deficit"
+        },
+        {
+          "name": "Berkeley Alembic",
+          "href": "https://berkeleyalembic.org",
+          "line": "contemplative and community centre in Berkeley"
+        },
+        {
+          "name": "Fractal",
+          "href": "https://x.com/TylerAlterman/status/1935510431709430051",
+          "line": "NYC campus with 60+ core residents; inspired 15+ more"
+        }
+      ],
+      "more": [
+        {
+          "name": "The Commons SF",
+          "href": "https://www.thesfcommons.com/",
+          "line": "Hayes Valley third space; 800+ events in 4 years"
+        },
+        {
+          "name": "The Neighborhood SF",
+          "href": "https://x.com/jasoncbenn/status/1596156770459607040",
+          "line": "100+ residents across 30+ co-located homes"
+        },
+        {
+          "name": "Fractal Tech",
+          "href": "https://x.com/__drewface/status/1983942128829968580",
+          "line": "engineering bootcamp; about 100 engineers trained"
+        },
+        {
+          "name": "Fractal University",
+          "href": "https://x.com/kasratweets/status/2017460879894450429",
+          "line": "peer university running about 100 classes a month"
+        },
+        {
+          "name": "Fractal Boston",
+          "href": "https://fractal.boston",
+          "line": "sister campus and peer university"
+        },
+        {
+          "name": "Office Hours",
+          "href": "https://www.officehours.lol",
+          "line": "zero-budget local meetups in 20+ cities"
+        },
+        {
+          "name": "JessCamp",
+          "href": "https://x.com/frideswyth/status/2042651756979470369",
+          "line": "the first European camp; seeded the rest"
+        },
+        {
+          "name": "The Avalon Institute",
+          "href": "https://www.avalon.institute",
+          "line": "Bay Area salon house, magazine and residency"
+        },
+        {
+          "name": "Nameless Mountain",
+          "href": "https://x.com/vividvoid/status/2034682984046240161",
+          "line": "by-donation meditation centre in Boulder; $35k crowdfunded"
+        },
+        {
+          "name": "Vivarium SF",
+          "href": "https://apply.vivarium.sh",
+          "line": "creative residency and workspace"
+        },
+        {
+          "name": "Treeweek",
+          "href": "https://x.com/simon_ohler/status/1761183848077852938",
+          "line": "annual Berlin unconference; 3 editions"
+        },
+        {
+          "name": "Caulicamp",
+          "href": "https://x.com/cauliflwr_human/status/1948485887756542342",
+          "line": "annual Sydney camp; 3 break-even editions"
+        },
+        {
+          "name": "CascadeCamp / Rhizomia",
+          "href": "https://www.cascade.camp",
+          "line": "recurring Pacific Northwest camp"
+        },
+        {
+          "name": "SEAcamp",
+          "href": "https://x.com/Aizazadi_/status/1864110927098073554",
+          "line": "recurring Southeast Asia gathering"
+        },
+        {
+          "name": "Vibegala",
+          "href": "https://x.com/relic_radiation/status/1774896758834991305",
+          "line": "recurring SF formal and art gathering"
+        }
+      ]
+    },
+    {
+      "verb": "Coordinate",
+      "intro": "It even has its own digital coordination infrastructure.",
+      "items": [
+        {
+          "name": "Cuties",
+          "href": "https://cuties.app",
+          "line": "matchmaking; 11% of matches meet in person"
+        },
+        {
+          "name": "Community Archive",
+          "href": "https://www.community-archive.org/",
+          "line": "40M+ opt-in tweets as open data; 23 apps built on it"
+        },
+        {
+          "name": "DirectorySF",
+          "href": "https://directorysf.com",
+          "line": "directory connecting SF hubs and events"
+        }
+      ],
+      "more": []
+    }
+  ]
+}

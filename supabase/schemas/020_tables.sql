@@ -1335,3 +1335,84 @@ CREATE TABLE IF NOT EXISTS "public"."search_alert_matches" (
     CONSTRAINT "search_alert_matches_reply_format" CHECK ("reply_to_tweet_id" IS NULL OR "reply_to_tweet_id" ~ '^[0-9]{1,20}$')
 );
 ALTER TABLE "public"."search_alert_matches" OWNER TO "postgres";
+
+-- Private Saved collections (likes & bookmarks, v1).
+-- Authoritative state stays in the unexposed `private` schema and is accessed
+-- only through service_role-only `public.saved_*` RPCs. Semantic search runtime
+-- is deferred to v2; these tables remain extensible without storing tweet text
+-- or public corpus data.
+CREATE TABLE private.saved_sources (
+  owner_account_id text NOT NULL CHECK (owner_account_id ~ '^[0-9]{1,20}$'),
+  kind text NOT NULL CHECK (kind IN ('like', 'bookmark')),
+  owner_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  enabled boolean NOT NULL DEFAULT false,
+  paused boolean NOT NULL DEFAULT false,
+  generation bigint NOT NULL DEFAULT 1 CHECK (generation >= 1),
+  write_revision bigint NOT NULL DEFAULT 0 CHECK (write_revision >= 0),
+  removal_revision bigint NOT NULL DEFAULT 0 CHECK (removal_revision >= 0),
+  last_synced_at timestamptz,
+  last_observed_at timestamptz,
+  backfill_status text NOT NULL DEFAULT 'idle'
+    CHECK (backfill_status IN ('idle', 'in_progress', 'partial', 'complete', 'paused', 'error')),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner_account_id, kind),
+  CHECK (removal_revision <= write_revision)
+);
+ALTER TABLE private.saved_sources OWNER TO postgres;
+
+CREATE TABLE private.saved_devices (
+  owner_account_id text NOT NULL CHECK (owner_account_id ~ '^[0-9]{1,20}$'),
+  installation_id text NOT NULL CHECK (installation_id ~ '^[A-Za-z0-9._:-]{8,128}$'),
+  kind text NOT NULL CHECK (kind IN ('like', 'bookmark')),
+  generation bigint NOT NULL CHECK (generation >= 1),
+  status text NOT NULL CHECK (status IN ('active', 'revoked')),
+  binding_sha256 text NOT NULL CHECK (binding_sha256 ~ '^[0-9a-f]{64}$'),
+  last_accepted_sequence bigint NOT NULL DEFAULT 0 CHECK (last_accepted_sequence >= 0),
+  sync_window_started_at timestamptz,
+  sync_window_batches integer NOT NULL DEFAULT 0 CHECK (sync_window_batches >= 0),
+  sync_window_events integer NOT NULL DEFAULT 0 CHECK (sync_window_events >= 0),
+  last_seen_at timestamptz,
+  revoked_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner_account_id, installation_id, kind),
+  FOREIGN KEY (owner_account_id, kind)
+    REFERENCES private.saved_sources(owner_account_id, kind) ON DELETE CASCADE,
+  CHECK ((status = 'revoked') = (revoked_at IS NOT NULL))
+);
+ALTER TABLE private.saved_devices OWNER TO postgres;
+
+CREATE TABLE private.saved_items (
+  owner_account_id text NOT NULL CHECK (owner_account_id ~ '^[0-9]{1,20}$'),
+  kind text NOT NULL CHECK (kind IN ('like', 'bookmark')),
+  tweet_id text NOT NULL CHECK (tweet_id ~ '^[1-9][0-9]{0,19}$'),
+  state text NOT NULL CHECK (state IN ('present', 'removed')),
+  provenance text NOT NULL DEFAULT 'stream'
+    CHECK (provenance IN ('stream', 'reconcile', 'archive', 'manual')),
+  saved_at timestamptz,
+  observed_at timestamptz NOT NULL,
+  removed_at timestamptz,
+  source_position integer CHECK (source_position IS NULL OR source_position >= 0),
+  generation bigint NOT NULL CHECK (generation >= 1),
+  revision bigint NOT NULL CHECK (revision >= 0),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner_account_id, kind, tweet_id),
+  FOREIGN KEY (owner_account_id, kind)
+    REFERENCES private.saved_sources(owner_account_id, kind) ON DELETE CASCADE
+);
+ALTER TABLE private.saved_items OWNER TO postgres;
+
+CREATE TABLE private.saved_outbox (
+  id bigserial PRIMARY KEY,
+  owner_account_id text NOT NULL CHECK (owner_account_id ~ '^[0-9]{1,20}$'),
+  kind text NOT NULL CHECK (kind IN ('like', 'bookmark')),
+  generation bigint NOT NULL CHECK (generation >= 1),
+  revision bigint NOT NULL CHECK (revision >= 0),
+  has_removal boolean NOT NULL DEFAULT false,
+  payload jsonb NOT NULL CHECK (jsonb_typeof(payload) = 'object'),
+  delivery_state text NOT NULL DEFAULT 'pending'
+    CHECK (delivery_state IN ('pending', 'delivered', 'expired')),
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  delivered_at timestamptz
+);
+ALTER TABLE private.saved_outbox OWNER TO postgres;

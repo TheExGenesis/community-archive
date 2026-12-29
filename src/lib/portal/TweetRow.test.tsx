@@ -201,3 +201,61 @@ test('unclamped Birdseye cards retain full text, bounded quote media, and a full
   )
   expect(await screen.findByRole('dialog')).toBeInTheDocument()
 })
+
+describe('portal TweetRow Saved adaptations', () => {
+  test('omits observedAt safely, renders replyToUsername, expands urls, and suppresses link previews when showLinkPreviews=false', () => {
+    const fetchMock = jest.spyOn(global, 'fetch')
+    fetchMock.mockClear()
+    const savedTweet: PortalTweet = {
+      id: '502',
+      username: 'demo',
+      name: 'Demo',
+      avatar: null,
+      text: 'Read https://t.co/article and https://t.co/quote',
+      createdAt: '2026-12-12T12:00:00.000Z',
+      likes: 3,
+      rts: 0,
+      replyToUsername: 'alice',
+      urls: [
+        {
+          url: 'https://t.co/article',
+          expandedUrl: 'https://example.com/shade-trees',
+          displayUrl: 'example.com/shade-trees',
+        },
+        {
+          url: 'https://t.co/quote',
+          expandedUrl: 'https://x.com/demo_author/status/600',
+          displayUrl: 'x.com/demo_author/status/600',
+        },
+      ],
+      quotedTweet: {
+        id: '600',
+        username: 'demo_author',
+        name: 'Demo Author',
+        avatar: null,
+        text: 'A shaded street.',
+        createdAt: '2026-12-10T12:00:00.000Z',
+        likes: 3,
+        rts: 0,
+        media: [],
+      },
+    }
+
+    render(
+      <TweetRow
+        tweet={savedTweet}
+        showLinkPreviews={false}
+        origin="saved"
+        returnTo="/me/saved"
+      />,
+    )
+
+    expect(screen.getByText('@alice')).toHaveAttribute('href', '/user/alice')
+    expect(
+      screen.getByRole('link', { name: 'example.com/shade-trees' }),
+    ).toHaveAttribute('href', 'https://example.com/shade-trees')
+    expect(screen.queryByText('x.com/demo_author/status/600')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+    fetchMock.mockRestore()
+  })
+})

@@ -107,6 +107,44 @@ export default function DataPolicyPage() {
         </a>
       </p>
 
+      <h2 className="mb-4 mt-8 text-2xl font-semibold">
+        Private Saved Collections (Likes and Bookmarks)
+      </h2>
+
+      <p className="mb-4">
+        Signed-in members with a verified X identity can view their own{' '}
+        <strong>Saved</strong> page (<code>/me/saved</code>) to browse and
+        search tweets they liked or bookmarked. Private Saved sync is strictly
+        separate from public archive contributions:
+      </p>
+
+      <ul className="my-5 list-inside list-disc space-y-2 pl-4">
+        <li>
+          <strong>Explicit, independent opt-in</strong>: Syncing likes and
+          syncing bookmarks are separate controls and start off. You do not have
+          to upload a public archive to use private bookmark sync.
+        </li>
+        <li>
+          <strong>Never published to the public archive or API</strong>:
+          Private synced likes, private removals, and bookmarks are not written
+          to the public dataset, daily exports, or public API v1 routes, and are
+          visible only to your signed-in account.
+        </li>
+        <li>
+          <strong>Separate from public archive likes</strong>: Likes from a
+          public archive upload may still be public under the archive policy
+          above. Removing a like or deleting private Saved data on Community
+          Archive does not change your X account and does not automatically
+          remove a previously uploaded public archive.
+        </li>
+        <li>
+          <strong>Private search and replay exclusions</strong>: Private search
+          queries are kept out of page URLs and product analytics events. On{' '}
+          <code>/me/saved</code>, the workspace is marked to be blocked from
+          PostHog session replay.
+        </li>
+      </ul>
+
       <h2 className="mb-4 mt-8 text-2xl font-semibold">Website Analytics</h2>
 
       <p className="mb-4">
@@ -118,12 +156,13 @@ export default function DataPolicyPage() {
       </p>
 
       <p className="mb-4">
-        PostHog session replay records the rendered page and your interactions,
-        including non-password form values. Password values remain masked, and
-        we do not enable recording of console logs or network request and
-        response bodies. The archive ZIP selected for upload is processed
-        locally by the application; PostHog does not receive the file&apos;s
-        contents through session replay.
+        PostHog session replay records page structure and interactions with
+        text and form inputs masked by default. We do not record console logs or
+        network request and response bodies, and private areas such as Saved (
+        <code>/me/saved</code>) and Birdseye use <code>.ph-no-capture</code> to
+        block their content from session replay. The archive ZIP selected for
+        upload is processed locally by the application; PostHog does not receive
+        the file&apos;s contents through session replay.
       </p>
 
       <p className="mb-4">

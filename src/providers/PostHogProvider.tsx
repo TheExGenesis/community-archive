@@ -5,6 +5,8 @@ import {
   disablePostHogAfterIdentityFailure,
   initializePostHog,
 } from '@/lib/posthog'
+import { resetViewerAccountCache } from '@/components/portal/AddToProfileButton'
+import { resetTweetLikesCache } from '@/lib/tweetLikes/client'
 
 export default function PostHogProvider({
   children,
@@ -14,6 +16,7 @@ export default function PostHogProvider({
   useEffect(() => {
     let isActive = true
     let unsubscribe: (() => void) | undefined
+    let lastUserId: string | null | undefined = undefined
 
     const handleFailure = (error: unknown) => {
       if (!isActive) return
@@ -31,8 +34,17 @@ export default function PostHogProvider({
       // analytics so sign-out cannot race an older getSession() result.
       const {
         data: { subscription },
-      } = supabase.auth.onAuthStateChange((_event, session) => {
+      } = supabase.auth.onAuthStateChange((event, session) => {
         if (!isActive) return
+        const nextUserId = session?.user?.id ?? null
+        if (
+          event === 'SIGNED_OUT' ||
+          (lastUserId !== undefined && lastUserId !== nextUserId)
+        ) {
+          resetViewerAccountCache()
+          resetTweetLikesCache()
+        }
+        lastUserId = nextUserId
         void initializePostHog(session).catch(handleFailure)
       })
       unsubscribe = () => subscription.unsubscribe()

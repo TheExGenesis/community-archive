@@ -15,6 +15,7 @@ export const productFeatures = [
   'profile_timeline',
   'search_alerts',
   'admin_backfill',
+  'saved',
 ] as const
 export const productActions = [
   'node_selected',
@@ -52,6 +53,12 @@ export const productActions = [
   'searched_deeper',
   'web_search_toggled',
   'sort_changed',
+  'saved_tab_changed',
+  'saved_sync_connected',
+  'saved_sync_paused',
+  'saved_sync_disconnected',
+  'saved_sync_retried',
+  'saved_data_deleted',
 ] as const
 export type ProductFeature = (typeof productFeatures)[number]
 export type ProductAction = (typeof productActions)[number]

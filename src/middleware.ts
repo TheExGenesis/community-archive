@@ -88,6 +88,7 @@ const SEARCH_CRAWLER_PATTERNS = [
 // Sign-in, account, and admin surfaces have no public content worth listing.
 const NOINDEX_PATH_PREFIXES = [
   '/profile',
+  '/me',
   '/login',
   '/settings',
   '/admin',
@@ -445,6 +446,10 @@ function requiresLogin(pathname: string): boolean {
     '/user',
     '/user-dir',
     '/profile',
+    // Saved page redirects signed-out visitors at middleware without invoking
+    // the force-dynamic page. Keep /api/me/saved/v1/status and /sync OUT so
+    // bearer-authenticated extension calls reach their route handlers.
+    '/me/saved',
     '/api/tweet-search',
     '/api/search',
     '/api/user-directory',
@@ -634,9 +639,15 @@ export async function middleware(request: NextRequest) {
   // endpoints don't fight with the cookie/challenge flow. But unprotected
   // /api routes are a cheap DoS target, so apply the in-memory IP bucket
   // (no cookie, no challenge) here. Tighter quota than page routes.
+  //
+  // `/api/me/saved/v1/sync` is exempted from the small default 20/5 req/min
+  // shared IP bucket so large like/bookmark backfills do not stall; per AGENTS.md
+  // we do not add a new per-IP in-memory middleware limiter here and instead
+  // enforce per-owner / per-installation throttling server-side.
   if (
     pathname.startsWith('/api/') &&
     !monitoringHealthRoute &&
+    pathname !== '/api/me/saved/v1/sync' &&
     process.env.NODE_ENV !== 'development'
   ) {
     const ip = getIp(request)
@@ -820,7 +831,10 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/birdseye/') ||
     // Admin research tools: per-viewer, never cached or indexed.
     pathname === '/tools/warm-paths' ||
-    pathname.startsWith('/api/birdseye/')
+    pathname.startsWith('/api/birdseye/') ||
+    pathname === '/me/saved' ||
+    pathname.startsWith('/me/saved/') ||
+    pathname.startsWith('/api/me/saved/')
   ) {
     response.headers.set('Cache-Control', 'private, no-store')
     response.headers.set('Referrer-Policy', 'no-referrer')

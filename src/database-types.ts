@@ -1656,6 +1656,18 @@ isOneToOne: false
 "save_bulletin_prompt":
 { Args: { "actor_id": string,"change_note": string,"expected_id": number,"prompt_body": string }; Returns: string
                            },
+"saved_apply_sync_batch":
+{ Args: { "p_backfill_status"?: string,"p_binding_sha256": string,"p_events": Json,"p_generation": number,"p_installation_id": string,"p_kind": string,"p_owner_account_id": string }; Returns: Json
+                           },
+"saved_delete_data":
+{ Args: { "p_owner_account_id": string,"p_owner_user_id": string,"p_scope": string }; Returns: Json
+                           },
+"saved_get_status":
+{ Args: { "p_binding_sha256"?: string,"p_installation_id"?: string,"p_owner_account_id": string }; Returns: Json
+                           },
+"saved_manage_connection":
+{ Args: { "p_action": string,"p_binding_sha256"?: string,"p_installation_id"?: string,"p_kind": string,"p_owner_account_id": string,"p_owner_user_id": string }; Returns: Json
+                           },
 "search_tweets":
 { Args: { "from_user"?: string,"limit_"?: number,"offset_"?: number,"search_query": string,"since_date"?: string,"to_user"?: string,"until_date"?: string }; Returns: {
               "account_display_name": string,"account_id": string,"archive_upload_id": number,"avatar_media_url": string,"created_at": string,"favorite_count": number,"full_text": string,"media": Json,"reply_to_tweet_id": string,"retweet_count": number,"tweet_id": string,"username": string

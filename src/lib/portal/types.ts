@@ -19,6 +19,12 @@ export interface PortalQuotedTweet {
   isDeleted?: boolean
 }
 
+export interface PortalUrl {
+  url: string
+  expandedUrl?: string | null
+  displayUrl?: string | null
+}
+
 export interface PortalTweet {
   id: string
   accountId?: string
@@ -27,7 +33,7 @@ export interface PortalTweet {
   avatar: string | null
   text: string
   /** When the archive observed or last refreshed this tweet. */
-  observedAt: string
+  observedAt?: string
   /** When the tweet was authored on Twitter/X. */
   createdAt: string
   likes: number
@@ -36,6 +42,10 @@ export interface PortalTweet {
   retweetCountAvailable?: boolean
   /** Latest ClickHouse follower observation, used only for homepage ranking. */
   followers?: number
+  /** Username of the parent tweet author when this post is a reply. */
+  replyToUsername?: string | null
+  /** Shortened-to-expanded URL mappings from tweet entities. */
+  urls?: PortalUrl[]
   media?: PortalMedia[]
   quotedTweet?: PortalQuotedTweet
   /** Distinct non-self quote tweets from archive uploaders and opt-ins. */

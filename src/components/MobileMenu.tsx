@@ -6,6 +6,7 @@ import { useNavigationAudience } from '@/components/NavigationAudience'
 import { LocalAdminMenu } from '@/components/LocalAdminMenu'
 import { isClientDevLoginEnabled } from '@/lib/clientDevLogin'
 import {
+  Bookmark,
   FileText,
   LogIn,
   LogOut,
@@ -103,6 +104,22 @@ export default function MobileMenu() {
               >
                 <UserRound className="h-4 w-4" />
                 Profile
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link
+                href="/me/saved"
+                onClick={() =>
+                  capturePostHogEvent('navigation_item_clicked', {
+                    destination: 'saved',
+                    surface: 'account_menu',
+                    already_active: false,
+                  })
+                }
+                className="cursor-pointer gap-3 py-2.5"
+              >
+                <Bookmark className="h-4 w-4" />
+                Saved
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>

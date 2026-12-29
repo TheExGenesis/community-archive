@@ -59,6 +59,10 @@ CREATE TRIGGER preserve_archive_storage_reference
 BEFORE UPDATE ON public.archive_upload FOR EACH ROW
 EXECUTE FUNCTION private.preserve_archive_storage_reference();
 
+CREATE OR REPLACE TRIGGER cleanup_saved_for_deleted_user
+BEFORE DELETE ON auth.users FOR EACH ROW
+EXECUTE FUNCTION private.cleanup_saved_for_deleted_user();
+
 -- Rows a user writes must name the caller's own handle and folder.
 CREATE OR REPLACE TRIGGER enforce_archive_upload_owner
 BEFORE INSERT OR UPDATE OF username, storage_path ON public.archive_upload

@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: '*',
       allow: ['/docs', '/llms.txt', '/openapi.json', '/api/reference'],
-      disallow: ['/tweets/', '/api/'],
+      disallow: ['/tweets/', '/api/', '/me/'],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,
   }

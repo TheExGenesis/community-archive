@@ -160,6 +160,42 @@ describe('SignIn in-app browser prompt', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
+  it('defaults dev/staging login to numeric demo_owner when redirecting to /me/saved', async () => {
+    process.env.NEXT_PUBLIC_ENABLE_STAGING_DEV_LOGIN = 'true'
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54321'
+    mockSearchParams = new URLSearchParams('redirect=/me/saved')
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true }),
+    })
+    global.fetch = fetchMock as typeof fetch
+
+    render(<SignIn fullPage />)
+
+    const picker = screen.getByRole('combobox', {
+      name: /Pick dev or staging user/i,
+    })
+    expect(picker).toHaveValue('demo_owner')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sign in as Demo Owner' }),
+    )
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/auth/dev-login',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({
+            username: 'demo_owner',
+            providerId: '111',
+            displayName: 'Demo Owner',
+          }),
+        }),
+      )
+    })
+  })
+
   it('never exposes dev/staging user picker against the production Supabase host', () => {
     process.env.NEXT_PUBLIC_ENABLE_STAGING_DEV_LOGIN = 'true'
     process.env.NEXT_PUBLIC_SUPABASE_URL =

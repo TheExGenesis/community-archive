@@ -65,9 +65,10 @@ export async function GET(request: NextRequest) {
         {
           tweets,
           backlogTruncated: tweets.length === 100,
-          updateCursor: edge
-            ? { observedAt: edge.observedAt, id: edge.id }
-            : null,
+          updateCursor:
+            edge && edge.observedAt
+              ? { observedAt: edge.observedAt, id: edge.id }
+              : null,
         },
         {
           headers: {

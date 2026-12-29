@@ -30,7 +30,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { PortalMedia, PortalQuotedTweet, PortalTweet } from '@/lib/portal/types'
+import {
+  PortalMedia,
+  PortalQuotedTweet,
+  PortalTweet,
+  PortalUrl,
+} from '@/lib/portal/types'
 import { animatedGifVideoUrl } from '@/lib/portal/animatedGif'
 import { capturePostHogEvent } from '@/lib/posthog'
 import { TweetLinkPreviews } from '@/components/TweetLinkPreviews'
@@ -267,6 +272,98 @@ function TweetImages({
   )
 }
 
+function safeHttpUrl(value: string | null | undefined): string | null {
+  if (!value) return null
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      ? parsed.toString()
+      : null
+  } catch {
+    return null
+  }
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function isQuotedStatusUrl(
+  expandedUrl: string | null | undefined,
+  quotedTweetId: string | undefined,
+): boolean {
+  if (!expandedUrl || !quotedTweetId) return false
+  const match = expandedUrl.match(
+    /^https?:\/\/(?:www\.)?(?:twitter|x)\.com\/[^/]+\/status\/(\d+)(?:[/?#]|$)/i,
+  )
+  return match?.[1] === quotedTweetId
+}
+
+function renderFormattedTweetText(
+  text: string,
+  urls: PortalUrl[] | undefined,
+  quotedTweetId: string | undefined,
+  highlightQuery: string | undefined,
+): ReactNode {
+  const decoded = decodeTweetText(text)
+  if (!urls || urls.length === 0) {
+    return <HighlightedText text={decoded} query={highlightQuery} />
+  }
+
+  const byShortUrl = new Map<string, PortalUrl>()
+  for (const entry of urls) {
+    if (entry.url) byShortUrl.set(entry.url, entry)
+  }
+  const keys = Array.from(byShortUrl.keys()).sort((a, b) => b.length - a.length)
+  if (keys.length === 0) {
+    return <HighlightedText text={decoded} query={highlightQuery} />
+  }
+
+  const pattern = new RegExp(`(${keys.map(escapeRegExp).join('|')})`, 'g')
+  const parts = decoded.split(pattern)
+  return parts.map((part, index) => {
+    const entry = byShortUrl.get(part)
+    if (!entry) {
+      return (
+        <HighlightedText key={index} text={part} query={highlightQuery} />
+      )
+    }
+    if (isQuotedStatusUrl(entry.expandedUrl, quotedTweetId)) {
+      return null
+    }
+    const label = entry.displayUrl || entry.expandedUrl || entry.url
+    return (
+      <span
+        key={index}
+        title={safeHttpUrl(entry.expandedUrl) ?? undefined}
+        className="break-all text-brand"
+      >
+        <HighlightedText text={label} query={highlightQuery} />
+      </span>
+    )
+  })
+}
+
+function externalExpandedUrls(
+  urls: PortalUrl[] | undefined,
+  quotedTweetId: string | undefined,
+): Array<{ href: string; label: string }> {
+  if (!urls || urls.length === 0) return []
+  const seen = new Set<string>()
+  const result: Array<{ href: string; label: string }> = []
+  for (const entry of urls) {
+    if (isQuotedStatusUrl(entry.expandedUrl, quotedTweetId)) continue
+    const href = safeHttpUrl(entry.expandedUrl ?? entry.url)
+    if (!href || seen.has(href)) continue
+    seen.add(href)
+    result.push({
+      href,
+      label: entry.displayUrl || entry.expandedUrl || entry.url,
+    })
+  }
+  return result
+}
+
 function QuotedTweet({
   tweet,
   compact,
@@ -274,6 +371,7 @@ function QuotedTweet({
   noClamp,
   constrainMedia,
   showDate,
+  showLinkPreviews,
   origin,
   returnTo,
   onOpen,
@@ -285,6 +383,7 @@ function QuotedTweet({
   noClamp: boolean
   constrainMedia: boolean
   showDate: boolean
+  showLinkPreviews: boolean
   origin?: TweetOrigin
   returnTo?: string
   onOpen: () => void
@@ -371,7 +470,7 @@ function QuotedTweet({
             constrainMedia={constrainMedia}
             label="Quoted tweet image"
           />
-          {/https?:\/\//.test(tweet.text) && (
+          {showLinkPreviews && /https?:\/\//.test(tweet.text) && (
             <TweetLinkPreviews tweetId={tweet.id} compact={compact} />
           )}
         </>
@@ -415,6 +514,8 @@ export interface TweetCardProps {
   showExternalLink?: boolean
   /** Hide unknown engagement counts while a partial tweet is being hydrated. */
   showEngagement?: boolean
+  /** Disable per-card link-preview fetches on dense private lists like /me/saved. */
+  showLinkPreviews?: boolean
   quotedTweetDisplay?: 'full' | 'summary'
   /** Avatar and byline on one row, text full width beneath. */
   stacked?: boolean
@@ -474,6 +575,7 @@ export function TweetRow({
   clickable,
   showExternalLink = false,
   showEngagement = true,
+  showLinkPreviews = true,
   quotedTweetDisplay = 'full',
   origin,
   returnTo,
@@ -612,10 +714,12 @@ export function TweetRow({
           … Read more
         </span>
       )}
-      <HighlightedText
-        text={decodeTweetText(tweet.text)}
-        query={highlightQuery}
-      />
+      {renderFormattedTweetText(
+        tweet.text,
+        tweet.urls,
+        tweet.quotedTweet?.id,
+        highlightQuery,
+      )}
     </div>
   )
 
@@ -747,6 +851,19 @@ export function TweetRow({
           </span>
         </div>
       ) : null}
+      {tweet.replyToUsername ? (
+        <div className="mt-0.5 text-[12px] text-zinc-500 dark:text-[#a7a7b4]">
+          Replying to{' '}
+          <Link
+            {...linkTarget}
+            href={userProfileHref(tweet.replyToUsername)}
+            onClick={(event) => event.stopPropagation()}
+            className="rounded-sm font-medium text-brand hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          >
+            @{tweet.replyToUsername}
+          </Link>
+        </div>
+      ) : null}
       <div
         ref={previewContent}
         className={
@@ -765,6 +882,34 @@ export function TweetRow({
           {inlineMore && expandButton}
         </div>
         {!isPreview && !inlineMore && expandButton}
+        {!showLinkPreviews &&
+          !previewCollapsed &&
+          externalExpandedUrls(tweet.urls, tweet.quotedTweet?.id).length >
+            0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {externalExpandedUrls(tweet.urls, tweet.quotedTweet?.id).map(
+                (entry) => (
+                  <a
+                    key={entry.href}
+                    href={entry.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      captureAction('open_external')
+                    }}
+                    className="inline-flex max-w-full items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11.5px] text-brand transition-colors hover:border-zinc-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand dark:border-[#303036] dark:bg-[#202023] dark:hover:border-[#45454d]"
+                  >
+                    <span className="truncate">{entry.label}</span>
+                    <PiArrowSquareOut
+                      className="h-3 w-3 shrink-0 opacity-70"
+                      aria-hidden="true"
+                    />
+                  </a>
+                ),
+              )}
+            </div>
+          )}
         <TweetImages
           media={tweet.media}
           compact={compact}
@@ -772,7 +917,7 @@ export function TweetRow({
           constrainMedia={constrainMedia}
           label="Tweet image"
         />
-        {!previewCollapsed && /https?:\/\//.test(tweet.text) && (
+        {showLinkPreviews && !previewCollapsed && /https?:\/\//.test(tweet.text) && (
           <TweetLinkPreviews tweetId={tweet.id} compact={compact} />
         )}
         {tweet.quotedTweet && (
@@ -784,6 +929,7 @@ export function TweetRow({
             noClamp={noClamp || (isPreview && isExpanded)}
             constrainMedia={constrainMedia}
             showDate={showDate}
+            showLinkPreviews={showLinkPreviews}
             origin={origin}
             returnTo={returnTo}
             onOpen={() => captureAction('open_quoted_tweet')}

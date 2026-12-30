@@ -1,0 +1,3295 @@
+[
+  {
+    "key": "export:protocol:jhanas-pragmatic-dharma",
+    "category": "protocol",
+    "name": "Jhanas / Pragmatic Dharma",
+    "importance_score": 95,
+    "early_vs_base_num": 113.6,
+    "early_vs_base_label": "114× → 87×",
+    "tpot_vs_rat_num": 9.4,
+    "tpot_vs_rat_label": "9.4×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 1654,
+    "outer_tweets_late": 990,
+    "desc": "Secular, skill-based absorption meditation popularized in Core TPOT nearly a year ahead of adjacent communities. It spun out into Jhourney retreats, Harvard neuroimaging studies, and widespread coverage across tech and media.",
+    "links": [
+      {
+        "label": "@dthorson '20",
+        "href": "https://x.com/dthorson/status/1218534037310115843"
+      },
+      {
+        "label": "@nickcammarata '21",
+        "href": "https://x.com/nickcammarata/status/1471300341232668679"
+      },
+      {
+        "label": "@ben_j_todd '26",
+        "href": "https://x.com/ben_j_todd/status/2058573941849874913"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:you-can-just-do-things",
+    "category": "concept",
+    "name": "you can just do things",
+    "importance_score": 95,
+    "early_vs_base_num": 11.0,
+    "early_vs_base_label": "11× → 2.6×",
+    "tpot_vs_rat_num": 2.9,
+    "tpot_vs_rat_label": "2.9× → 1.3×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "422× broader explosion (8,171 tweets), 64× Core TPOT concentration in 2023; reached El Salvador's president (179k♥) & policy Twitter.",
+    "links": [
+      {
+        "label": "@nosilverv '20",
+        "href": "https://x.com/nosilverv/status/1311947451264311296"
+      },
+      {
+        "label": "@MasterTimBlais '21",
+        "href": "https://x.com/MasterTimBlais/status/1435770411636207620"
+      },
+      {
+        "label": "@nayibbukele 179k♥",
+        "href": "https://x.com/nayibbukele/status/1975756279013376059"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:ifs-parts-work",
+    "category": "protocol",
+    "name": "IFS / Parts Work",
+    "importance_score": 94,
+    "early_vs_base_num": 61.0,
+    "early_vs_base_label": "38×–61×",
+    "tpot_vs_rat_num": 8.6,
+    "tpot_vs_rat_label": "3.7×–8.6×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Peaked in Core TPOT in 2022 → broader Twitter in 2023 → Tim Ferriss, Huberman (3.5k♥), NYT/Vox & Silicon Valley executive coaching.",
+    "links": [
+      {
+        "label": "@QiaochuYuan '19",
+        "href": "https://x.com/QiaochuYuan/status/1113562139258548224"
+      },
+      {
+        "label": "@hubermanlab '25",
+        "href": "https://x.com/hubermanlab/status/1897376178270577004"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:high-agency",
+    "category": "concept",
+    "name": "high agency",
+    "importance_score": 94,
+    "early_vs_base_num": 7.0,
+    "early_vs_base_label": "7.0× → 4.4×",
+    "tpot_vs_rat_num": 4.3,
+    "tpot_vs_rat_label": "4.3×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 233,
+    "outer_tweets_late": 5152,
+    "desc": "Personality and cultural ideal of refusing default constraints and proactively inventing paths around obstacles. Catalyzed by Core TPOT essays starting in 2018 over a year and a half before surging across startup founders, Naval Ravikant, and Andrej Karpathy.",
+    "links": [
+      {
+        "label": "@george__mack '18",
+        "href": "https://x.com/george__mack/status/1068238562443841538"
+      },
+      {
+        "label": "@naval '25",
+        "href": "https://x.com/naval/status/1880415724994486452"
+      },
+      {
+        "label": "@karpathy '25",
+        "href": "https://x.com/karpathy/status/1894099637218545984"
+      }
+    ]
+  },
+  {
+    "key": "export:book:christopher-alexander",
+    "category": "book",
+    "name": "Christopher Alexander (A Pattern Language / Nature of Order)",
+    "importance_score": 93,
+    "early_vs_base_num": 13.0,
+    "early_vs_base_label": "6.3× / 13×",
+    "tpot_vs_rat_num": 3.6,
+    "tpot_vs_rat_label": "3.9× / 3.6×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "2016–26 cultural revival led by Core TPOT → spread heavily into Startups & VC (6.6× baseline), Patrick Collison (1.6k♥), Paul Skallas (48k♥), & Claude 4 prompts.",
+    "links": [
+      {
+        "label": "@visakanv '17",
+        "href": "https://x.com/visakanv/status/823464140324814849"
+      },
+      {
+        "label": "@patrickc '25",
+        "href": "https://x.com/patrickc/status/1891597923919516017"
+      },
+      {
+        "label": "48k♥ Viral",
+        "href": "https://x.com/PaulSkallas/status/1997407347271245845"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:load-bearing",
+    "category": "concept",
+    "name": "load-bearing (metaphorical)",
+    "importance_score": 92,
+    "early_vs_base_num": 9.9,
+    "early_vs_base_label": "9.9× → 4.3×",
+    "tpot_vs_rat_num": 2.0,
+    "tpot_vs_rat_label": "2.0× → 0.8×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "6.7× broader growth (6,181 tweets), adopted ~2.4 yrs ahead of broader Twitter & 16 mo ahead of Rationalist & Progress; now mainstream idiom (117k♥ tweets).",
+    "links": [
+      {
+        "label": "@visakanv '18",
+        "href": "https://x.com/visakanv/status/1037257624255836161"
+      },
+      {
+        "label": "@ultimape '21",
+        "href": "https://x.com/ultimape/status/1406800746272772098"
+      },
+      {
+        "label": "@catehall Rationalist",
+        "href": "https://x.com/catehall/status/1928250876092703039"
+      },
+      {
+        "label": "117k♥ Viral",
+        "href": "https://x.com/madison_tayt/status/1939901889845633072"
+      }
+    ]
+  },
+  {
+    "key": "export:book:iain-mcgilchrist",
+    "category": "book",
+    "name": "Iain McGilchrist (The Master and His Emissary)",
+    "importance_score": 91,
+    "early_vs_base_num": 38.9,
+    "early_vs_base_label": "39× → 7.8×",
+    "tpot_vs_rat_num": 10.8,
+    "tpot_vs_rat_label": "10.8×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Peaked in Core TPOT in 2019 → broader Twitter peaked 4 years later in 2023; now cited in AI-consciousness debates (1.2k♥), John Cleese, & Jordan Peterson.",
+    "links": [
+      {
+        "label": "@Malcolm_Ocean '20",
+        "href": "https://x.com/Malcolm_Ocean/status/1258906911874977793"
+      },
+      {
+        "label": "AI Debate",
+        "href": "https://x.com/atmoio/status/2050500232035684644"
+      },
+      {
+        "label": "John Cleese",
+        "href": "https://x.com/JohnCleese/status/1897411827501556190"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:e-acc",
+    "category": "concept",
+    "name": "e/acc (effective accelerationism)",
+    "importance_score": 91,
+    "early_vs_base_num": 20.0,
+    "early_vs_base_label": "20× → 3.3×",
+    "tpot_vs_rat_num": 3.2,
+    "tpot_vs_rat_label": "3.2× authors ('22)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Surprise finding: @BasedBeff sat in Core TPOT (333 tweets / 99 authors in 2022 vs only 11 tweets in VC Twitter!) before exploding to VC & the Paris AI Summit.",
+    "links": [
+      {
+        "label": "Day 1 @BasedBeff",
+        "href": "https://x.com/BasedBeff/status/1531940057325703168"
+      },
+      {
+        "label": "Manifesto",
+        "href": "https://x.com/BasedBeff/status/1545998728913469441"
+      },
+      {
+        "label": "Vance Summit",
+        "href": "https://x.com/beffjezos/status/1889341527349948432"
+      }
+    ]
+  },
+  {
+    "key": "export:book:rob-burbea",
+    "category": "book",
+    "name": "Rob Burbea (Seeing That Frees)",
+    "importance_score": 90,
+    "early_vs_base_num": 188.0,
+    "early_vs_base_label": "188×",
+    "tpot_vs_rat_num": 8.0,
+    "tpot_vs_rat_label": "8.0×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Broader mentions grew 3×; Core TPOT popularized Burbea’s emptiness & jhana retreat talks, sparking the secular jhana YouTube archive and meditation startup wave.",
+    "links": [
+      {
+        "label": "Burbea YT Wave",
+        "href": "https://x.com/bayeslord/status/1633351014454804482"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:vibecamp-unconference-festivals",
+    "category": "protocol",
+    "name": "Vibecamp (IRL Unconference Festivals)",
+    "importance_score": 90,
+    "early_vs_base_num": 168.4,
+    "early_vs_base_label": "168×",
+    "tpot_vs_rat_num": 8.5,
+    "tpot_vs_rat_label": "8.5×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 2335,
+    "outer_tweets_late": 859,
+    "desc": "Participant-run, low-hierarchy multi-day festivals translating online Twitter friendships into real-world community. Originated directly in Core TPOT and became a widely copied blueprint for tech, AI, and rationalist gatherings.",
+    "links": [
+      {
+        "label": "@gptbrooke '21",
+        "href": "https://x.com/gptbrooke/status/1424814304168054788"
+      },
+      {
+        "label": "@Aella_Girl '22",
+        "href": "https://x.com/Aella_Girl/status/1500582816286973964"
+      },
+      {
+        "label": "@Noahpinion '25",
+        "href": "https://x.com/Noahpinion/status/1971273332613054739"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:somatic",
+    "category": "concept",
+    "name": "somatic",
+    "importance_score": 90,
+    "early_vs_base_num": 31.5,
+    "early_vs_base_label": "32× → 22×",
+    "tpot_vs_rat_num": 12.4,
+    "tpot_vs_rat_label": "12×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 1706,
+    "outer_tweets_late": 2875,
+    "desc": "Body-centered framing of stress, emotion, and trauma that treats physical tension as primary rather than purely cognitive. Core TPOT incubated everyday somatic language at over thirty times baseline before it nearly doubled in broader Twitter wellness and health discourse.",
+    "links": [
+      {
+        "label": "@magicianbrain '21",
+        "href": "https://x.com/magicianbrain/status/1453082832851570688"
+      },
+      {
+        "label": "@touchmoonflower '22",
+        "href": "https://x.com/touchmoonflower/status/1496547852243415043"
+      },
+      {
+        "label": "@pourfairelevide '25",
+        "href": "https://x.com/pourfairelevide/status/1952176456848851195"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:hyperstition",
+    "category": "concept",
+    "name": "hyperstition",
+    "importance_score": 90,
+    "early_vs_base_num": 8.3,
+    "early_vs_base_label": "8.3× → 4.6×",
+    "tpot_vs_rat_num": 10.0,
+    "tpot_vs_rat_label": "10.0× → 1.1×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Cleanest Core TPOT → Rationalist export: Rationalist & Progress usage jumped 36× (~2 yr head start); 6.9× broader growth (2,436 tweets).",
+    "links": [
+      {
+        "label": "@allgebrah '18",
+        "href": "https://x.com/allgebrah/status/1004321615084126209"
+      },
+      {
+        "label": "@eigenrobot '21",
+        "href": "https://x.com/eigenrobot/status/1392725659252785153"
+      },
+      {
+        "label": "@RichardMCNgo",
+        "href": "https://x.com/RichardMCNgo/status/2067689092985630737"
+      },
+      {
+        "label": "41k♥ Viral",
+        "href": "https://x.com/aaronjmars/status/2047017251270734309"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:tracing-woodgrains",
+    "category": "substack",
+    "name": "Tracing Woodgrains",
+    "importance_score": 89,
+    "early_vs_base_num": 8.7,
+    "early_vs_base_label": "8.7× → 6.8×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "Core author",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Broader mentions grew 399×; FAA hiring & Wikipedia investigations boosted directly by Elon Musk (4.2k♥) & national media.",
+    "links": [
+      {
+        "label": "Elon Boost",
+        "href": "https://x.com/tracewoodgrains/status/1849886771137413198"
+      },
+      {
+        "label": "Elon Reply",
+        "href": "https://x.com/elonmusk/status/1853900482336411990"
+      },
+      {
+        "label": "Site",
+        "href": "https://www.tracingwoodgrains.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:henrik-karlsson",
+    "category": "substack",
+    "name": "Henrik Karlsson (Escaping Flatland)",
+    "importance_score": 89,
+    "early_vs_base_num": 8.2,
+    "early_vs_base_label": "8.2× → 9.8×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "Core author",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "@phokarlsson sits in Core TPOT → exploded across Startups & VC (8× baseline; Shopify VP Eng 5.8k♥, ML Twitter, major podcasts).",
+    "links": [
+      {
+        "label": "@fnthawar 5.8k♥",
+        "href": "https://x.com/fnthawar/status/2086036536500355475"
+      },
+      {
+        "label": "@david_perell",
+        "href": "https://x.com/david_perell/status/1955640051536142730"
+      },
+      {
+        "label": "Site",
+        "href": "https://www.henrikkarlsson.xyz/"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:nintil",
+    "category": "substack",
+    "name": "Nintil (José Luis Ricón / @ArtirKel)",
+    "importance_score": 88,
+    "early_vs_base_num": 125.0,
+    "early_vs_base_label": "125× (name)",
+    "tpot_vs_rat_num": 8.1,
+    "tpot_vs_rat_label": "8.1× (name)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Core TPOT writer → heavily read in Startups & VC → became Head of Theory at Sam Altman's $180M Retro Biosciences.",
+    "links": [
+      {
+        "label": "Nintil '19",
+        "href": "https://x.com/ArtirKel/status/1097944826493001729"
+      },
+      {
+        "label": "Retro Prog",
+        "href": "https://x.com/ArtirKel/status/2090127070823432582"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:qualia",
+    "category": "concept",
+    "name": "qualia",
+    "importance_score": 88,
+    "early_vs_base_num": 27.0,
+    "early_vs_base_label": "27× → 12×",
+    "tpot_vs_rat_num": 1.3,
+    "tpot_vs_rat_label": "1.3× (shared)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 2285,
+    "outer_tweets_late": 5581,
+    "desc": "Philosophical term for the felt texture of subjective experience, repurposed as everyday shorthand for nuanced mental states. Co-incubated across Core TPOT and rationalist circles over a year ahead of broader Twitter before crossing into mainstream memes and AI consciousness debates.",
+    "links": [
+      {
+        "label": "@eigenrobot '19",
+        "href": "https://x.com/eigenrobot/status/1146668334793908224"
+      },
+      {
+        "label": "@nickcammarata '21",
+        "href": "https://x.com/nickcammarata/status/1447347699141865476"
+      },
+      {
+        "label": "@aidan_mclau '25",
+        "href": "https://x.com/aidan_mclau/status/1983598405848068606"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:attachment-styles",
+    "category": "concept",
+    "name": "anxious / avoidant attachment",
+    "importance_score": 88,
+    "early_vs_base_num": 25.0,
+    "early_vs_base_label": "25× → 10×",
+    "tpot_vs_rat_num": 8.7,
+    "tpot_vs_rat_label": "8.7×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "3.7× broader growth, adopted ~22 mo ahead of broader Twitter & 8 mo ahead of Rationalist & Progress; mainstream dating & relational language.",
+    "links": [
+      {
+        "label": "@visakanv '18",
+        "href": "https://x.com/visakanv/status/1051064188964036608"
+      },
+      {
+        "label": "@kemimarie '20 (11.9k♥)",
+        "href": "https://x.com/kemimarie/status/1315894556898947072"
+      },
+      {
+        "label": "62k♥ Viral",
+        "href": "https://x.com/AfsaRosette/status/1908960975048372369"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:nervous-system",
+    "category": "concept",
+    "name": "nervous system (somatic regulation)",
+    "importance_score": 88,
+    "early_vs_base_num": 8.1,
+    "early_vs_base_label": "8.1×",
+    "tpot_vs_rat_num": 4.6,
+    "tpot_vs_rat_label": "4.6×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "3.1× broader growth to 11,884 late tweets (126k–248k♥ viral waves); shifted everyday stress discourse from purely cognitive to somatic regulation.",
+    "links": [
+      {
+        "label": "@withlovesole '22",
+        "href": "https://x.com/withlovesole/status/1546539916246515715"
+      },
+      {
+        "label": "53k♥ Viral",
+        "href": "https://x.com/BottleBell/status/1986912463808282955"
+      }
+    ]
+  },
+  {
+    "key": "export:book:david-deutsch",
+    "category": "book",
+    "name": "David Deutsch (The Beginning of Infinity)",
+    "importance_score": 88,
+    "early_vs_base_num": 5.5,
+    "early_vs_base_label": "5.5× → 1.9×",
+    "tpot_vs_rat_num": 1.35,
+    "tpot_vs_rat_label": "1.4× (shared)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 414,
+    "outer_tweets_late": 2255,
+    "desc": "Fallibilist epistemology and explanatory optimism co-incubated across Core TPOT and Rationalist circles before breaking into mainstream founder and podcast culture (Naval, Lex Fridman 16.9k♥).",
+    "links": [
+      {
+        "label": "@visakanv '20",
+        "href": "https://x.com/visakanv/status/1238146938102378497"
+      },
+      {
+        "label": "@lexfridman 16.9k♥",
+        "href": "https://x.com/lexfridman/status/1655014051502489602"
+      }
+    ]
+  },
+  {
+    "key": "export:book:daniel-ingram",
+    "category": "book",
+    "name": "Daniel Ingram (Mastering the Core Teachings of the Buddha)",
+    "importance_score": 87,
+    "early_vs_base_num": 157.0,
+    "early_vs_base_label": "157×",
+    "tpot_vs_rat_num": 9.6,
+    "tpot_vs_rat_label": "9.6×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Broader mentions grew 2×; Core TPOT turned MCTB and pragmatic dharma maps into a secular contemplative canon leading into EPRC and modern meditation research.",
+    "links": [
+      {
+        "label": "@Meaningness '19",
+        "href": "https://x.com/Meaningness/status/1146526155920404480"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:aella-knowingless",
+    "category": "substack",
+    "name": "Aella (Knowingless)",
+    "importance_score": 87,
+    "early_vs_base_num": 33.0,
+    "early_vs_base_label": "33× → 10×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "Core author",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Broader mentions grew 7.4×; Lex Fridman #358, New York Times, 1M+ open survey dataset.",
+    "links": [
+      {
+        "label": "@Aella_Girl '22",
+        "href": "https://x.com/Aella_Girl/status/1488971271899652110"
+      },
+      {
+        "label": "Substack",
+        "href": "https://aella.substack.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:metta-meditation",
+    "category": "protocol",
+    "name": "Metta (Loving-Kindness) Meditation",
+    "importance_score": 86,
+    "early_vs_base_num": 150.0,
+    "early_vs_base_label": "150× → 95×",
+    "tpot_vs_rat_num": 10.6,
+    "tpot_vs_rat_label": "11×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 2246,
+    "outer_tweets_late": 515,
+    "desc": "Active goodwill meditation treated as a practical emotional-regulation and concentration tool rather than passive mindfulness. Core TPOT adopted it over ten times more intensively than rationalist circles before it crossed into broader tech and wellness retreats.",
+    "links": [
+      {
+        "label": "@_brentbaum '22",
+        "href": "https://x.com/_brentbaum/status/1605243961022496771"
+      },
+      {
+        "label": "@SigalSamuel '23",
+        "href": "https://x.com/SigalSamuel/status/1636776371526549520"
+      },
+      {
+        "label": "@v_maini '24",
+        "href": "https://x.com/v_maini/status/1859334341941502383"
+      }
+    ]
+  },
+  {
+    "key": "export:book:eugene-gendlin",
+    "category": "book",
+    "name": "Eugene Gendlin (Focusing / \"felt sense\")",
+    "importance_score": 86,
+    "early_vs_base_num": 95.0,
+    "early_vs_base_label": "95× → 67×",
+    "tpot_vs_rat_num": 7.1,
+    "tpot_vs_rat_label": "7.1×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Peaked in Core TPOT in 2020 → broader Twitter in 2023; spread into Rationalist coaching & mainstream journalism (@jayrosen_nyu 2.9k♥).",
+    "links": [
+      {
+        "label": "@Malcolm_Ocean '19",
+        "href": "https://x.com/Malcolm_Ocean/status/1104072724744454144"
+      },
+      {
+        "label": "@jayrosen_nyu",
+        "href": "https://x.com/jayrosen_nyu/status/1499079943560601605"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:joe-hudson",
+    "category": "substack",
+    "name": "Joe Hudson (Art of Accomplishment)",
+    "importance_score": 86,
+    "early_vs_base_num": 30.1,
+    "early_vs_base_label": "30.1× → 56.8×",
+    "tpot_vs_rat_num": 10.24,
+    "tpot_vs_rat_label": "Core author (10.2×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 69,
+    "outer_tweets_late": 950,
+    "desc": "Emotional-fluency newsletter, podcast, and coaching framework incubated in Core TPOT (30× early) that expanded 14× in broader Twitter as Hudson coached OpenAI researchers, Sam Altman, and top Silicon Valley executives.",
+    "links": [
+      {
+        "label": "@m_ashcroft '22",
+        "href": "https://x.com/m_ashcroft/status/1557187502624358400"
+      },
+      {
+        "label": "@lennysan (OpenAI)",
+        "href": "https://x.com/lennysan/status/2069467946540580921"
+      },
+      {
+        "label": "Site",
+        "href": "https://www.artofaccomplishment.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:phenomenology",
+    "category": "concept",
+    "name": "phenomenology",
+    "importance_score": 86,
+    "early_vs_base_num": 16.3,
+    "early_vs_base_label": "16× → 8.9×",
+    "tpot_vs_rat_num": 2.4,
+    "tpot_vs_rat_label": "2.4×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 1982,
+    "outer_tweets_late": 4809,
+    "desc": "First-person empirical study of conscious experience, revived outside academic philosophy for meditation, psychedelics, and AI behavior. Core TPOT led broader Twitter by over a year before the term spread across mainstream cultural commentary and AI discussions.",
+    "links": [
+      {
+        "label": "@nosilverv '22",
+        "href": "https://x.com/nosilverv/status/1493615959713718275"
+      },
+      {
+        "label": "@alex_here_now '22",
+        "href": "https://x.com/alex_here_now/status/1523406062099243009"
+      },
+      {
+        "label": "@pmarca '26",
+        "href": "https://x.com/pmarca/status/2033672216026796234"
+      }
+    ]
+  },
+  {
+    "key": "export:book:rene-girard",
+    "category": "book",
+    "name": "René Girard (Mimetic Theory)",
+    "importance_score": 86,
+    "early_vs_base_num": 3.6,
+    "early_vs_base_label": "3.6× → 1.8×",
+    "tpot_vs_rat_num": 3.96,
+    "tpot_vs_rat_label": "4.0× (co-export)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 307,
+    "outer_tweets_late": 2210,
+    "desc": "Mimetic desire and scapegoating framework co-exported alongside Silicon Valley founder circles, compressing from 3.6× to 1.8× as startup and cultural commentary widely adopted it.",
+    "links": [
+      {
+        "label": "@david_perell '22",
+        "href": "https://x.com/david_perell/status/1530650274016149506"
+      },
+      {
+        "label": "@harjtaggar (YC)",
+        "href": "https://x.com/harjtaggar/status/1950590672979030206"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:alexander-technique",
+    "category": "protocol",
+    "name": "Alexander Technique",
+    "importance_score": 85,
+    "early_vs_base_num": 81.0,
+    "early_vs_base_label": "81× → 55×",
+    "tpot_vs_rat_num": 19.6,
+    "tpot_vs_rat_label": "19.6×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "@m_ashcroft translated Alexander Technique into secular high-agency somatics ($110k+ course, viral threads).",
+    "links": [
+      {
+        "label": "@m_ashcroft '20",
+        "href": "https://x.com/m_ashcroft/status/1224814117791436801"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:legibility",
+    "category": "concept",
+    "name": "legibility / illegibility",
+    "importance_score": 85,
+    "early_vs_base_num": 11.3,
+    "early_vs_base_label": "11× → 8.0×",
+    "tpot_vs_rat_num": 1.3,
+    "tpot_vs_rat_label": "1.3× (shared)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 1059,
+    "outer_tweets_late": 2277,
+    "desc": "James C. Scott's lens on how institutions simplify complex reality so it can be measured and managed, often destroying local tacit knowledge. Co-incubated by Core TPOT and rationalist thinkers before crossing into mainstream organizational, gaming, and AI governance discourse.",
+    "links": [
+      {
+        "label": "@david_perell '20",
+        "href": "https://x.com/david_perell/status/1259602832707039232"
+      },
+      {
+        "label": "@Aella_Girl '22",
+        "href": "https://x.com/Aella_Girl/status/1602935361860030464"
+      },
+      {
+        "label": "@karpathy '26",
+        "href": "https://x.com/karpathy/status/2040549459193704852"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:john-sarno-tms",
+    "category": "protocol",
+    "name": "John Sarno / TMS (Chronic Pain)",
+    "importance_score": 85,
+    "early_vs_base_num": 11.2,
+    "early_vs_base_label": "4.1× → 11×",
+    "tpot_vs_rat_num": 4.1,
+    "tpot_vs_rat_label": "4.1×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Broader mentions grew 1.8×; Patrick Collison credited Sarno for curing RSI + 2024–26 mind-body chronic pain wave.",
+    "links": [
+      {
+        "label": "@patrickc '22",
+        "href": "https://x.com/patrickc/status/1559737765566173185"
+      },
+      {
+        "label": "@marinwaves '25",
+        "href": "https://x.com/marinwaves/status/1876725217390625067"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:obsidian-pkm",
+    "category": "protocol",
+    "name": "Obsidian / Second Brain PKM",
+    "importance_score": 85,
+    "early_vs_base_num": 6.0,
+    "early_vs_base_label": "6.0× / 2.4×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "TPOT early",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Obsidian grew 3.1× outside TPOT, leading into TPOT Obsidian+LLM experiments & Andrej Karpathy's 61k♥ \"LLM Knowledge Bases.\"",
+    "links": [
+      {
+        "label": "@karpathy 61k♥",
+        "href": "https://x.com/karpathy/status/2039805659525644595"
+      }
+    ]
+  },
+  {
+    "key": "export:book:robert-kegan",
+    "category": "book",
+    "name": "Robert Kegan (In Over Our Heads / Developmental Stages)",
+    "importance_score": 84,
+    "early_vs_base_num": 62.0,
+    "early_vs_base_label": "62×",
+    "tpot_vs_rat_num": 3.2,
+    "tpot_vs_rat_label": "3.2×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "@Meaningness kicked off Kegan Stage 4→5 vocabulary on Twitter in 2016 → exported to Silicon Valley founder & VC coaching (Daniel Gross).",
+    "links": [
+      {
+        "label": "@Meaningness '16",
+        "href": "https://x.com/Meaningness/status/757261472623845376"
+      },
+      {
+        "label": "Daniel Gross/VC",
+        "href": "https://x.com/tzhongg/status/1380328120880824322"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:qualia-computing",
+    "category": "substack",
+    "name": "Qualia Computing / Qualia Research Institute (Andrés Gómez Emilsson)",
+    "importance_score": 84,
+    "early_vs_base_num": 41.6,
+    "early_vs_base_label": "41.6× → 106×",
+    "tpot_vs_rat_num": 1.58,
+    "tpot_vs_rat_label": "Core author (1.6×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 85,
+    "outer_tweets_late": 33,
+    "desc": "Independent consciousness and valence-research publication rooted in Core TPOT, publishing mathematical models of subjective experience and attracting computational neuroscientists and deep-tech investors.",
+    "links": [
+      {
+        "label": "@nickcammarata '21",
+        "href": "https://x.com/nickcammarata/status/1399609790465253377"
+      },
+      {
+        "label": "@ThosVarley '23",
+        "href": "https://x.com/ThosVarley/status/1684703052652023809"
+      },
+      {
+        "label": "Blog",
+        "href": "https://qualiacomputing.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:ribbonfarm",
+    "category": "substack",
+    "name": "Ribbonfarm (Venkatesh Rao)",
+    "importance_score": 84,
+    "early_vs_base_num": 37.0,
+    "early_vs_base_label": "37×",
+    "tpot_vs_rat_num": 4.8,
+    "tpot_vs_rat_label": "4.8×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Foundational pre-2021 Core TPOT export into tech strategy (Gervais Principle, tempo, seeing like a state).",
+    "links": [
+      {
+        "label": "ribbonfarm.com",
+        "href": "https://www.ribbonfarm.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:limerence",
+    "category": "concept",
+    "name": "limerence",
+    "importance_score": 84,
+    "early_vs_base_num": 32.9,
+    "early_vs_base_label": "33× → 8.9×",
+    "tpot_vs_rat_num": 7.3,
+    "tpot_vs_rat_label": "7.3×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 123,
+    "outer_tweets_late": 427,
+    "desc": "Dorothy Tennov's psychological term for involuntary, obsessive romantic infatuation distinct from grounded love. Incubated early in Core TPOT relationship threads over a year before surging more than fourfold into viral mainstream dating vocabulary.",
+    "links": [
+      {
+        "label": "@goblinodds '21",
+        "href": "https://x.com/goblinodds/status/1437134230908071936"
+      },
+      {
+        "label": "@QiaochuYuan '22",
+        "href": "https://x.com/QiaochuYuan/status/1533950424897597441"
+      },
+      {
+        "label": "@funko_wop '26",
+        "href": "https://x.com/funko_wop/status/2075645014252618222"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:breathwork",
+    "category": "protocol",
+    "name": "Breathwork",
+    "importance_score": 84,
+    "early_vs_base_num": 12.1,
+    "early_vs_base_label": "12× → 9.8×",
+    "tpot_vs_rat_num": 159.4,
+    "tpot_vs_rat_label": "159×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 537,
+    "outer_tweets_late": 1953,
+    "desc": "Structured breathing protocols for rapid autonomic regulation, stress release, and altered states. Heavily practiced in Core TPOT more than a year ahead of broader Twitter before going mainstream across fitness, wellness, and founder podcasts.",
+    "links": [
+      {
+        "label": "@jonnym1ller '19",
+        "href": "https://x.com/jonnym1ller/status/1195631669966823424"
+      },
+      {
+        "label": "@kemimarie '21",
+        "href": "https://x.com/kemimarie/status/1370226422040694786"
+      },
+      {
+        "label": "@hubermanlab '23",
+        "href": "https://x.com/hubermanlab/status/1619952378677174272"
+      }
+    ]
+  },
+  {
+    "key": "export:book:james-carse",
+    "category": "book",
+    "name": "James P. Carse (Finite and Infinite Games)",
+    "importance_score": 84,
+    "early_vs_base_num": 11.0,
+    "early_vs_base_label": "11× → 7.5×",
+    "tpot_vs_rat_num": 2.7,
+    "tpot_vs_rat_label": "2.7×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Early Core TPOT canon (@vgr 2017) → Derek Thompson (The Atlantic, 2.5k♥) & Patrick Collison (2.4k♥).",
+    "links": [
+      {
+        "label": "@vgr '17",
+        "href": "https://x.com/vgr/status/834911140735922176"
+      },
+      {
+        "label": "@patrickc '24",
+        "href": "https://x.com/patrickc/status/1825618450837885036"
+      },
+      {
+        "label": "@DKThomp",
+        "href": "https://x.com/DKThomp/status/1586728177782620160"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:spaced-repetition-anki",
+    "category": "protocol",
+    "name": "Spaced Repetition / Anki",
+    "importance_score": 84,
+    "early_vs_base_num": 10.0,
+    "early_vs_base_label": "2.5× → 10×",
+    "tpot_vs_rat_num": 1.1,
+    "tpot_vs_rat_label": "1.1×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "@michael_nielsen (Core TPOT, 2018 essay) → Garry Tan (YC CEO), Sahil Bloom, & early-literacy edtech.",
+    "links": [
+      {
+        "label": "@michael_nielsen",
+        "href": "https://x.com/michael_nielsen/status/1208886399488839680"
+      }
+    ]
+  },
+  {
+    "key": "export:book:julian-jaynes",
+    "category": "book",
+    "name": "Julian Jaynes (The Origin of Consciousness in the Breakdown of the Bicameral Mind)",
+    "importance_score": 84,
+    "early_vs_base_num": 9.4,
+    "early_vs_base_label": "9.4× → 5.0×",
+    "tpot_vs_rat_num": 1.79,
+    "tpot_vs_rat_label": "1.8×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 157,
+    "outer_tweets_late": 594,
+    "desc": "1976 hypothesis on internal monologue and consciousness revived early in Core TPOT before crossing into mainstream AI-mind and LLM-psychosis debates (56.6k♥ viral thread).",
+    "links": [
+      {
+        "label": "@nosilverv '20",
+        "href": "https://x.com/nosilverv/status/1327013011379335170"
+      },
+      {
+        "label": "@izs 56.6k♥",
+        "href": "https://x.com/izs/status/2064524778812416222"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:somatic-experiencing",
+    "category": "protocol",
+    "name": "Somatic Experiencing",
+    "importance_score": 83,
+    "early_vs_base_num": 80.9,
+    "early_vs_base_label": "81× → 29×",
+    "tpot_vs_rat_num": 10.0,
+    "tpot_vs_rat_label": "10×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 101,
+    "outer_tweets_late": 71,
+    "desc": "Peter Levine's body-first trauma resolution modality focusing on tracking physical sensations rather than retelling stories. Incubated early in Core TPOT nearly two years ahead of broader Twitter, with outer mentions more than doubling since 2023.",
+    "links": [
+      {
+        "label": "@QiaochuYuan '22",
+        "href": "https://x.com/QiaochuYuan/status/1480639832040771585"
+      },
+      {
+        "label": "@utotranslucence '21",
+        "href": "https://x.com/utotranslucence/status/1351328729478230016"
+      },
+      {
+        "label": "@origina1ange1 '26",
+        "href": "https://x.com/origina1ange1/status/2034826810601382312"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:meaningness",
+    "category": "substack",
+    "name": "Meaningness (David Chapman)",
+    "importance_score": 83,
+    "early_vs_base_num": 32.0,
+    "early_vs_base_label": "32×",
+    "tpot_vs_rat_num": 1.2,
+    "tpot_vs_rat_label": "1.2×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Foundational post-rationalist bridge connecting Kegan developmental psychology, Vajrayana, and epistemology.",
+    "links": [
+      {
+        "label": "meaningness.com",
+        "href": "https://meaningness.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:book:paul-millerd",
+    "category": "book",
+    "name": "Paul Millerd (The Pathless Path)",
+    "importance_score": 83,
+    "early_vs_base_num": 16.3,
+    "early_vs_base_label": "16.3× → 21.5×",
+    "tpot_vs_rat_num": 24.64,
+    "tpot_vs_rat_label": "Core author (25×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 83,
+    "outer_tweets_late": 226,
+    "desc": "Self-published manifesto on leaving the corporate default path by a Core TPOT author; spread 1.5× faster in broader Twitter after breakout creator endorsements (Ali Abdaal 3.9k♥, 100k+ copies sold).",
+    "links": [
+      {
+        "label": "@p_millerd '22",
+        "href": "https://x.com/p_millerd/status/1559188292947566592"
+      },
+      {
+        "label": "@AliAbdaal 3.9k♥",
+        "href": "https://x.com/AliAbdaal/status/1668257423344254977"
+      },
+      {
+        "label": "Book Site",
+        "href": "https://pathlesspath.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:selfhood",
+    "category": "concept",
+    "name": "selfhood",
+    "importance_score": 83,
+    "early_vs_base_num": 11.4,
+    "early_vs_base_label": "11×",
+    "tpot_vs_rat_num": 2.6,
+    "tpot_vs_rat_label": "2.6× → 0.8×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Exported from human meditation/phenomenology into AI mechanistic interpretability and persona debates (used by Anthropic's @Jack_W_Lindsey).",
+    "links": [
+      {
+        "label": "@ctrlcreep '20",
+        "href": "https://x.com/ctrlcreep/status/1324219393849630720"
+      },
+      {
+        "label": "Anthropic Interp",
+        "href": "https://x.com/Jack_W_Lindsey/status/2059120679015096602"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:slime-mold-time-mold",
+    "category": "substack",
+    "name": "Slime Mold Time Mold",
+    "importance_score": 83,
+    "early_vs_base_num": 8.0,
+    "early_vs_base_label": "8.0× → 16.0×",
+    "tpot_vs_rat_num": 0.35,
+    "tpot_vs_rat_label": "Core author (shared with Rationalists)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 450,
+    "outer_tweets_late": 642,
+    "desc": "Core TPOT citizen-science blog behind 'A Chemical Hunger' and the crowdsourced 2022 Potato Diet trial; co-amplified heavily by Rationalist readers and shared by Patrick Collison and mainstream nutrition circles.",
+    "links": [
+      {
+        "label": "@mold_time '21",
+        "href": "https://x.com/mold_time/status/1415700988678316039"
+      },
+      {
+        "label": "@patrickc '22",
+        "href": "https://x.com/patrickc/status/1485108279848026112"
+      },
+      {
+        "label": "Blog",
+        "href": "https://slimemoldtimemold.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:status-games",
+    "category": "concept",
+    "name": "status games",
+    "importance_score": 83,
+    "early_vs_base_num": 7.3,
+    "early_vs_base_label": "7.3× → 5.2×",
+    "tpot_vs_rat_num": 1.8,
+    "tpot_vs_rat_label": "1.8×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 490,
+    "outer_tweets_late": 2309,
+    "desc": "Analytical frame diagnosing how social signaling, hierarchy, and zero-sum prestige shape careers, culture, and online behavior. Popularized in Core TPOT nearly a year ahead of broader Twitter before becoming staple vocabulary for tech founders and AI leaders.",
+    "links": [
+      {
+        "label": "@visakanv '18",
+        "href": "https://x.com/visakanv/status/1025344771106033664"
+      },
+      {
+        "label": "@samswoora '22",
+        "href": "https://x.com/samswoora/status/1593260108338831360"
+      },
+      {
+        "label": "@sama '25",
+        "href": "https://x.com/sama/status/1945541270438646270"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:parasympathetic",
+    "category": "concept",
+    "name": "parasympathetic",
+    "importance_score": 83,
+    "early_vs_base_num": 5.4,
+    "early_vs_base_label": "5.4× → 3.9×",
+    "tpot_vs_rat_num": 3.2,
+    "tpot_vs_rat_label": "3.2×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 87,
+    "outer_tweets_late": 1012,
+    "desc": "Physiological framing of the body's rest-and-digest nervous system branch as an actionable target for stress recovery. Adopted in Core TPOT over a year before broader Twitter mentions more than doubled across biohacking and wellness accounts.",
+    "links": [
+      {
+        "label": "@visakanv '20",
+        "href": "https://x.com/visakanv/status/1230387383570296832"
+      },
+      {
+        "label": "@BreathingByEd '22",
+        "href": "https://x.com/BreathingByEd/status/1578292099698806784"
+      },
+      {
+        "label": "@milky_raw '25",
+        "href": "https://x.com/milky_raw/status/1899962038623035757"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:malleable-software",
+    "category": "protocol",
+    "name": "Malleable Software",
+    "importance_score": 83,
+    "early_vs_base_num": 2.5,
+    "early_vs_base_label": "2.5× → 1.1×",
+    "tpot_vs_rat_num": 11.9,
+    "tpot_vs_rat_label": "11.9×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Broader mentions grew 3.5× → mainstreamed by Karpathy (7.2k♥) in the personal-software wave.",
+    "links": [
+      {
+        "label": "@karpathy 7.2k♥",
+        "href": "https://x.com/karpathy/status/2021633574089416993"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:circling-authentic-relating",
+    "category": "protocol",
+    "name": "Circling / Authentic Relating",
+    "importance_score": 82,
+    "early_vs_base_num": 90.9,
+    "early_vs_base_label": "91×",
+    "tpot_vs_rat_num": 4.4,
+    "tpot_vs_rat_label": "4.4×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 252,
+    "outer_tweets_late": 91,
+    "desc": "Structured interpersonal meditation focused on present-moment honesty and relational attunement. Core TPOT served as its primary online testing ground before it spread into Bay Area rationalist venues, festivals, and workshops.",
+    "links": [
+      {
+        "label": "@maebichka '22",
+        "href": "https://x.com/maebichka/status/1608825511194800129"
+      },
+      {
+        "label": "@QiaochuYuan '21",
+        "href": "https://x.com/QiaochuYuan/status/1361177393713487876"
+      },
+      {
+        "label": "@RatOrthodox '26",
+        "href": "https://x.com/RatOrthodox/status/2040504800786420033"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:heidi-priebe",
+    "category": "substack",
+    "name": "Heidi Priebe (Attachment Theory Essays & Channel)",
+    "importance_score": 82,
+    "early_vs_base_num": 52.5,
+    "early_vs_base_label": "52.5× → 55.1×",
+    "tpot_vs_rat_num": 29.83,
+    "tpot_vs_rat_label": "Core author (30×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 201,
+    "outer_tweets_late": 528,
+    "desc": "Core TPOT writer and educator whose deep dives on avoidant/anxious attachment and emotional sobriety grew 4.7× in broader Twitter alongside 512k+ YouTube subscribers and bestselling books.",
+    "links": [
+      {
+        "label": "@TwardowskyMA '22",
+        "href": "https://x.com/TwardowskyMA/status/1607489529996521473"
+      },
+      {
+        "label": "@noampomsky '26",
+        "href": "https://x.com/noampomsky/status/2065874593290842289"
+      },
+      {
+        "label": "Channel",
+        "href": "https://www.youtube.com/@heidipriebe1"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:microschools",
+    "category": "protocol",
+    "name": "Microschools (Alternative Education)",
+    "importance_score": 82,
+    "early_vs_base_num": 16.0,
+    "early_vs_base_label": "2.8× → 16×",
+    "tpot_vs_rat_num": 4.2,
+    "tpot_vs_rat_label": "4.2×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Early microschool & Montessori discourse around @mbateman spread heavily into Startups & VC, Patrick O'Shaughnessy, NYT & Axios.",
+    "links": [
+      {
+        "label": "@patrick_oshag '25",
+        "href": "https://x.com/patrick_oshag/status/1960311266762703054"
+      }
+    ]
+  },
+  {
+    "key": "export:book:robert-pirsig",
+    "category": "book",
+    "name": "Robert M. Pirsig (Zen and the Art of Motorcycle Maintenance)",
+    "importance_score": 82,
+    "early_vs_base_num": 10.3,
+    "early_vs_base_label": "10.3× → 6.5×",
+    "tpot_vs_rat_num": 4.19,
+    "tpot_vs_rat_label": "4.2×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 254,
+    "outer_tweets_late": 478,
+    "desc": "Metaphysics of Quality and craft philosophy repeatedly revived in early Core TPOT reading threads before resurfacing across major tech-founder and podcast reading lists (Patrick Collison, Tim Ferriss).",
+    "links": [
+      {
+        "label": "@vgr '21",
+        "href": "https://x.com/vgr/status/1401681363103731713"
+      },
+      {
+        "label": "@patrickc '24",
+        "href": "https://x.com/patrickc/status/1825618450837885036"
+      },
+      {
+        "label": "@tferriss '23",
+        "href": "https://x.com/tferriss/status/1693971909434655075"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:interiority",
+    "category": "concept",
+    "name": "interiority",
+    "importance_score": 82,
+    "early_vs_base_num": 7.7,
+    "early_vs_base_label": "7.7×",
+    "tpot_vs_rat_num": 3.3,
+    "tpot_vs_rat_label": "3.3×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Discovered blind: human phenomenology idiom exported into Rationalist & AI-mind discussions (used by @robertwiblin & AI-welfare writers).",
+    "links": [
+      {
+        "label": "@visakanv '19",
+        "href": "https://x.com/visakanv/status/1102824854300966913"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:mimetic-desire",
+    "category": "concept",
+    "name": "mimetic / mimetic desire",
+    "importance_score": 82,
+    "early_vs_base_num": 5.8,
+    "early_vs_base_label": "5.8× → 4.0×",
+    "tpot_vs_rat_num": 3.3,
+    "tpot_vs_rat_label": "3.3×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 636,
+    "outer_tweets_late": 2971,
+    "desc": "René Girard's insight that human desires are largely imitated from peers rather than independently chosen. Core TPOT amplified mimetic theory over a year ahead of broader Twitter alongside Thiel-adjacent circles, shaping startup and cultural critique.",
+    "links": [
+      {
+        "label": "@alexeyguzey '19",
+        "href": "https://x.com/alexeyguzey/status/1130225478755848192"
+      },
+      {
+        "label": "@david_perell '20",
+        "href": "https://x.com/david_perell/status/1259597727857405952"
+      },
+      {
+        "label": "@garrytan '25",
+        "href": "https://x.com/garrytan/status/1936288956603335009"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:intellectual-salons",
+    "category": "protocol",
+    "name": "Intellectual Salons (Interintellect)",
+    "importance_score": 81,
+    "early_vs_base_num": 84.1,
+    "early_vs_base_label": "84× → 43×",
+    "tpot_vs_rat_num": 15.4,
+    "tpot_vs_rat_label": "15×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 6368,
+    "outer_tweets_late": 989,
+    "desc": "Moderated small-group salons reviving structured intellectual conversation online and in cities worldwide. Anchored in Core TPOT via Interintellect before crossing into startup founders, policy thinkers, and national press.",
+    "links": [
+      {
+        "label": "@TheAnnaGat '20",
+        "href": "https://x.com/TheAnnaGat/status/1255578821539004419"
+      },
+      {
+        "label": "@TheAnnaGat '22",
+        "href": "https://x.com/TheAnnaGat/status/1542519818112208897"
+      },
+      {
+        "label": "@lisawehden '24",
+        "href": "https://x.com/lisawehden/status/1784989807875383397"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:tre-tremoring",
+    "category": "protocol",
+    "name": "TRE (Neurogenic Tremoring)",
+    "importance_score": 81,
+    "early_vs_base_num": 41.0,
+    "early_vs_base_label": "14× → 41×",
+    "tpot_vs_rat_num": 984.0,
+    "tpot_vs_rat_label": "984×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Broader mentions grew 2.1× → broke out to 1M-follower fitness & somatic accounts (5.6k♥).",
+    "links": [
+      {
+        "label": "@Helios_Movement 5.6k♥",
+        "href": "https://x.com/Helios_Movement/status/2032534111449952495"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:egregore",
+    "category": "concept",
+    "name": "egregore",
+    "importance_score": 81,
+    "early_vs_base_num": 29.0,
+    "early_vs_base_label": "29×",
+    "tpot_vs_rat_num": 4.0,
+    "tpot_vs_rat_label": "4.0×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Collective-mind/institutional-entity frame popularized early in Core TPOT and later adopted in DeepMind policy & collective-intelligence discussions.",
+    "links": [
+      {
+        "label": "@eigenrobot '18",
+        "href": "https://x.com/eigenrobot/status/953471871466405888"
+      },
+      {
+        "label": "@sebkrier",
+        "href": "https://x.com/sebkrier/status/2045699667892072957"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:tulpa",
+    "category": "concept",
+    "name": "tulpa",
+    "importance_score": 81,
+    "early_vs_base_num": 23.0,
+    "early_vs_base_label": "23×",
+    "tpot_vs_rat_num": 4.7,
+    "tpot_vs_rat_label": "4.7×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Led broader Twitter by nearly 3 years (2018 prophetic \"tulpas transplanted onto silicon\") before 2025 AI-companion and parasocial-LLM debates.",
+    "links": [
+      {
+        "label": "@allgebrah '18",
+        "href": "https://x.com/allgebrah/status/951244108898689025"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:vgel-me",
+    "category": "substack",
+    "name": "Thebes / vgel (vgel.me)",
+    "importance_score": 81,
+    "early_vs_base_num": 19.6,
+    "early_vs_base_label": "19.6× → 35.7×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "Core author (1.9× overall)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 5,
+    "outer_tweets_late": 745,
+    "desc": "Core TPOT writer and open-source author (repeng control vectors) whose essays on LLM introspection and Claude psychology surged 99× in broader Twitter and led to an LLM psychology role at Anthropic.",
+    "links": [
+      {
+        "label": "repeng Pickup '24",
+        "href": "https://x.com/webbigdata/status/1770272399646466491"
+      },
+      {
+        "label": "@N8Programs '26",
+        "href": "https://x.com/N8Programs/status/2052075875944845362"
+      },
+      {
+        "label": "Blog",
+        "href": "https://vgel.me/"
+      }
+    ]
+  },
+  {
+    "key": "export:book:john-boyd",
+    "category": "book",
+    "name": "John Boyd (Patterns of Conflict / OODA Loop)",
+    "importance_score": 81,
+    "early_vs_base_num": 9.0,
+    "early_vs_base_label": "9.0× → 4.1×",
+    "tpot_vs_rat_num": 2.17,
+    "tpot_vs_rat_label": "2.2×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 292,
+    "outer_tweets_late": 938,
+    "desc": "Military theorist's work on tempo, orientation, and adaptive decision loops championed early by Core TPOT strategy writers before diffusing broadly across startup, VC, and political commentary.",
+    "links": [
+      {
+        "label": "@vgr '21",
+        "href": "https://x.com/vgr/status/1463315702199119874"
+      },
+      {
+        "label": "@vgr '22",
+        "href": "https://x.com/vgr/status/1524068883715395585"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:liminal",
+    "category": "concept",
+    "name": "liminal / liminality",
+    "importance_score": 81,
+    "early_vs_base_num": 4.9,
+    "early_vs_base_label": "4.9× → 2.8×",
+    "tpot_vs_rat_num": 3.5,
+    "tpot_vs_rat_label": "3.5×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 664,
+    "outer_tweets_late": 5948,
+    "desc": "Concept describing transitional thresholds between settled identities, eras, or spaces. Core TPOT popularized psychological and cultural liminality well ahead of its crossover into mainstream internet aesthetics, horror tropes, and AI discourse.",
+    "links": [
+      {
+        "label": "@allgebrah '18",
+        "href": "https://x.com/allgebrah/status/988590624256512000"
+      },
+      {
+        "label": "@kemimarie '21",
+        "href": "https://x.com/kemimarie/status/1421747825302380549"
+      },
+      {
+        "label": "@sama '25",
+        "href": "https://x.com/sama/status/1899535387435086115"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:coherence-therapy",
+    "category": "protocol",
+    "name": "Coherence Therapy / Memory Reconsolidation",
+    "importance_score": 80,
+    "early_vs_base_num": 195.3,
+    "early_vs_base_label": "195× → 78×",
+    "tpot_vs_rat_num": 5.1,
+    "tpot_vs_rat_label": "5.1×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 325,
+    "outer_tweets_late": 42,
+    "desc": "Clinical psychotherapy protocol targeting the implicit emotional learnings behind recurring symptoms through memory reconsolidation. Core TPOT unearthed and synthesized it over a year ahead of broader Twitter, influencing coaches, podcasts, and rationalist therapy guides.",
+    "links": [
+      {
+        "label": "@QiaochuYuan '19",
+        "href": "https://x.com/QiaochuYuan/status/1187955296502611973"
+      },
+      {
+        "label": "@nickcammarata '20",
+        "href": "https://x.com/nickcammarata/status/1312929868019986434"
+      },
+      {
+        "label": "@xuenay '24",
+        "href": "https://x.com/xuenay/status/1809901147349475329"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:sasha-chapin",
+    "category": "substack",
+    "name": "Sasha Chapin",
+    "importance_score": 80,
+    "early_vs_base_num": 62.0,
+    "early_vs_base_label": "62×",
+    "tpot_vs_rat_num": 3.3,
+    "tpot_vs_rat_label": "3.3×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Deeply read early in Core TPOT before crossing over to 5× baseline in Startups & VC (writing, creativity, and self-knowledge).",
+    "links": [
+      {
+        "label": "Substack",
+        "href": "https://sashachapin.substack.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:book:sarah-schulman",
+    "category": "book",
+    "name": "Sarah Schulman (Conflict Is Not Abuse)",
+    "importance_score": 80,
+    "early_vs_base_num": 32.0,
+    "early_vs_base_label": "32× → 1.2×",
+    "tpot_vs_rat_num": 4.6,
+    "tpot_vs_rat_label": "4.6×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Discovered blind from Archive reading patterns: compressed from 32× down to 1.2× as broader discussion grew 2.5× into startups & media.",
+    "links": [
+      {
+        "label": "@DRMacIver '20",
+        "href": "https://x.com/DRMacIver/status/1334470343772286977"
+      },
+      {
+        "label": "Startup Pickup",
+        "href": "https://x.com/gucaslelfond/status/1938246942037028931"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:interintellect",
+    "category": "substack",
+    "name": "Interintellect (Anna Gát)",
+    "importance_score": 80,
+    "early_vs_base_num": 14.4,
+    "early_vs_base_label": "14.4× → 14.8×",
+    "tpot_vs_rat_num": 2.44,
+    "tpot_vs_rat_label": "Core author (2.4×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 7571,
+    "outer_tweets_late": 4403,
+    "desc": "Global online salon platform and essay publication incubated with Core TPOT (14× baseline) that achieved heavy crossover in Startups & VC, earning praise from Jimmy Wales, Stripe Press editors, and Dan Wang.",
+    "links": [
+      {
+        "label": "@jimmy_wales '25",
+        "href": "https://x.com/jimmy_wales/status/1881815823721099428"
+      },
+      {
+        "label": "@tamarawinter '24",
+        "href": "https://x.com/tamarawinter/status/1775599212291367227"
+      },
+      {
+        "label": "Site",
+        "href": "https://interintellect.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:dissociation",
+    "category": "concept",
+    "name": "dissociation",
+    "importance_score": 80,
+    "early_vs_base_num": 12.7,
+    "early_vs_base_label": "13×",
+    "tpot_vs_rat_num": 4.4,
+    "tpot_vs_rat_label": "4.4×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 581,
+    "outer_tweets_late": 2050,
+    "desc": "Psychological defense of detaching from immediate emotion or bodily sensation under chronic stress or overload. Incubated in Core TPOT mental-health threads before spreading widely into mainstream internet and screen-fatigue commentary.",
+    "links": [
+      {
+        "label": "@Pat_Stedman '19",
+        "href": "https://x.com/Pat_Stedman/status/1117776390542307329"
+      },
+      {
+        "label": "@HeidiPriebe1 '22",
+        "href": "https://x.com/HeidiPriebe1/status/1573460906603839495"
+      },
+      {
+        "label": "@alyssalimp '23",
+        "href": "https://x.com/alyssalimp/status/1740427331595112848"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:simon-sarris",
+    "category": "substack",
+    "name": "Simon Sarris (The Map Is Mostly Water)",
+    "importance_score": 80,
+    "early_vs_base_num": 8.6,
+    "early_vs_base_label": "8.6×",
+    "tpot_vs_rat_num": 2.0,
+    "tpot_vs_rat_label": "2.0×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Craft, aesthetics, architecture, and building essays incubated with Core TPOT; grew 1.6× in broader Twitter.",
+    "links": [
+      {
+        "label": "simonsarris.com",
+        "href": "https://simonsarris.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:book:byung-chul-han",
+    "category": "book",
+    "name": "Byung-Chul Han (The Burnout Society)",
+    "importance_score": 80,
+    "early_vs_base_num": 6.8,
+    "early_vs_base_label": "6.8× → 2.9×",
+    "tpot_vs_rat_num": 2.97,
+    "tpot_vs_rat_label": "3.0×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 40,
+    "outer_tweets_late": 401,
+    "desc": "Critique of self-optimizing achievement culture and ritual loss that compressed from 6.8× to 2.9× as broader Twitter mentions more than doubled (2.3×) into viral AI and cultural debates (9.3k♥).",
+    "links": [
+      {
+        "label": "@nosilverv '22",
+        "href": "https://x.com/nosilverv/status/1574677079429292032"
+      },
+      {
+        "label": "@duncanreyburn 9.3k♥",
+        "href": "https://x.com/duncanreyburn/status/2023748352626557038"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:discernment",
+    "category": "concept",
+    "name": "discernment",
+    "importance_score": 80,
+    "early_vs_base_num": 4.4,
+    "early_vs_base_label": "4.4×",
+    "tpot_vs_rat_num": 2.2,
+    "tpot_vs_rat_label": "2.2×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "4.0× broader growth (7,852 tweets, 14 mo ahead of broader Twitter); crossed over into 103k♥ mainstream advice & taste discourse.",
+    "links": [
+      {
+        "label": "@visakanv '19",
+        "href": "https://x.com/visakanv/status/1152973320595230720"
+      },
+      {
+        "label": "103k♥ Viral",
+        "href": "https://x.com/BobbyBorkIII/status/1919859689468162298"
+      }
+    ]
+  },
+  {
+    "key": "export:book:peter-levine",
+    "category": "book",
+    "name": "Peter A. Levine (Waking the Tiger / Somatic Experiencing)",
+    "importance_score": 79,
+    "early_vs_base_num": 63.3,
+    "early_vs_base_label": "63.3× → 29.4×",
+    "tpot_vs_rat_num": 10.39,
+    "tpot_vs_rat_label": "10.4×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 105,
+    "outer_tweets_late": 83,
+    "desc": "Foundational somatic trauma-release text incubated heavily in early Core TPOT (63× baseline, 10× over Rationalists) while broader discussion grew 1.7× into mainstream mental-health circles.",
+    "links": [
+      {
+        "label": "@QiaochuYuan '22",
+        "href": "https://x.com/QiaochuYuan/status/1480639832040771585"
+      },
+      {
+        "label": "@joespurpleshirt '22",
+        "href": "https://x.com/joespurpleshirt/status/1491952541353009174"
+      },
+      {
+        "label": "@aspiringpeasant '25",
+        "href": "https://x.com/aspiringpeasant/status/2000690803073839380"
+      }
+    ]
+  },
+  {
+    "key": "export:book:culadasa-tmi",
+    "category": "book",
+    "name": "Culadasa / John Yates (The Mind Illuminated)",
+    "importance_score": 79,
+    "early_vs_base_num": 46.3,
+    "early_vs_base_label": "46.3× → 17.9×",
+    "tpot_vs_rat_num": 3.39,
+    "tpot_vs_rat_label": "3.4×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 183,
+    "outer_tweets_late": 131,
+    "desc": "Ten-stage secular meditation manual that served as Core TPOT's primary pragmatic-dharma training handbook, compressing from 46× to 18× as builders and knowledge-tool creators adopted it.",
+    "links": [
+      {
+        "label": "@schlaf '20",
+        "href": "https://x.com/schlaf/status/1337861088742952963"
+      },
+      {
+        "label": "@andy_matuschak '23",
+        "href": "https://x.com/andy_matuschak/status/1656120608625917952"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:aliveness",
+    "category": "concept",
+    "name": "aliveness",
+    "importance_score": 79,
+    "early_vs_base_num": 37.0,
+    "early_vs_base_label": "37×",
+    "tpot_vs_rat_num": 7.5,
+    "tpot_vs_rat_label": "7.5×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 554,
+    "outer_tweets_late": 704,
+    "desc": "Christopher Alexander-inflected standard for judging environments, communities, and work by whether they generate vitality rather than sterile optimization. Strongly concentrated in Core TPOT before surfacing in founder essays and reflections on San Francisco tech culture.",
+    "links": [
+      {
+        "label": "@vgr '18",
+        "href": "https://x.com/vgr/status/1005124282484121600"
+      },
+      {
+        "label": "@alitaylor '22",
+        "href": "https://x.com/alitaylor/status/1602767275995664386"
+      },
+      {
+        "label": "@ryolu_ '26",
+        "href": "https://x.com/ryolu_/status/2086854498639822942"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:jonny-miller",
+    "category": "substack",
+    "name": "Jonny Miller (Curious Humans / Nervous System Mastery)",
+    "importance_score": 79,
+    "early_vs_base_num": 23.0,
+    "early_vs_base_label": "23.0× → 25.9×",
+    "tpot_vs_rat_num": 51.39,
+    "tpot_vs_rat_label": "Core author (51×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 1385,
+    "outer_tweets_late": 2001,
+    "desc": "Core TPOT somatic-resilience newsletter, podcast, and cohort curriculum (23× early, 51× over Rationalists) that crossed cleanly into indie-founder, VC, and mainstream longevity audiences.",
+    "links": [
+      {
+        "label": "@m_ashcroft '22",
+        "href": "https://x.com/m_ashcroft/status/1586601825800957952"
+      },
+      {
+        "label": "@bryan_johnson '25",
+        "href": "https://x.com/bryan_johnson/status/1893806867379372206"
+      },
+      {
+        "label": "Site",
+        "href": "https://nsmastery.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:metacognition",
+    "category": "concept",
+    "name": "metacognition",
+    "importance_score": 79,
+    "early_vs_base_num": 6.8,
+    "early_vs_base_label": "6.8×",
+    "tpot_vs_rat_num": 1.9,
+    "tpot_vs_rat_label": "1.9×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "3.3× Rationalist/Progress surge (~6 mo head start in Core TPOT) bridging meditative self-observation and cognitive-science framing.",
+    "links": [
+      {
+        "label": "@m_ashcroft '20",
+        "href": "https://x.com/m_ashcroft/status/1220309884144693249"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:fascia",
+    "category": "concept",
+    "name": "fascia (somatic release)",
+    "importance_score": 79,
+    "early_vs_base_num": 5.7,
+    "early_vs_base_label": "5.7×",
+    "tpot_vs_rat_num": 28.0,
+    "tpot_vs_rat_label": "28×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "4.6× broader growth (~17 mo ahead of broader Twitter); somatic tension-release vocabulary incubated in Core TPOT before crossing into mainstream wellness.",
+    "links": [
+      {
+        "label": "@vividvoid '22",
+        "href": "https://x.com/vividvoid/status/1477337197288189954"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:open-theory",
+    "category": "substack",
+    "name": "Michael Edward Johnson (Open Theory / Principia Qualia)",
+    "importance_score": 78,
+    "early_vs_base_num": 63.5,
+    "early_vs_base_label": "63.5× → 84.8×",
+    "tpot_vs_rat_num": 11.43,
+    "tpot_vs_rat_label": "Core author (11.4×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 154,
+    "outer_tweets_late": 100,
+    "desc": "Independent research blog introducing Principia Qualia, neural annealing, and vasocomputation; incubated in Core TPOT (64× early) while broader consciousness and biohacking mentions grew 1.4×.",
+    "links": [
+      {
+        "label": "@algekalipso '22",
+        "href": "https://x.com/algekalipso/status/1599146403246518272"
+      },
+      {
+        "label": "@bayeslord '24",
+        "href": "https://x.com/bayeslord/status/1872518257283883198"
+      },
+      {
+        "label": "Blog",
+        "href": "https://opentheory.net/"
+      }
+    ]
+  },
+  {
+    "key": "export:book:robert-anton-wilson",
+    "category": "book",
+    "name": "Robert Anton Wilson (Prometheus Rising)",
+    "importance_score": 78,
+    "early_vs_base_num": 37.0,
+    "early_vs_base_label": "37× → 6.2×",
+    "tpot_vs_rat_num": 5.5,
+    "tpot_vs_rat_label": "5.5×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Reality-tunnel epistemology incubated early in Core TPOT before spreading outward to 9.8k♥ mainstream viral threads.",
+    "links": [
+      {
+        "label": "@_jordan_bates '19",
+        "href": "https://x.com/_jordan_bates/status/1089611034149769216"
+      },
+      {
+        "label": "9.8k♥ Outer",
+        "href": "https://x.com/JasonBassler1/status/2010185143718154722"
+      }
+    ]
+  },
+  {
+    "key": "export:book:shinzen-young",
+    "category": "book",
+    "name": "Shinzen Young (The Science of Enlightenment)",
+    "importance_score": 78,
+    "early_vs_base_num": 25.0,
+    "early_vs_base_label": "25.0× → 54.6×",
+    "tpot_vs_rat_num": 18.48,
+    "tpot_vs_rat_label": "18.5×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 249,
+    "outer_tweets_late": 211,
+    "desc": "Algorithmic, engineering-friendly meditation taxonomy ('Pain × Resistance = Suffering') popularized across Core TPOT and OpenAI/consciousness researchers before spreading to tech and crypto readers.",
+    "links": [
+      {
+        "label": "@algekalipso '21",
+        "href": "https://x.com/algekalipso/status/1448671664711999489"
+      },
+      {
+        "label": "@nickcammarata '22",
+        "href": "https://x.com/nickcammarata/status/1566623367112888322"
+      },
+      {
+        "label": "@lopp 1.3k♥",
+        "href": "https://x.com/lopp/status/1468954457878630407"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:attunement",
+    "category": "concept",
+    "name": "attunement",
+    "importance_score": 78,
+    "early_vs_base_num": 17.4,
+    "early_vs_base_label": "17×",
+    "tpot_vs_rat_num": 4.5,
+    "tpot_vs_rat_label": "4.5×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 212,
+    "outer_tweets_late": 780,
+    "desc": "Relational concept describing responsive, non-defensive sensitivity to another person's emotional state or to subtle environmental cues. Incubated in Core TPOT relational and somatic threads before more than doubling across design, parenting, and research discussions.",
+    "links": [
+      {
+        "label": "@QiaochuYuan '19",
+        "href": "https://x.com/QiaochuYuan/status/1205998649953546240"
+      },
+      {
+        "label": "@jonnym1ller '22",
+        "href": "https://x.com/jonnym1ller/status/1605392659144548352"
+      },
+      {
+        "label": "@RichardMCNgo '25",
+        "href": "https://x.com/RichardMCNgo/status/1990941799939285111"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:mdma-assisted-therapy",
+    "category": "protocol",
+    "name": "MDMA-Assisted Therapy",
+    "importance_score": 78,
+    "early_vs_base_num": 9.4,
+    "early_vs_base_label": "9.4× → 5.0×",
+    "tpot_vs_rat_num": 1.5,
+    "tpot_vs_rat_label": "1.5× (shared)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 357,
+    "outer_tweets_late": 745,
+    "desc": "Therapeutic use of MDMA for PTSD, couples work, and relational trauma processing. Co-incubated across Core TPOT and adjacent rationalist circles with candid practitioner trip reports years before the 2024 FDA review brought it to mainstream debate.",
+    "links": [
+      {
+        "label": "@RichDecibels '22",
+        "href": "https://x.com/RichDecibels/status/1518306321996648455"
+      },
+      {
+        "label": "@jposhaughnessy '20",
+        "href": "https://x.com/jposhaughnessy/status/1264403849667805184"
+      },
+      {
+        "label": "@lucyfarnik '24",
+        "href": "https://x.com/lucyfarnik/status/1822391308356325649"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:last-psychiatrist",
+    "category": "substack",
+    "name": "The Last Psychiatrist",
+    "importance_score": 78,
+    "early_vs_base_num": 8.1,
+    "early_vs_base_label": "8.1× → 6.2×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "0 early Rationalist & Progress (2.7× overall)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 38,
+    "outer_tweets_late": 70,
+    "desc": "Cult psychiatric and media-criticism blog preserved and canonized by early Core TPOT readers, continuing to shape Substack cultural criticism and viral social-commentary threads (5.6k♥).",
+    "links": [
+      {
+        "label": "@mechanical_monk '20",
+        "href": "https://x.com/mechanical_monk/status/1226565815950024707"
+      },
+      {
+        "label": "@oecolamp 5.6k♥",
+        "href": "https://x.com/oecolamp/status/2079696847191314600"
+      },
+      {
+        "label": "Archive",
+        "href": "https://thelastpsychiatrist.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:book:ichiro-kishimi",
+    "category": "book",
+    "name": "Ichiro Kishimi & Fumitake Koga (The Courage to Be Disliked)",
+    "importance_score": 78,
+    "early_vs_base_num": 7.0,
+    "early_vs_base_label": "7.0× → 8.9×",
+    "tpot_vs_rat_num": 13.16,
+    "tpot_vs_rat_label": "13.2×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 133,
+    "outer_tweets_late": 297,
+    "desc": "Adlerian psychology dialogue on separating interpersonal tasks and overcoming approval-seeking; championed early in Core TPOT and Shopify/founder reading lists before reaching multi-thousand-like mainstream summaries.",
+    "links": [
+      {
+        "label": "@visakanv '18",
+        "href": "https://x.com/visakanv/status/1037715339314847747"
+      },
+      {
+        "label": "@MindBranches 4.8k♥",
+        "href": "https://x.com/MindBranches/status/1872301516528476345"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:anhedonia",
+    "category": "concept",
+    "name": "anhedonia",
+    "importance_score": 78,
+    "early_vs_base_num": 6.7,
+    "early_vs_base_label": "6.7× → 3.7×",
+    "tpot_vs_rat_num": 3.1,
+    "tpot_vs_rat_label": "3.1×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 73,
+    "outer_tweets_late": 884,
+    "desc": "Clinical term for the blunted inability to experience pleasure or reward, distinct from ordinary sadness. Discussed early in Core TPOT mental-health threads two years before surging threefold in broader conversations on depression, GLP-1 side effects, and AI.",
+    "links": [
+      {
+        "label": "@eigenrobot '20",
+        "href": "https://x.com/eigenrobot/status/1222736140635009025"
+      },
+      {
+        "label": "@alexeyguzey '20",
+        "href": "https://x.com/alexeyguzey/status/1225470459313053697"
+      },
+      {
+        "label": "@PaulSkallas '26",
+        "href": "https://x.com/PaulSkallas/status/2023100385318338667"
+      }
+    ]
+  },
+  {
+    "key": "export:book:timothy-gallwey",
+    "category": "book",
+    "name": "W. Timothy Gallwey (The Inner Game of Tennis)",
+    "importance_score": 77,
+    "early_vs_base_num": 16.1,
+    "early_vs_base_label": "16.1× → 16.6×",
+    "tpot_vs_rat_num": 8.51,
+    "tpot_vs_rat_label": "8.5×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 86,
+    "outer_tweets_late": 94,
+    "desc": "1974 classic on non-judgmental somatic skill acquisition (Self 1 vs. Self 2) revived early in Core TPOT agency and coaching circles before surging again with Tim Ferriss and trading/performance Twitter.",
+    "links": [
+      {
+        "label": "@nosilverv '22",
+        "href": "https://x.com/nosilverv/status/1557537250656804872"
+      },
+      {
+        "label": "@tferriss '26",
+        "href": "https://x.com/tferriss/status/2049158988504142096"
+      },
+      {
+        "label": "@marketplunger1 3.1k♥",
+        "href": "https://x.com/marketplunger1/status/2031475572530925974"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:matt-bateman",
+    "category": "substack",
+    "name": "Matt Bateman (mattbateman.xyz)",
+    "importance_score": 77,
+    "early_vs_base_num": 14.5,
+    "early_vs_base_label": "14.5× → 15.9×",
+    "tpot_vs_rat_num": 1.2,
+    "tpot_vs_rat_label": "Core author (1.2×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 1419,
+    "outer_tweets_late": 5503,
+    "desc": "Core TPOT education philosopher whose Montessori and alternative-schooling essays doubled in broader reach (1.9×) and crossed into national finance and policy coverage (Bloomberg Odd Lots).",
+    "links": [
+      {
+        "label": "@montessorium '22",
+        "href": "https://x.com/montessorium/status/1506293977573646338"
+      },
+      {
+        "label": "Bloomberg Odd Lots",
+        "href": "https://x.com/TheStalwart/status/1721456569622143164"
+      },
+      {
+        "label": "Site",
+        "href": "https://mattbateman.xyz/"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:earnestness",
+    "category": "concept",
+    "name": "earnestness / earnestposting",
+    "importance_score": 77,
+    "early_vs_base_num": 7.2,
+    "early_vs_base_label": "7.2× → 5.7×",
+    "tpot_vs_rat_num": 2.0,
+    "tpot_vs_rat_label": "2.0×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 346,
+    "outer_tweets_late": 1269,
+    "desc": "Deliberate cultural norm favoring visible care, sincerity, and effort over detached internet irony. Championed early in Core TPOT social-craft threads and later echoed in massive anti-cynicism waves across general Twitter and founder culture.",
+    "links": [
+      {
+        "label": "@visakanv '19",
+        "href": "https://x.com/visakanv/status/1118856826307485697"
+      },
+      {
+        "label": "@m_ashcroft '21",
+        "href": "https://x.com/m_ashcroft/status/1348404724316450816"
+      },
+      {
+        "label": "@tedardanet '25",
+        "href": "https://x.com/tedardanet/status/1971805040580173824"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:mutuals",
+    "category": "concept",
+    "name": "mutuals / moots",
+    "importance_score": 77,
+    "early_vs_base_num": 6.4,
+    "early_vs_base_label": "6.4×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "TPOT early",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Adopted ~3 yrs ahead of broader Twitter before scaling to 53k+ late tweets across mainstream social-media culture.",
+    "links": [
+      {
+        "label": "@visakanv '19",
+        "href": "https://x.com/visakanv/status/1099007436680122368"
+      }
+    ]
+  },
+  {
+    "key": "export:book:donella-meadows",
+    "category": "book",
+    "name": "Donella Meadows (Thinking in Systems / Leverage Points)",
+    "importance_score": 77,
+    "early_vs_base_num": 5.2,
+    "early_vs_base_label": "5.2× → 3.8×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "0 early Rationalist & Progress (7.0× overall)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 66,
+    "outer_tweets_late": 131,
+    "desc": "Foundational systems-dynamics primer and leverage-points hierarchy widely circulated in early Core TPOT threads and now routinely adapted into startup design and AI prompting frameworks.",
+    "links": [
+      {
+        "label": "@Malcolm_Ocean '20",
+        "href": "https://x.com/Malcolm_Ocean/status/1262772312975323136"
+      },
+      {
+        "label": "@MindBranches '25",
+        "href": "https://x.com/MindBranches/status/1985650786546925823"
+      }
+    ]
+  },
+  {
+    "key": "export:book:visakan-veerasamy-fan",
+    "category": "book",
+    "name": "Visakan Veerasamy (Friendly Ambitious Nerd)",
+    "importance_score": 76,
+    "early_vs_base_num": 41.5,
+    "early_vs_base_label": "41.5× → 34.5×",
+    "tpot_vs_rat_num": 11.93,
+    "tpot_vs_rat_label": "Core author (12×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 201,
+    "outer_tweets_late": 57,
+    "desc": "Flagship self-published Core TPOT book on constructive curiosity, internet-native writing, and high-agency scene-building; adopted by startup leaders including YC CEO Garry Tan.",
+    "links": [
+      {
+        "label": "@visakanv '20 Launch",
+        "href": "https://x.com/visakanv/status/1225025217237417987"
+      },
+      {
+        "label": "@garrytan (YC CEO)",
+        "href": "https://x.com/garrytan/status/1515569058116083719"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:wireheading",
+    "category": "concept",
+    "name": "wireheading",
+    "importance_score": 76,
+    "early_vs_base_num": 28.9,
+    "early_vs_base_label": "29× → 15×",
+    "tpot_vs_rat_num": 1.2,
+    "tpot_vs_rat_label": "1.2× (shared)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 373,
+    "outer_tweets_late": 574,
+    "desc": "Concept describing direct short-circuiting of reward signals without corresponding real-world value, applied to meditation, social media, VR, and AI alignment. Co-incubated across Core TPOT and rationalist circles nearly a year ahead of broader tech commentary.",
+    "links": [
+      {
+        "label": "@algekalipso '19",
+        "href": "https://x.com/algekalipso/status/1184660562895966208"
+      },
+      {
+        "label": "@_brentbaum '22",
+        "href": "https://x.com/_brentbaum/status/1587013882052329474"
+      },
+      {
+        "label": "@kevinroose '26",
+        "href": "https://x.com/kevinroose/status/2015464558115295369"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:fernando-borretti",
+    "category": "substack",
+    "name": "Fernando Borretti (borretti.me)",
+    "importance_score": 76,
+    "early_vs_base_num": 17.1,
+    "early_vs_base_label": "17.1× → 12.0×",
+    "tpot_vs_rat_num": 1.19,
+    "tpot_vs_rat_label": "Core author (1.2×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 96,
+    "outer_tweets_late": 508,
+    "desc": "Core TPOT programmer-essayist writing on spaced repetition, software craft, and internet culture; grew 3.1× in broader Twitter with strong engineering and AI-builder crossover.",
+    "links": [
+      {
+        "label": "@itsprevinder '26",
+        "href": "https://x.com/itsprevinder/status/2067227798876680288"
+      },
+      {
+        "label": "Blog",
+        "href": "https://borretti.me/"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:default-mode-network",
+    "category": "concept",
+    "name": "default mode network",
+    "importance_score": 76,
+    "early_vs_base_num": 7.0,
+    "early_vs_base_label": "7.0× → 3.4×",
+    "tpot_vs_rat_num": 4.0,
+    "tpot_vs_rat_label": "4.0×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 54,
+    "outer_tweets_late": 456,
+    "desc": "Brain network associated with mind-wandering and self-referential rumination, frequently cited in meditation and psychedelic neuroscience. Core TPOT adopted it over two years ahead of broader Twitter, where mentions more than doubled across wellness and science feeds.",
+    "links": [
+      {
+        "label": "@nickcammarata '21",
+        "href": "https://x.com/nickcammarata/status/1350464206848536577"
+      },
+      {
+        "label": "@the_wilderless '22",
+        "href": "https://x.com/the_wilderless/status/1493223364701442052"
+      },
+      {
+        "label": "@bryan_johnson '25",
+        "href": "https://x.com/bryan_johnson/status/1989794845557493932"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:emdr-therapy",
+    "category": "protocol",
+    "name": "EMDR Therapy",
+    "importance_score": 76,
+    "early_vs_base_num": 5.8,
+    "early_vs_base_label": "5.8×",
+    "tpot_vs_rat_num": 4.1,
+    "tpot_vs_rat_label": "4.1×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 97,
+    "outer_tweets_late": 645,
+    "desc": "Eye Movement Desensitization and Reprocessing, an evidence-based bilateral stimulation protocol for processing traumatic memories. Core TPOT helped normalize it alongside IFS and somatic tools roughly seven months ahead of broader Twitter adoption.",
+    "links": [
+      {
+        "label": "@sonyasupposedly '21",
+        "href": "https://x.com/sonyasupposedly/status/1370860127373258753"
+      },
+      {
+        "label": "@melodaysong '22",
+        "href": "https://x.com/melodaysong/status/1607805150147772419"
+      },
+      {
+        "label": "@MashaParty '25",
+        "href": "https://x.com/MashaParty/status/1980342207518503407"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:ideal-parent-figure",
+    "category": "protocol",
+    "name": "Ideal Parent Figure (IPF) Protocol",
+    "importance_score": 75,
+    "early_vs_base_num": 211.5,
+    "early_vs_base_label": "212×",
+    "tpot_vs_rat_num": 2.9,
+    "tpot_vs_rat_label": "2.9×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 88,
+    "outer_tweets_late": 6,
+    "desc": "Dan Brown's guided visualization protocol for repairing insecure attachment by rehearsing secure caregiving experiences. Almost exclusively incubated online in Core TPOT before spreading into rationalist circles and AI-assisted self-therapy prompts.",
+    "links": [
+      {
+        "label": "@QiaochuYuan '22",
+        "href": "https://x.com/QiaochuYuan/status/1480639830174224386"
+      },
+      {
+        "label": "@nickcammarata '22",
+        "href": "https://x.com/nickcammarata/status/1488356113586130944"
+      },
+      {
+        "label": "@xuenay '23",
+        "href": "https://x.com/xuenay/status/1612470234358718464"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:qiaochu-yuan",
+    "category": "substack",
+    "name": "Qiaochu Yuan (Annoying Precision / Substack)",
+    "importance_score": 75,
+    "early_vs_base_num": 80.0,
+    "early_vs_base_label": "80.0× → 34.2×",
+    "tpot_vs_rat_num": 2.82,
+    "tpot_vs_rat_label": "Core author (2.8×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 1796,
+    "outer_tweets_late": 852,
+    "desc": "Core TPOT mathematician and post-rationalist essayist whose Substack and analytical threads on epistemology, emotions, and AI grew 1.3× outside TPOT with strong technical-AI readership.",
+    "links": [
+      {
+        "label": "@Aella_Girl '19",
+        "href": "https://x.com/Aella_Girl/status/1187853238357225472"
+      },
+      {
+        "label": "@mathluvr3000 '26",
+        "href": "https://x.com/mathluvr3000/status/2081197238550757825"
+      },
+      {
+        "label": "Substack",
+        "href": "https://qchu.substack.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:poast",
+    "category": "concept",
+    "name": "poast",
+    "importance_score": 75,
+    "early_vs_base_num": 18.0,
+    "early_vs_base_label": "18×",
+    "tpot_vs_rat_num": 6.7,
+    "tpot_vs_rat_label": "6.7×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Twitter-native posting craft idiom adopted ~2.3 yrs ahead of broader Twitter and 12 mo ahead of Rationalist/Progress Twitter.",
+    "links": [
+      {
+        "label": "@eigenrobot '18",
+        "href": "https://x.com/eigenrobot/status/991009582154579968"
+      }
+    ]
+  },
+  {
+    "key": "export:book:john-vervaeke",
+    "category": "book",
+    "name": "John Vervaeke (Awakening from the Meaning Crisis)",
+    "importance_score": 75,
+    "early_vs_base_num": 14.3,
+    "early_vs_base_label": "14.3× → 17.4×",
+    "tpot_vs_rat_num": 26.49,
+    "tpot_vs_rat_label": "26.5×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 357,
+    "outer_tweets_late": 373,
+    "desc": "50-hour cognitive-science lecture series on relevance realization, wisdom traditions, and participatory knowing; incubated strongly in Core TPOT before reaching major podcast and live-tour audiences.",
+    "links": [
+      {
+        "label": "@AnnaLeptikon '21",
+        "href": "https://x.com/AnnaLeptikon/status/1452717998213586948"
+      },
+      {
+        "label": "@jordanbpeterson '24",
+        "href": "https://x.com/jordanbpeterson/status/1788924761390649754"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:interoception",
+    "category": "concept",
+    "name": "interoception",
+    "importance_score": 75,
+    "early_vs_base_num": 9.8,
+    "early_vs_base_label": "9.8×",
+    "tpot_vs_rat_num": 28.3,
+    "tpot_vs_rat_label": "28×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 191,
+    "outer_tweets_late": 460,
+    "desc": "The brain's internal perception of bodily signals like heartbeat, breath, gut tension, and emotional arousal. Heavily enriched in Core TPOT somatic and meditation threads ahead of broader health and neuroscience coverage.",
+    "links": [
+      {
+        "label": "@kevinsimler '19",
+        "href": "https://x.com/kevinsimler/status/1153876404750053377"
+      },
+      {
+        "label": "@nosilverv '22",
+        "href": "https://x.com/nosilverv/status/1524663089387425792"
+      },
+      {
+        "label": "@EricTopol '24",
+        "href": "https://x.com/EricTopol/status/1860786769437855763"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:john-nerst",
+    "category": "substack",
+    "name": "John Nerst (Everything Studies)",
+    "importance_score": 75,
+    "early_vs_base_num": 3.8,
+    "early_vs_base_label": "3.8× → 2.2×",
+    "tpot_vs_rat_num": 1.71,
+    "tpot_vs_rat_label": "1.7×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 23,
+    "outer_tweets_late": 209,
+    "desc": "Longform epistemology blog that popularized high- vs. low-decoupling norms and Erisology (the study of disagreement), winning a Mercatus book grant and compressing from 3.8× to 2.2× as broader readers adopted its frames.",
+    "links": [
+      {
+        "label": "@kevinsimler '18",
+        "href": "https://x.com/kevinsimler/status/1033062104989757440"
+      },
+      {
+        "label": "@Meaningness '22",
+        "href": "https://x.com/Meaningness/status/1516790514938392578"
+      },
+      {
+        "label": "Blog",
+        "href": "https://everythingstudies.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:deepfates",
+    "category": "substack",
+    "name": "Deepfates (deepfates.com)",
+    "importance_score": 74,
+    "early_vs_base_num": 61.0,
+    "early_vs_base_label": "61.0× → 14.8×",
+    "tpot_vs_rat_num": 3.16,
+    "tpot_vs_rat_label": "Core author (3.2×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 957,
+    "outer_tweets_late": 1064,
+    "desc": "Core TPOT cultural critic and AI-scene essayist whose writing compressed from 61× to 15× while broader mentions grew 2.3× across AI-builder and tech-media circles (including Noah Smith and Stable Diffusion creators).",
+    "links": [
+      {
+        "label": "@MrUgleh 1.4k♥",
+        "href": "https://x.com/MrUgleh/status/1702037751841861845"
+      },
+      {
+        "label": "@Noahpinion '25",
+        "href": "https://x.com/Noahpinion/status/1992047312152199265"
+      },
+      {
+        "label": "Blog",
+        "href": "https://deepfates.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:david-maciver",
+    "category": "substack",
+    "name": "David R. MacIver (Notebook)",
+    "importance_score": 74,
+    "early_vs_base_num": 55.1,
+    "early_vs_base_label": "55.1× → 44.9×",
+    "tpot_vs_rat_num": 1.43,
+    "tpot_vs_rat_label": "Core author (1.4×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 8395,
+    "outer_tweets_late": 561,
+    "desc": "Creator of the Hypothesis testing library and Core TPOT Substack writer whose essays on problem-solving, communication, and practical rationality circulate widely among software engineers and researchers.",
+    "links": [
+      {
+        "label": "@Meaningness '21",
+        "href": "https://x.com/Meaningness/status/1419342130506452994"
+      },
+      {
+        "label": "@ejames_c '25",
+        "href": "https://x.com/ejames_c/status/1875507872471416995"
+      },
+      {
+        "label": "Substack",
+        "href": "https://drmaciver.substack.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:spiritual-bypassing",
+    "category": "concept",
+    "name": "spiritual bypassing",
+    "importance_score": 74,
+    "early_vs_base_num": 43.3,
+    "early_vs_base_label": "43× → 21×",
+    "tpot_vs_rat_num": 24.9,
+    "tpot_vs_rat_label": "25×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 84,
+    "outer_tweets_late": 189,
+    "desc": "Diagnostic concept for using spiritual language, detachment, or meditation practices to avoid unresolved emotional or interpersonal problems. Core TPOT served as a key self-correcting incubator over two years ahead of a more than threefold rise in broader discussion.",
+    "links": [
+      {
+        "label": "@QiaochuYuan '20",
+        "href": "https://x.com/QiaochuYuan/status/1268340563813662721"
+      },
+      {
+        "label": "@vividvoid '22",
+        "href": "https://x.com/vividvoid/status/1605265034053300224"
+      },
+      {
+        "label": "@economeager '25",
+        "href": "https://x.com/economeager/status/1908348058167103516"
+      }
+    ]
+  },
+  {
+    "key": "export:book:keith-johnstone",
+    "category": "book",
+    "name": "Keith Johnstone (Impro)",
+    "importance_score": 74,
+    "early_vs_base_num": 32.2,
+    "early_vs_base_label": "32.2× → 25.0×",
+    "tpot_vs_rat_num": 8.24,
+    "tpot_vs_rat_label": "8.2×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 111,
+    "outer_tweets_late": 47,
+    "desc": "Cult theatre handbook on status transactions, spontaneity, and creative blocks that became Core TPOT's signature lens for decoding unspoken social dynamics, spreading into NYC/tech reading clubs.",
+    "links": [
+      {
+        "label": "@QiaochuYuan '19",
+        "href": "https://x.com/QiaochuYuan/status/1209365754379849728"
+      },
+      {
+        "label": "@Malcolm_Ocean '20",
+        "href": "https://x.com/Malcolm_Ocean/status/1320503789586128902"
+      },
+      {
+        "label": "@gucaslelfond '25",
+        "href": "https://x.com/gucaslelfond/status/1976071316769022160"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:vipassana-meditation",
+    "category": "protocol",
+    "name": "Vipassana Meditation",
+    "importance_score": 74,
+    "early_vs_base_num": 13.8,
+    "early_vs_base_label": "14×",
+    "tpot_vs_rat_num": 4.4,
+    "tpot_vs_rat_label": "4.4×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 368,
+    "outer_tweets_late": 616,
+    "desc": "Intensive silent insight-meditation retreats popularized in tech via ten-day Goenka courses and pragmatic dharma adaptations. Core TPOT served as a major peer-review hub critiquing and refining retreat practices for builders and founders.",
+    "links": [
+      {
+        "label": "@nickcammarata '21",
+        "href": "https://x.com/nickcammarata/status/1468361505498304512"
+      },
+      {
+        "label": "@michellehuang42 '21",
+        "href": "https://x.com/michellehuang42/status/1430340537752571907"
+      },
+      {
+        "label": "@harshapakshi '24",
+        "href": "https://x.com/harshapakshi/status/1858712933913538794"
+      }
+    ]
+  },
+  {
+    "key": "export:book:francisco-varela",
+    "category": "book",
+    "name": "Francisco Varela (The Embodied Mind / Enactivism)",
+    "importance_score": 74,
+    "early_vs_base_num": 7.8,
+    "early_vs_base_label": "7.8× → 3.8×",
+    "tpot_vs_rat_num": 1.89,
+    "tpot_vs_rat_label": "1.9×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 89,
+    "outer_tweets_late": 159,
+    "desc": "Enactive cognitive science bridging phenomenology, biology, and contemplative practice; revived early in Core TPOT and increasingly cited by neuroscience, AI, and investor audiences.",
+    "links": [
+      {
+        "label": "@Meaningness '19",
+        "href": "https://x.com/Meaningness/status/1143178104292048901"
+      },
+      {
+        "label": "@patrick_oshag '24",
+        "href": "https://x.com/patrick_oshag/status/1754255985743470853"
+      },
+      {
+        "label": "@PessoaBrain '25",
+        "href": "https://x.com/PessoaBrain/status/1919816014125990346"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:reply-guy",
+    "category": "concept",
+    "name": "reply guy (constructive social-graph craft)",
+    "importance_score": 74,
+    "early_vs_base_num": 6.4,
+    "early_vs_base_label": "6.4×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "TPOT early",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Reframed early in Core TPOT as earnest high-value conversation building before becoming ubiquitous across tech Twitter.",
+    "links": [
+      {
+        "label": "@visakanv '19",
+        "href": "https://x.com/visakanv/status/1099007436680122368"
+      }
+    ]
+  },
+  {
+    "key": "export:concept:syncretism",
+    "category": "concept",
+    "name": "syncretism",
+    "importance_score": 74,
+    "early_vs_base_num": 5.6,
+    "early_vs_base_label": "5.6× → 1.9×",
+    "tpot_vs_rat_num": 5.3,
+    "tpot_vs_rat_label": "5.3×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 160,
+    "outer_tweets_late": 1912,
+    "desc": "Deliberate synthesis of seemingly incompatible intellectual, spiritual, or cultural frameworks into a coherent worldview. Incubated in Core TPOT writing over two years ahead of broader Twitter, where usage more than doubled across culture and policy commentary.",
+    "links": [
+      {
+        "label": "@michael_nielsen '19",
+        "href": "https://x.com/michael_nielsen/status/1205935622474493953"
+      },
+      {
+        "label": "@visakanv '21",
+        "href": "https://x.com/visakanv/status/1353280270913290246"
+      },
+      {
+        "label": "@KelseyTuoc '26",
+        "href": "https://x.com/KelseyTuoc/status/2070613573026627848"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:microsolidarity",
+    "category": "substack",
+    "name": "Richard D. Bartlett (Microsolidarity)",
+    "importance_score": 73,
+    "early_vs_base_num": 94.5,
+    "early_vs_base_label": "94.5× → 316×",
+    "tpot_vs_rat_num": 75.1,
+    "tpot_vs_rat_label": "Core author (75×)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 253,
+    "outer_tweets_late": 14,
+    "desc": "Open-source community-architecture manual and essays by Core TPOT writer Richard D. Bartlett defining nested high-trust group sizes; adopted across intentional communities and European/US retreats.",
+    "links": [
+      {
+        "label": "@RichDecibels '18",
+        "href": "https://x.com/RichDecibels/status/1069135333407649794"
+      },
+      {
+        "label": "@csvoss '24",
+        "href": "https://x.com/csvoss/status/1826016074816696732"
+      },
+      {
+        "label": "Manual",
+        "href": "https://www.microsolidarity.cc/"
+      }
+    ]
+  },
+  {
+    "key": "export:book:bruce-tift",
+    "category": "book",
+    "name": "Bruce Tift (Already Free)",
+    "importance_score": 73,
+    "early_vs_base_num": 5.6,
+    "early_vs_base_label": "5.6×",
+    "tpot_vs_rat_num": 3.5,
+    "tpot_vs_rat_label": "3.5×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Western therapy + Vajrayana synthesis championed in Core TPOT somatic/relational circles; broader Twitter mentions grew 2.4×–3.4×.",
+    "links": []
+  },
+  {
+    "key": "export:book:gregory-bateson",
+    "category": "book",
+    "name": "Gregory Bateson (Steps to an Ecology of Mind)",
+    "importance_score": 73,
+    "early_vs_base_num": 5.6,
+    "early_vs_base_label": "5.6× → 7.0×",
+    "tpot_vs_rat_num": 5.99,
+    "tpot_vs_rat_label": "6.0×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 121,
+    "outer_tweets_late": 243,
+    "desc": "Cybernetics, double-bind theory, and systems epistemology heavily referenced in Core TPOT cognitive and institutional critiques before resurfacing in mainstream commentary on polarization and schismogenesis.",
+    "links": [
+      {
+        "label": "@Meaningness '18",
+        "href": "https://x.com/Meaningness/status/1010315191811096578"
+      },
+      {
+        "label": "@walterkirn '26",
+        "href": "https://x.com/walterkirn/status/2043933062573240421"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:hotel-concierge",
+    "category": "substack",
+    "name": "Hotel Concierge",
+    "importance_score": 72,
+    "early_vs_base_num": 125.5,
+    "early_vs_base_label": "125× → 4.1×",
+    "tpot_vs_rat_num": 4.75,
+    "tpot_vs_rat_label": "4.8×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 16,
+    "outer_tweets_late": 13,
+    "desc": "Pseudonymous literary and psychological essayist heavily circulated in early Core TPOT (125× baseline) before compressing to 4.1× as broader readers grew 3.5× and rediscovered its archive.",
+    "links": [
+      {
+        "label": "@QiaochuYuan '21",
+        "href": "https://x.com/QiaochuYuan/status/1355999042128343040"
+      },
+      {
+        "label": "@sva_haa '25",
+        "href": "https://x.com/sva_haa/status/1938996407974908249"
+      },
+      {
+        "label": "Archive",
+        "href": "https://hotelconcierge.tumblr.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:fire-kasina",
+    "category": "protocol",
+    "name": "Fire Kasina Meditation",
+    "importance_score": 72,
+    "early_vs_base_num": 73.9,
+    "early_vs_base_label": "74×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "TPOT only (0 early Rationalist & Progress)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 41,
+    "outer_tweets_late": 23,
+    "desc": "High-intensity visual concentration practice using a candle flame to rapidly train attention and perceptual stability. Revived online inside Core TPOT pragmatic dharma circles with zero early rationalist presence before spreading to San Francisco meditation groups and Asterisk Magazine.",
+    "links": [
+      {
+        "label": "@danielmingram '19",
+        "href": "https://x.com/danielmingram/status/1104624195126870021"
+      },
+      {
+        "label": "@chydorina '25",
+        "href": "https://x.com/chydorina/status/1878696640069988790"
+      },
+      {
+        "label": "@asteriskmgzn '25",
+        "href": "https://x.com/asteriskmgzn/status/1899106857723306078"
+      }
+    ]
+  },
+  {
+    "key": "export:book:chogyam-trungpa",
+    "category": "book",
+    "name": "Chögyam Trungpa (Cutting Through Spiritual Materialism)",
+    "importance_score": 71,
+    "early_vs_base_num": 31.4,
+    "early_vs_base_label": "31.4× → 31.1×",
+    "tpot_vs_rat_num": 45.12,
+    "tpot_vs_rat_label": "45.1×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 152,
+    "outer_tweets_late": 104,
+    "desc": "Classic critique of ego co-opting spiritual practice; heavily read in Core TPOT (31× baseline, 45× over Rationalists) as a corrective to status-seeking in modern meditation and self-help scenes.",
+    "links": [
+      {
+        "label": "@the_wilderless '21",
+        "href": "https://x.com/the_wilderless/status/1399280282818121729"
+      },
+      {
+        "label": "@RomeoStevens76 '22",
+        "href": "https://x.com/RomeoStevens76/status/1515062603541712901"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:potato-diet-smtm",
+    "category": "protocol",
+    "name": "Potato Diet (Citizen Science Trial)",
+    "importance_score": 71,
+    "early_vs_base_num": 22.7,
+    "early_vs_base_label": "23× → 11×",
+    "tpot_vs_rat_num": 3.3,
+    "tpot_vs_rat_label": "3.3×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 236,
+    "outer_tweets_late": 193,
+    "desc": "Crowdsourced four-week nutrition experiment launched by Slime Mold Time Mold inside Core TPOT to test obesity and satiety hypotheses. Demonstrated grassroots citizen-science mobilization and spilled over into mainstream fitness and rationalist discourse.",
+    "links": [
+      {
+        "label": "@mold_time '22",
+        "href": "https://x.com/mold_time/status/1520080192781561856"
+      },
+      {
+        "label": "@Thermobolic '24",
+        "href": "https://x.com/Thermobolic/status/1859619524724527274"
+      },
+      {
+        "label": "@ESYudkowsky '24",
+        "href": "https://x.com/ESYudkowsky/status/1822401890682073272"
+      }
+    ]
+  },
+  {
+    "key": "export:book:carolyn-elliott",
+    "category": "book",
+    "name": "Carolyn Elliott (Existential Kink)",
+    "importance_score": 70,
+    "early_vs_base_num": 183.5,
+    "early_vs_base_label": "183× → 126×",
+    "tpot_vs_rat_num": 69.46,
+    "tpot_vs_rat_label": "69.5×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 234,
+    "outer_tweets_late": 43,
+    "desc": "Shadow-work guide to examining unconscious enjoyment of recurring frustrations; became an unmistakable Core TPOT cult canon staple (183× early concentration) with growing external readership.",
+    "links": [
+      {
+        "label": "@maebichka '22",
+        "href": "https://x.com/maebichka/status/1608825511194800129"
+      },
+      {
+        "label": "@SexyLikeMeiosis '26",
+        "href": "https://x.com/SexyLikeMeiosis/status/2082987649544212705"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:five-meo-dmt",
+    "category": "protocol",
+    "name": "5-MeO-DMT",
+    "importance_score": 70,
+    "early_vs_base_num": 12.3,
+    "early_vs_base_label": "12×",
+    "tpot_vs_rat_num": 13.1,
+    "tpot_vs_rat_label": "13×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 221,
+    "outer_tweets_late": 564,
+    "desc": "Short-acting nondual psychedelic analyzed in Core TPOT consciousness and meditation circles for ego-dissolution phenomenology. Stayed highly concentrated in Core TPOT before crossing into high-profile longevity and tech self-experimentation.",
+    "links": [
+      {
+        "label": "@algekalipso '19",
+        "href": "https://x.com/algekalipso/status/1192535430928855040"
+      },
+      {
+        "label": "@allgarbled '22",
+        "href": "https://x.com/allgarbled/status/1606365441961889792"
+      },
+      {
+        "label": "@bryan_johnson '26",
+        "href": "https://x.com/bryan_johnson/status/2039392379862704529"
+      }
+    ]
+  },
+  {
+    "key": "export:protocol:noting-practice",
+    "category": "protocol",
+    "name": "Noting Practice (Pragmatic Dharma)",
+    "importance_score": 69,
+    "early_vs_base_num": 60.1,
+    "early_vs_base_label": "60×",
+    "tpot_vs_rat_num": 7.4,
+    "tpot_vs_rat_label": "7.4×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 25,
+    "outer_tweets_late": 23,
+    "desc": "Rapid mental labeling of sensory experiences drawn from Mahasi Sayadaw and Shinzen Young to build attentional precision. Incubated in Core TPOT pragmatic dharma threads before entering Jhourney group exercises and AI-guided meditation prompts.",
+    "links": [
+      {
+        "label": "@frideswyth '21",
+        "href": "https://x.com/frideswyth/status/1366128196345868288"
+      },
+      {
+        "label": "@tasshinfogleman '21",
+        "href": "https://x.com/tasshinfogleman/status/1410799646964867072"
+      },
+      {
+        "label": "@datagenproc '26",
+        "href": "https://x.com/datagenproc/status/2042380811329290349"
+      }
+    ]
+  },
+  {
+    "key": "export:book:william-powers",
+    "category": "book",
+    "name": "William T. Powers (Behavior: The Control of Perception)",
+    "importance_score": 69,
+    "early_vs_base_num": 39.8,
+    "early_vs_base_label": "39.8× → 14.9×",
+    "tpot_vs_rat_num": 9.8,
+    "tpot_vs_rat_label": "9.8×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 132,
+    "outer_tweets_late": 31,
+    "desc": "Cybernetic Perceptual Control Theory framing behavior as closed-loop control of perceived states; championed in Core TPOT coaching and agency threads and compared directly with active inference.",
+    "links": [
+      {
+        "label": "@m_ashcroft '22",
+        "href": "https://x.com/m_ashcroft/status/1559161561343635457"
+      },
+      {
+        "label": "@RobertHaisfield '24",
+        "href": "https://x.com/RobertHaisfield/status/1777751505866809735"
+      }
+    ]
+  },
+  {
+    "key": "export:substack:samzdat",
+    "category": "substack",
+    "name": "Samzdat",
+    "importance_score": 69,
+    "early_vs_base_num": 17.0,
+    "early_vs_base_label": "17.0× → 7.9×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "0 early Rationalist & Progress (7.9× overall)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 26,
+    "outer_tweets_late": 5,
+    "desc": "Cult longform blog on media ecology, ancient history, and The Mind's I championed by early Core TPOT essayists (Venkatesh Rao, Guy/nosilverv) as a touchstone of post-rationalist blogging.",
+    "links": [
+      {
+        "label": "@vgr '19",
+        "href": "https://x.com/vgr/status/1127626235637420032"
+      },
+      {
+        "label": "@nosilverv '19",
+        "href": "https://x.com/nosilverv/status/1197092495412334593"
+      },
+      {
+        "label": "Blog",
+        "href": "https://samzdat.com/"
+      }
+    ]
+  },
+  {
+    "key": "export:book:tyson-yunkaporta",
+    "category": "book",
+    "name": "Tyson Yunkaporta (Sand Talk)",
+    "importance_score": 68,
+    "early_vs_base_num": 7.4,
+    "early_vs_base_label": "7.4× → 9.4×",
+    "tpot_vs_rat_num": 4.16,
+    "tpot_vs_rat_label": "4.2×",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": 70,
+    "outer_tweets_late": 45,
+    "desc": "Indigenous complexity-science book on oral memory, relational knowledge, and non-linear systems; surfaced blind from Core TPOT reading lists before crossing into AGI and systems podcasts.",
+    "links": [
+      {
+        "label": "@relic_radiation '22",
+        "href": "https://x.com/relic_radiation/status/1564953214398697472"
+      },
+      {
+        "label": "@bengoertzel '23",
+        "href": "https://x.com/bengoertzel/status/1663697381005639681"
+      }
+    ]
+  },
+  {
+    "key": "export:busted:agentic",
+    "category": "busted",
+    "name": "\"agentic\" (AI buzzword — Dropped)",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "Overclaimed",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "Rationalist & Progress led 2–5× ('22–23)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Stress-test rejected claiming \"agentic\" AI for TPOT: originated in psychology (Bandura) & MIRI/LessWrong AI safety (2016–22); 94–96% of 2020–21 Core TPOT usage was human agency; Rationalist & Progress led 2.3×–4.7× in 2022–23; Andrew Ng + OpenAI drove 2024 enterprise adoption.",
+    "links": [
+      {
+        "label": "@lukeprog '16 (MIRI)",
+        "href": "https://x.com/lukeprog/status/726449918362054657"
+      },
+      {
+        "label": "@nosilverv '21 (human)",
+        "href": "https://x.com/nosilverv/status/1387413944873197572"
+      },
+      {
+        "label": "@OpenAI Dec '23",
+        "href": "https://x.com/OpenAI/status/1735390088929202673"
+      }
+    ]
+  },
+  {
+    "key": "export:busted:adam-mastroianni",
+    "category": "busted",
+    "name": "Adam Mastroianni (Experimental History)",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "0.8× early",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "External → Rationalist & Progress",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Originated outside Core TPOT; Core TPOT gave a 3.5× mid-stage boost before settling mainly in Rationalist & Progress.",
+    "links": [
+      {
+        "label": "Mid-stage boost",
+        "href": "https://x.com/katrinadlc/status/1795199639009772026"
+      }
+    ]
+  },
+  {
+    "key": "export:busted:arena",
+    "category": "busted",
+    "name": "Are.na",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "0.0×–0.9×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "Design-Tech",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Disconfirmed as a Core TPOT export; native to Design-Tech & internet-art communities.",
+    "links": []
+  },
+  {
+    "key": "export:busted:claude-code",
+    "category": "busted",
+    "name": "Claude Code",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "0.0×–0.9×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "AI Builders",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Disconfirmed as a Core TPOT export; native to AI Builders & Anthropic developer ecosystem.",
+    "links": []
+  },
+  {
+    "key": "export:busted:cursor",
+    "category": "busted",
+    "name": "Cursor",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "0.0×–0.9×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "AI Builders",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Disconfirmed as a Core TPOT export; native to AI Builders & Startups Twitter.",
+    "links": []
+  },
+  {
+    "key": "export:busted:founder-mode",
+    "category": "busted",
+    "name": "founder mode",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "0.0×–1.1×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "Negative ctrl",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Clean negative control: originated from Paul Graham / Brian Chesky (YC/Startups), not Core TPOT.",
+    "links": []
+  },
+  {
+    "key": "export:busted:huberman",
+    "category": "busted",
+    "name": "Huberman Lab protocols",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "0.3×–0.5×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "External",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Mainstream podcast/biohacking ecosystem, not Core TPOT.",
+    "links": []
+  },
+  {
+    "key": "export:busted:kairos",
+    "category": "busted",
+    "name": "kairos (Homonym Trap Caught)",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "3.7 yrs early",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "Removed!",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Tweet audit caught a homonym collision: Greek 'kairos' time in Core TPOT vs. Google's Kairos Power nuclear reactor & Japan's Kairos rocket outside.",
+    "links": []
+  },
+  {
+    "key": "export:busted:lumenators",
+    "category": "busted",
+    "name": "Lumenators / Bright Light",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "1.0×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "0.30× (Rationalist & Progress led!)",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Originated in Rationalist/EA (@benkuhn, @jimrandomh, 10 mo head start); Core TPOT only co-amplified.",
+    "links": []
+  },
+  {
+    "key": "export:busted:multi-agent-safety",
+    "category": "busted",
+    "name": "multi-agent / cooperative AI safety",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "0.3×–0.5×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "Academic",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Under-indexes in Core TPOT; formal multi-agent safety comes from academic ML, FHI, and Cooperative AI Foundation.",
+    "links": []
+  },
+  {
+    "key": "export:busted:partiful",
+    "category": "busted",
+    "name": "Partiful",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "0.0× early",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "External",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Had zero early Core TPOT mentions before going mainstream; TPOT adopted late.",
+    "links": []
+  },
+  {
+    "key": "export:busted:seed-oils",
+    "category": "busted",
+    "name": "seed oils",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "0.3×–0.5×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "External",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Mainstream nutrition/biohacking & health Twitter, not Core TPOT.",
+    "links": []
+  },
+  {
+    "key": "export:busted:slop",
+    "category": "busted",
+    "name": "slop (AI slop)",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "0.0×–1.1×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "Negative ctrl",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Clean negative control: popularized in broader web/developer Twitter (Simon Willison), not Core TPOT.",
+    "links": []
+  },
+  {
+    "key": "export:busted:subagents",
+    "category": "busted",
+    "name": "subagents (Meaning Shift Caught)",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "116× → 1.6×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "Caught!",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Tweet audit caught a domain jump: 2020–23 Core TPOT meant IFS mental subagents; 2025–26 broader Twitter meant Claude Code coding-agent subagents.",
+    "links": []
+  },
+  {
+    "key": "export:busted:vibecoding",
+    "category": "busted",
+    "name": "vibecoding",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "0.0×–1.1×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "Negative ctrl",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Clean negative control: coined by Andrej Karpathy in AI Builders Twitter, not Core TPOT.",
+    "links": []
+  },
+  {
+    "key": "export:busted:zone2-vo2max",
+    "category": "busted",
+    "name": "zone 2 / VO2 max",
+    "importance_score": null,
+    "early_vs_base_num": null,
+    "early_vs_base_label": "0.3×–0.5×",
+    "tpot_vs_rat_num": null,
+    "tpot_vs_rat_label": "External",
+    "early_window": "2018–2022",
+    "tpot_tweets_early": null,
+    "outer_tweets_late": null,
+    "desc": "Mainstream longevity & endurance-fitness Twitter (Peter Attia / Iñigo San Millán), not Core TPOT.",
+    "links": []
+  }
+]
